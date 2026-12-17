@@ -1,0 +1,78 @@
+name: PULSE HUD Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'payload/**'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-hud-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore project archive
+        shell: bash
+        run: |
+          cat payload/PULSE-HUD-source.tar.xz.b64.part* > /tmp/pulse-hud.tar.xz.b64
+          base64 --decode /tmp/pulse-hud.tar.xz.b64 > /tmp/pulse-hud.tar.xz
+          xz --test /tmp/pulse-hud.tar.xz
+          mkdir -p pulsehud_work
+          tar -xJf /tmp/pulse-hud.tar.xz -C pulsehud_work
+          test -f pulsehud_work/package.json
+          test -f pulsehud_work/www/index.html
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses and install platform
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install dependencies
+        working-directory: pulsehud_work
+        run: npm install --no-audit --no-fund
+
+      - name: Run automated tests
+        working-directory: pulsehud_work
+        run: npm test
+
+      - name: Build Android debug APK
+        working-directory: pulsehud_work
+        run: npm run android:debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-HUD-debug-apk
+          path: pulsehud_work/dist/PULSE-HUD-debug.apk
+          if-no-files-found: error
+          retention-days: 30
