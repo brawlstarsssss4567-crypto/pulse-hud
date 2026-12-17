@@ -45,6 +45,7 @@ jobs:
           base64 --decode /tmp/pulse-samsung-patch.tar.xz.b64 > /tmp/pulse-samsung-patch.tar.xz
           xz --test /tmp/pulse-samsung-patch.tar.xz
           tar -xJf /tmp/pulse-samsung-patch.tar.xz -C pulsehud_work
+          sed -i 's/try { sensors.put(item); } catch (org.json.JSONException ignored) { }/sensors.put(item);/' pulsehud_work/native/android/PulseTelemetryPlugin.java
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
