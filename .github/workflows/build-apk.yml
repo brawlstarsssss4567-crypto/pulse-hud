@@ -96,12 +96,14 @@ jobs:
       - name: Verify the APK contains Astra 3.1
         shell: bash
         run: |
+          set -euo pipefail
           APK="pulsehud_work/dist/PULSE-HUD-debug.apk"
           test -s "$APK"
-          unzip -t "$APK"
+          unzip -t "$APK" >/dev/null
           unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
           unzip -p "$APK" assets/public/css/app.css > /tmp/pulse-app.css
           unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
+          echo "Checking Astra web interface..."
           grep -q "Astra Power Director" /tmp/pulse-index.html
           grep -q "astraOpenGamingHub" /tmp/pulse-index.html
           grep -q "POWER DIRECTOR" /tmp/pulse-index.html
@@ -109,31 +111,20 @@ jobs:
           test "$(wc -c < /tmp/pulse-index.html)" -gt 25000
           test "$(wc -c < /tmp/pulse-app.css)" -gt 22000
           test "$(wc -c < /tmp/pulse-native-controls.js)" -gt 12000
+          echo "Checking compiled native Android classes..."
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
           printf '%s\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
           grep -q "PulseAdpfController" /tmp/pulse-classes.txt
           grep -q "PulseProfileEngine" /tmp/pulse-classes.txt
           grep -q "PulseOverlayService" /tmp/pulse-classes.txt
+          echo "Astra 3.1 web assets and native classes verified."
 
-      - name: Upload verified APK
+      - name: Upload APK for inspection and installation
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: PULSE-HUD-Astra-3.1-APK
           path: pulsehud_work/dist/PULSE-HUD-debug.apk
-          if-no-files-found: error
-          retention-days: 30
- || true)"
-          test -n "$DEX_FILES"
-          printf '%s\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
-          grep -q "PulseAdpfController" /tmp/pulse-classes.txt
-          grep -q "PulseProfileEngine" /tmp/pulse-classes.txt
-          grep -q "PulseOverlayService" /tmp/pulse-classes.txt
-
-      - name: Upload verified APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: PULSE-HUD-Astra-3.1-APK
-          path: pulsehud_work/dist/PULSE-HUD-debug.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
