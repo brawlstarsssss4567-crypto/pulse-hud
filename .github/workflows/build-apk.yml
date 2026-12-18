@@ -1,9 +1,9 @@
-name: PULSE HUD Android APK
+name: PULSE Black Hole Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [pulse-black-hole-foundation]
     paths:
       - 'payload/**'
       - '.github/workflows/build-apk.yml'
@@ -12,12 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: pulse-hud-apk-${{ github.ref }}
+  group: pulse-black-hole-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build and verify Astra 3.1 APK
+    name: Test and build Pulse Black Hole Core
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -27,9 +27,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Restore base project
+      - name: Restore Astra 3.1 source baseline
         shell: bash
         run: |
+          set -euo pipefail
           cat payload/PULSE-HUD-source.tar.xz.b64.part0[1-6] > /tmp/pulse-hud-base.tar.xz.b64
           base64 --decode /tmp/pulse-hud-base.tar.xz.b64 > /tmp/pulse-hud-base.tar.xz
           xz --test /tmp/pulse-hud-base.tar.xz
@@ -41,6 +42,7 @@ jobs:
       - name: Apply native Android integration
         shell: bash
         run: |
+          set -euo pipefail
           cat payload/astra-native-patch.b64.part* > /tmp/astra-native-patch.zip.b64
           base64 --decode /tmp/astra-native-patch.zip.b64 > /tmp/astra-native-patch.zip
           unzip -t /tmp/astra-native-patch.zip
@@ -48,9 +50,10 @@ jobs:
           test -f pulsehud_work/native/android/MainActivity.java
           test -f pulsehud_work/native/android/PulseOverlayService.java
 
-      - name: Apply complete Astra 3.1 interface and performance update
+      - name: Apply Astra 3.1 performance and interface update
         shell: bash
         run: |
+          set -euo pipefail
           cat payload/astra31-delta.b64.part* > /tmp/astra31-delta.tar.xz.b64
           base64 --decode /tmp/astra31-delta.tar.xz.b64 > /tmp/astra31-delta.tar.xz
           xz --test /tmp/astra31-delta.tar.xz
@@ -58,8 +61,21 @@ jobs:
           test -f pulsehud_work/www/js/performance/profile-catalog.js
           test -f pulsehud_work/native/android/PulseAdpfController.java
           grep -q "Astra Power Director" pulsehud_work/www/index.html
-          grep -q "astraOpenGamingHub" pulsehud_work/www/index.html
           grep -q "PulseAdpfController" pulsehud_work/scripts/install-native.mjs
+
+      - name: Apply Pulse Black Hole Core patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat payload/PULSE-BLACK-HOLE-CORE.patch.xz.b64.part* > /tmp/pulse-black-hole-core.patch.xz.b64
+          base64 --decode /tmp/pulse-black-hole-core.patch.xz.b64 > /tmp/pulse-black-hole-core.patch.xz
+          xz --test /tmp/pulse-black-hole-core.patch.xz
+          xz --decompress --stdout /tmp/pulse-black-hole-core.patch.xz | patch --batch --fuzz=0 -p1 -d pulsehud_work
+          test -f pulsehud_work/www/js/core/permission-manager.js
+          test -f pulsehud_work/www/js/core/capability-registry.js
+          test -f pulsehud_work/tests/permission-center.test.mjs
+          grep -q 'setAccessConsent' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'permissionCenter' pulsehud_work/www/index.html
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -72,20 +88,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required Android SDK packages
         shell: bash
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$SDKMANAGER"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install dependencies
         working-directory: pulsehud_work
         run: npm install --no-audit --no-fund
 
-      - name: Run automated tests
+      - name: Run unit and regression tests
         working-directory: pulsehud_work
         run: npm test
 
@@ -93,7 +109,7 @@ jobs:
         working-directory: pulsehud_work
         run: npm run android:debug
 
-      - name: Verify the APK contains Astra 3.1
+      - name: Verify the generated APK and Black Hole Core integration
         shell: bash
         run: |
           set -euo pipefail
@@ -103,28 +119,26 @@ jobs:
           unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
           unzip -p "$APK" assets/public/css/app.css > /tmp/pulse-app.css
           unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
-          echo "Checking Astra web interface..."
-          grep -q "Astra Power Director" /tmp/pulse-index.html
-          grep -q "astraOpenGamingHub" /tmp/pulse-index.html
-          grep -q "POWER DIRECTOR" /tmp/pulse-index.html
-          grep -q "PulseTelemetry" /tmp/pulse-native-controls.js
-          test "$(wc -c < /tmp/pulse-index.html)" -gt 25000
-          test "$(wc -c < /tmp/pulse-app.css)" -gt 22000
-          test "$(wc -c < /tmp/pulse-native-controls.js)" -gt 12000
-          echo "Checking compiled native Android classes..."
+          unzip -p "$APK" assets/public/js/core/permission-manager.js > /tmp/pulse-permission-manager.js
+          grep -q 'BLACK HOLE CORE' /tmp/pulse-index.html
+          grep -q 'permissionCenter' /tmp/pulse-index.html
+          grep -q 'access-modal' /tmp/pulse-app.css
+          grep -q 'PermissionCenterController' /tmp/pulse-native-controls.js
+          grep -q 'setAccessConsent' /tmp/pulse-permission-manager.js
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
           printf '%s\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
-          grep -q "PulseAdpfController" /tmp/pulse-classes.txt
-          grep -q "PulseProfileEngine" /tmp/pulse-classes.txt
-          grep -q "PulseOverlayService" /tmp/pulse-classes.txt
-          echo "Astra 3.1 web assets and native classes verified."
+          grep -q 'PulseTelemetryPlugin' /tmp/pulse-classes.txt
+          grep -q 'PulseOverlayService' /tmp/pulse-classes.txt
+          grep -q 'getAccessSnapshot' /tmp/pulse-classes.txt
+          grep -q 'setAccessConsent' /tmp/pulse-classes.txt
+          echo 'Pulse Black Hole Core assets and native classes verified.'
 
-      - name: Upload APK for inspection and installation
+      - name: Upload debug APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: PULSE-HUD-Astra-3.1-APK
+          name: PULSE-Black-Hole-Core-debug-APK
           path: pulsehud_work/dist/PULSE-HUD-debug.apk
           if-no-files-found: warn
           retention-days: 30

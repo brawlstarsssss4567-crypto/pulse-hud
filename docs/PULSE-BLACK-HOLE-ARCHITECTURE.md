@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Architecture Baseline
 
-Status: initial architecture baseline; source-code audit of the archived Pulse HUD payload is still pending.
+Status: approved architecture baseline; Astra 3.1 source audit completed; first Core vertical slice implemented and awaiting branch CI / device verification.
 
 ## Product decisions
 
@@ -54,7 +54,7 @@ The final Gradle, Android Gradle Plugin, Kotlin, Compose and NDK versions must b
 
 ## Migration strategy
 
-The existing Pulse HUD/Astra code is treated as a legacy reference and compatibility source, not as the architecture to extend blindly. Preserve proven permission, overlay and telemetry behavior only after auditing its implementation and tests. The new platform is built as a modular native Android application; legacy web UI can be retained temporarily only where it provides verified value.
+The audited Astra 3.1 baseline is a Capacitor 6 / WebView app with Java native services. It is a migration bridge, not the target architecture. The first Core slice adds consent-aware access control and provenance-aware telemetry while preserving the UI. The target platform is a modular Kotlin / Jetpack Compose Android application; legacy web UI remains only behind a controlled boundary until each screen is migrated and verified.
 
 ## Definition of done
 
