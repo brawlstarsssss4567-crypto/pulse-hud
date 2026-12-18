@@ -27,7 +27,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Restore Astra 3.1 source baseline
+      - name: Restore Astra 3.2 migration baseline
         shell: bash
         run: |
           set -euo pipefail
@@ -50,7 +50,7 @@ jobs:
           test -f pulsehud_work/native/android/MainActivity.java
           test -f pulsehud_work/native/android/PulseOverlayService.java
 
-      - name: Apply Astra 3.1 performance and interface update
+      - name: Apply Astra 3.2 performance and interface update
         shell: bash
         run: |
           set -euo pipefail
@@ -62,18 +62,6 @@ jobs:
           test -f pulsehud_work/native/android/PulseAdpfController.java
           grep -q "Astra Power Director" pulsehud_work/www/index.html
           grep -q "PulseAdpfController" pulsehud_work/scripts/install-native.mjs
-
-      - name: Export exact assembled CI baseline for migration audit
-        shell: bash
-        run: |
-          set -euo pipefail
-          tar -czf /tmp/pulse-ci-baseline.tar.gz -C pulsehud_work .
-      - name: Upload assembled CI baseline for audit
-        uses: actions/upload-artifact@v4
-        with:
-          name: pulse-ci-baseline
-          path: /tmp/pulse-ci-baseline.tar.gz
-          retention-days: 2
 
       - name: Apply Pulse Black Hole Core patch
         shell: bash
@@ -102,14 +90,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install required Android SDK packages
         shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install dependencies
         working-directory: pulsehud_work
