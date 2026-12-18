@@ -29,9 +29,10 @@ test('Graphics SDK validates input descriptors and rejects incomplete temporal i
 
 test('Graphics Lab never claims settings activate an external game renderer', async () => {
   const lab = await read('www/js/graphics/pulse-graphics-lab.js');
+  const sdk = await read('www/js/graphics/pulse-graphics-sdk.js');
   const nativeEngine = await read('native/android/PulseGraphicsEngine.java');
   assert.ok(lab.includes('rendererIntegrated'));
-  assert.ok(lab.includes('REQUIRES_RENDERER_INTEGRATION'));
+  assert.ok(sdk.includes('REQUIRES_RENDERER_INTEGRATION'));
   assert.ok(nativeEngine.includes('rendererIntegrated,'));
   assert.ok(nativeEngine.includes('STATUS_REQUIRES_RENDERER'));
   assert.ok(!lab.includes('FPS +'), 'do not invent frame-rate gains');
@@ -39,7 +40,7 @@ test('Graphics Lab never claims settings activate an external game renderer', as
 });
 
 test('Graphics shaders expose their required renderer inputs', async () => {
-  const base = 'payload/part4/pulse-graphics-sdk/v1/shaders/';
+  const base = 'graphics-sdk/v1/shaders/';
   const temporal = await read(base + 'temporal_reconstruct.comp');
   const frameGen = await read(base + 'frame_interpolate.comp');
   const denoise = await read(base + 'denoise.comp');

@@ -1,9 +1,13 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, cp } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(process.argv[2] || '.');
 const sourceRoot = path.dirname(fileURLToPath(import.meta.url));
+await cp(path.join(sourceRoot, 'pulse-graphics-sdk'), path.join(root, 'graphics-sdk'), {
+  recursive: true,
+  force: true
+});
 const read = async relative => readFile(path.join(root, relative), 'utf8');
 const readPayload = async relative => readFile(path.join(sourceRoot, relative), 'utf8');
 const write = async (relative, content) => {
