@@ -1,0 +1,315 @@
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(process.argv[2] || '.');
+const sourceRoot = path.dirname(fileURLToPath(import.meta.url));
+const read = async relative => readFile(path.join(root, relative), 'utf8');
+const write = async (relative, content) => {
+  const target = path.join(root, relative);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, content, 'utf8');
+};
+const replaceOnce = (content, search, replacement, label) => {
+  const first = content.indexOf(search);
+  if (first < 0) throw new Error(`Part 3 patch anchor missing: ${label}`);
+  if (content.indexOf(search, first + search.length) >= 0) throw new Error(`Part 3 patch anchor is ambiguous: ${label}`);
+  return content.slice(0, first) + replacement + content.slice(first + search.length);
+};
+const replaceBetween = (content, startMarker, endMarker, replacement, label) => {
+  const start = content.indexOf(startMarker);
+  if (start < 0) throw new Error(`Part 3 start anchor missing: ${label}`);
+  const end = content.indexOf(endMarker, start + startMarker.length);
+  if (end < 0) throw new Error(`Part 3 end anchor missing: ${label}`);
+  return content.slice(0, start) + replacement + content.slice(end);
+};
+
+await write('native/android/PulseGamingEngine.java', await readFile(path.join(sourceRoot, 'PulseGamingEngine.java'), 'utf8'));
+await write('native/android/PulseUsageEventState.java', await readFile(path.join(sourceRoot, 'PulseUsageEventState.java'), 'utf8'));
+
+let profile = await read('native/android/PulseProfileEngine.java');
+profile = replaceOnce(profile,
+  '    public static final String KEY_OVERLAY_STOP_REASON = "overlay_stop_reason";',
+  `    public static final String KEY_OVERLAY_STOP_REASON = "overlay_stop_reason";
+    public static final String KEY_USAGE_QUERY_AT = "usage_query_at";
+    public static final String KEY_USAGE_FOREGROUND_PACKAGE = "usage_foreground_package";
+    public static final String KEY_USAGE_TRACKER_INITIALIZED = "usage_tracker_initialized";
+    public static final String KEY_SESSION_STARTED_AT = "foreground_session_started_at";
+
+    private static final long USAGE_INITIAL_LOOKBACK_MS = 24L * 60L * 60L * 1000L;
+    private static final long USAGE_QUERY_OVERLAP_MS = 5_000L;
+    private static final long USAGE_TRACKER_FRESH_MS = 45_000L;`,
+  'profile tracker constants');
+profile = replaceBetween(profile,
+  '    public static ForegroundApp findForegroundApp(Context context) {',
+  '    public static String resolveProfile(Context context, String packageName, String label) {',
+  `    public static ForegroundApp findForegroundApp(Context context) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        boolean allowed = hasConsent(context, KEY_CONSENT_USAGE)
+            && hasUsageAccess(context) && isAutomationEnabled(context);
+        if (!allowed) {
+            resetUsageTracker(context);
+            return null;
+        }
+        UsageStatsManager manager = (UsageStatsManager) context.getSystemService(Context.USAGE_STATS_SERVICE);
+        if (manager == null) return null;
+
+        long now = System.currentTimeMillis();
+        long lastQueryAt = prefs.getLong(KEY_USAGE_QUERY_AT, 0L);
+        boolean initialized = prefs.getBoolean(KEY_USAGE_TRACKER_INITIALIZED, false);
+        boolean cacheFresh = initialized && now >= lastQueryAt && now - lastQueryAt <= USAGE_TRACKER_FRESH_MS;
+        long queryStart = cacheFresh
+            ? Math.max(0L, lastQueryAt - USAGE_QUERY_OVERLAP_MS)
+            : Math.max(0L, now - USAGE_INITIAL_LOOKBACK_MS);
+        String foregroundPackage = cacheFresh
+            ? prefs.getString(KEY_USAGE_FOREGROUND_PACKAGE, "") : "";
+
+        UsageEvents events;
+        try {
+            events = manager.queryEvents(queryStart, now);
+            if (events == null) return cachedForegroundApp(context, foregroundPackage, cacheFresh);
+            UsageEvents.Event event = new UsageEvents.Event();
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event);
+                String packageName = event.getPackageName();
+                if (packageName == null || packageName.length() == 0) continue;
+                int type = event.getEventType();
+                boolean resumed = type == UsageEvents.Event.MOVE_TO_FOREGROUND;
+                boolean paused = type == UsageEvents.Event.MOVE_TO_BACKGROUND;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    resumed = resumed || type == UsageEvents.Event.ACTIVITY_RESUMED;
+                    paused = paused || type == UsageEvents.Event.ACTIVITY_PAUSED
+                        || type == UsageEvents.Event.ACTIVITY_STOPPED;
+                }
+                foregroundPackage = PulseUsageEventState.apply(foregroundPackage, packageName, resumed, paused);
+            }
+        } catch (Exception ignored) {
+            return cachedForegroundApp(context, foregroundPackage, cacheFresh);
+        }
+
+        prefs.edit().putLong(KEY_USAGE_QUERY_AT, now)
+            .putBoolean(KEY_USAGE_TRACKER_INITIALIZED, true)
+            .putString(KEY_USAGE_FOREGROUND_PACKAGE, foregroundPackage).apply();
+        if (foregroundPackage == null || foregroundPackage.length() == 0) return null;
+        return new ForegroundApp(foregroundPackage, getApplicationLabel(context, foregroundPackage));
+    }
+
+    private static ForegroundApp cachedForegroundApp(Context context, String packageName, boolean cacheFresh) {
+        if (!cacheFresh || packageName == null || packageName.length() == 0) return null;
+        return new ForegroundApp(packageName, getApplicationLabel(context, packageName));
+    }
+
+    public static void resetUsageTracker(Context context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_USAGE_QUERY_AT).remove(KEY_USAGE_FOREGROUND_PACKAGE)
+            .putBoolean(KEY_USAGE_TRACKER_INITIALIZED, false).apply();
+    }
+
+`,
+  'incremental foreground app tracker');
+profile = replaceBetween(profile,
+  '    public static void saveActiveState(Context context, String profile, String packageName, String label) {',
+  '    public static int saveRule(Context context, String packageName, String profile) throws JSONException {',
+  `    public static void saveActiveState(Context context, String profile, String packageName, String label) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String nextPackage = packageName == null ? "" : packageName;
+        String previousPackage = prefs.getString(KEY_PACKAGE, "");
+        long sessionStartedAt = prefs.getLong(KEY_SESSION_STARTED_AT, 0L);
+        if (!nextPackage.equals(previousPackage)) {
+            sessionStartedAt = nextPackage.length() == 0 ? 0L : System.currentTimeMillis();
+        }
+        prefs.edit().putString(KEY_ACTIVE, isValidProfile(profile) ? profile : "balanced")
+            .putString(KEY_PACKAGE, nextPackage)
+            .putString(KEY_LABEL, label == null ? "" : label)
+            .putLong(KEY_SESSION_STARTED_AT, sessionStartedAt).apply();
+    }
+
+`,
+  'foreground session timestamp');
+await write('native/android/PulseProfileEngine.java', profile);
+
+let overlay = await read('native/android/PulseOverlayService.java');
+overlay = replaceOnce(overlay,
+  '            boolean thermalGuard = telemetryEnabled && (thermalStatus >= 2\n                || (!Float.isNaN(batteryTempC) && batteryTempC >= 41.5f)\n                || (!Float.isNaN(thermalHeadroom) && thermalHeadroom >= 0.80f));',
+  `            if (!telemetryEnabled) {
+                thermalStatus = -1;
+                batteryTempC = Float.NaN;
+                thermalHeadroom = Float.NaN;
+            }
+            String gamingMode = currentGamingMode();
+            boolean powerSave = telemetryEnabled && isPowerSaveMode();
+            boolean thermalGuard = PulseGamingEngine.isThermalGuard(
+                gamingMode, thermalStatus, batteryTempC, thermalHeadroom, powerSave
+            );`,
+  'thermal guard mode policy');
+overlay = replaceOnce(overlay,
+  '            int interval = PulseProfileEngine.overlayIntervalMs(activeProfile);',
+  `            int interval = PulseProfileEngine.overlayIntervalMs(activeProfile);
+            if ("game".equals(activeProfile) && "competitive".equals(gamingMode)) interval = Math.min(interval, 1500);`,
+  'competitive HUD cadence');
+overlay = replaceOnce(overlay,
+  '    private long appDetectionIntervalMs() {',
+  `    private String currentGamingMode() {
+        return PulseGamingEngine.normalizeMode(getSharedPreferences(PulseProfileEngine.PREFS, MODE_PRIVATE)
+            .getString(PulseGamingEngine.KEY_MODE, PulseGamingEngine.DEFAULT_MODE));
+    }
+
+    private boolean isPowerSaveMode() {
+        try {
+            PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+            return power != null && power.isPowerSaveMode();
+        } catch (Exception ignored) { return false; }
+    }
+
+    private long appDetectionIntervalMs() {
+        if ("game".equals(activeProfile)) return PulseGamingEngine.detectionIntervalMs(currentGamingMode(), activeProfile);`,
+  'mode-aware app detection cadence');
+overlay = replaceOnce(overlay,
+  '        String next = PulseProfileEngine.manualProfile(this);',
+  `        String next = PulseProfileEngine.manualProfile(this);
+        next = PulseGamingEngine.resolveProfile(currentGamingMode(), next, thermalStatus,
+            batteryTempC, thermalHeadroom, isPowerSaveMode());`,
+  'manual profile gaming policy');
+overlay = replaceOnce(overlay,
+  '        String nextProfile = app == null ? PulseProfileEngine.manualProfile(this)\n            : PulseProfileEngine.resolveProfile(this, app.packageName, app.label);',
+  `        String nextProfile = app == null ? PulseProfileEngine.manualProfile(this)
+            : PulseProfileEngine.resolveProfile(this, app.packageName, app.label);
+        nextProfile = PulseGamingEngine.resolveProfile(currentGamingMode(), nextProfile, thermalStatus,
+            batteryTempC, thermalHeadroom, isPowerSaveMode());`,
+  'detected app gaming policy');
+await write('native/android/PulseOverlayService.java', overlay);
+
+let plugin = await read('native/android/PulseTelemetryPlugin.java');
+plugin = replaceOnce(plugin, '        result.put("activeProfile", active);',
+  `        result.put("activeProfile", active);
+        result.put("gamingMode", PulseGamingEngine.normalizeMode(
+            prefs.getString(PulseGamingEngine.KEY_MODE, PulseGamingEngine.DEFAULT_MODE)));
+        long sessionStartedAt = auto && serviceRunning ? prefs.getLong(PulseProfileEngine.KEY_SESSION_STARTED_AT, 0L) : 0L;
+        result.put("foregroundSessionStartedAt", sessionStartedAt);
+        result.put("foregroundSessionDurationMs", sessionStartedAt > 0L
+            ? Math.max(0L, System.currentTimeMillis() - sessionStartedAt) : 0L);`,
+  'profile state gaming mode fields');
+plugin = replaceOnce(plugin, '    @PluginMethod public void requestUsageAccess(PluginCall call) {',
+  `    @PluginMethod public void setGamingMode(PluginCall call) {
+        String mode = call.getString("mode", "");
+        if (!PulseGamingEngine.isValidMode(mode)) {
+            call.reject("Неизвестный режим PULSE Gaming Engine", "INVALID_GAMING_MODE");
+            return;
+        }
+        getContext().getSharedPreferences(PulseProfileEngine.PREFS, Context.MODE_PRIVATE).edit()
+            .putString(PulseGamingEngine.KEY_MODE, mode).apply();
+        JSObject result = new JSObject();
+        result.put("mode", mode);
+        result.put("saved", true);
+        result.put("appliesOnNextHudTick", PulseOverlayService.isInstanceActive());
+        call.resolve(result);
+    }
+
+    @PluginMethod public void requestUsageAccess(PluginCall call) {`,
+  'validated gaming mode native API');
+await write('native/android/PulseTelemetryPlugin.java', plugin);
+
+let installer = await read('scripts/install-native.mjs');
+installer = replaceOnce(installer,
+  "'PulseProfileEngine.java', 'PulseAdpfController.java'",
+  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java'",
+  'native installer copies Part 3 engines');
+await write('scripts/install-native.mjs', installer);
+
+let controls = await read('www/js/native-controls.js');
+controls = replaceOnce(controls, 'let profileUiBound = false;',
+  'let profileUiBound = false;\nlet gamingModeDirty = false;', 'gaming mode dirty-state guard');
+controls = replaceOnce(controls,
+  "  if ($('astraAutoEnabled')) $('astraAutoEnabled').checked = Boolean(state.autoEnabled);",
+  `  if ($('astraAutoEnabled')) $('astraAutoEnabled').checked = Boolean(state.autoEnabled);
+  if (!gamingModeDirty && $('pulseGamingMode')) $('pulseGamingMode').value = state.gamingMode || 'ai_adaptive';
+  if ($('pulseGamingSession')) {
+    const durationMs = Number(state.foregroundSessionDurationMs || 0);
+    const minutes = Math.floor(Math.max(0, durationMs) / 60000);
+    $('pulseGamingSession').textContent = state.foregroundPackage
+      ? (minutes > 0 ? `Сеанс распознан: ${minutes} мин` : 'Игровой сеанс распознан')
+      : 'Активный игровой сеанс не определён';
+  }
+  if ($('pulseGamingModeStatus')) {
+    const names = { black_hole_max: 'BLACK HOLE MAX', competitive: 'COMPETITIVE', balanced: 'BALANCED', battery_saver: 'BATTERY SAVER', thermal_shield: 'THERMAL SHIELD', ai_adaptive: 'AI ADAPTIVE' };
+    $('pulseGamingModeStatus').textContent = `Режим: ${names[state.gamingMode || 'ai_adaptive'] || 'AI ADAPTIVE'} · настройки применяются к профилю и работе HUD.`;
+  }`,
+  'render gaming mode and session');
+controls = replaceOnce(controls,
+  "  $('astraManualProfile')?.addEventListener('change', event => applyProfile(event.target.value));",
+  `  $('astraManualProfile')?.addEventListener('change', event => applyProfile(event.target.value));
+  $('pulseGamingMode')?.addEventListener('change', async event => {
+    const mode = event.target.value;
+    gamingModeDirty = true;
+    try {
+      const result = await native.setGamingMode({ mode });
+      if (!result?.saved || result.mode !== mode) throw new Error('Режим не был сохранён.');
+      gamingModeDirty = false;
+      await refreshProfileState();
+      if ($('pulseGamingModeStatus')) $('pulseGamingModeStatus').textContent = 'Режим сохранён. Существующий HUD применит его на следующем цикле.';
+    } catch (error) {
+      gamingModeDirty = false;
+      event.target.value = latestProfileState?.gamingMode || 'ai_adaptive';
+      if ($('pulseGamingModeStatus')) $('pulseGamingModeStatus').textContent = error.message || 'Не удалось сохранить игровой режим.';
+    }
+  });`,
+  'gaming mode selector handler');
+controls = replaceOnce(controls,
+  "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub'].forEach(id => { if ($(id)) $(id).disabled = true; });",
+  "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub', 'pulseGamingMode'].forEach(id => { if ($(id)) $(id).disabled = true; });",
+  'disable gaming mode outside native android');
+await write('www/js/native-controls.js', controls);
+
+let html = await read('www/index.html');
+html = replaceOnce(html,
+  '            <p class="fine-print" id="astraAutomationStatus">Для определения активного приложения Android запрашивает отдельное разрешение «Доступ к статистике использования».</p>',
+  `            <p class="fine-print" id="astraAutomationStatus">Для определения активного приложения Android запрашивает отдельное разрешение «Доступ к статистике использования».</p>
+            <label class="astra-select-label" for="pulseGamingMode">Режим PULSE Gaming Engine</label>
+            <select id="pulseGamingMode" class="astra-profile-select">
+              <option value="black_hole_max">BLACK HOLE MAX — максимум отзывчивости HUD</option>
+              <option value="competitive">COMPETITIVE — частый опрос и короткий цикл HUD</option>
+              <option value="balanced">BALANCED — умеренная нагрузка</option>
+              <option value="battery_saver">BATTERY SAVER — экономия энергии</option>
+              <option value="thermal_shield">THERMAL SHIELD — защитный режим</option>
+              <option value="ai_adaptive" selected>AI ADAPTIVE — автоматический тепловой баланс</option>
+            </select>
+            <p class="fine-print" id="pulseGamingModeStatus">Игровой режим будет применяться к профилю и частоте работы PULSE HUD.</p>
+            <p class="fine-print" id="pulseGamingSession">Активный игровой сеанс не определён.</p>`,
+  'gaming engine selector markup');
+await write('www/index.html', html);
+
+await write('tests/gaming-engine.test.mjs', `import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const html = await readFile(new URL('../www/index.html', import.meta.url), 'utf8');
+const controls = await readFile(new URL('../www/js/native-controls.js', import.meta.url), 'utf8');
+const engine = await readFile(new URL('../native/android/PulseGamingEngine.java', import.meta.url), 'utf8');
+const profiles = await readFile(new URL('../native/android/PulseProfileEngine.java', import.meta.url), 'utf8');
+const overlay = await readFile(new URL('../native/android/PulseOverlayService.java', import.meta.url), 'utf8');
+
+test('Gaming Engine exposes the six allow-listed user modes', () => {
+  for (const mode of ['black_hole_max', 'competitive', 'balanced', 'battery_saver', 'thermal_shield', 'ai_adaptive']) {
+    assert.ok(html.includes(`value="${mode}"`), `missing UI mode ${mode}`);
+    assert.ok(engine.includes(`"${mode}"`), `missing native mode ${mode}`);
+  }
+  assert.ok(html.includes('id="pulseGamingMode"'));
+  assert.ok(controls.includes('native.setGamingMode({ mode })'));
+});
+
+test('Usage Access tracker retains foreground state between incremental polls', () => {
+  assert.ok(profiles.includes('KEY_USAGE_QUERY_AT'));
+  assert.ok(profiles.includes('KEY_USAGE_FOREGROUND_PACKAGE'));
+  assert.ok(profiles.includes('USAGE_QUERY_OVERLAP_MS'));
+  assert.ok(profiles.includes('PulseUsageEventState.apply'));
+  assert.ok(!profiles.includes('now - 60_000L'), 'old rolling 60-second-only scan must not return');
+  assert.ok(overlay.includes('PulseGamingEngine.resolveProfile'));
+});
+
+test('Gaming policy preserves non-game classifications and does not promise game clock control', () => {
+  assert.match(engine, /if \(!"game"\.equals\(base\)\) return base/);
+  assert.match(controls, /частоты и потоки игры остаются под управлением Android и Samsung/);
+});
+`);
+
+console.log('PULSE Gaming Engine incremental patch applied.');
