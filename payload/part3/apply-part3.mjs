@@ -265,7 +265,7 @@ controls = replaceOnce(controls,
   }
   if ($('pulseGamingModeStatus')) {
     const names = { black_hole_max: 'BLACK HOLE MAX', competitive: 'COMPETITIVE', balanced: 'BALANCED', battery_saver: 'BATTERY SAVER', thermal_shield: 'THERMAL SHIELD', ai_adaptive: 'AI ADAPTIVE' };
-    $('pulseGamingModeStatus').textContent = 'Режим: ' + (names[state.gamingMode || 'ai_adaptive'] || 'AI ADAPTIVE') + ' · настройки применяются к профилю и работе HUD.';
+    $('pulseGamingModeStatus').textContent = 'Режим: ' + (names[state.gamingMode || 'ai_adaptive'] || 'AI ADAPTIVE') + ' · влияет на профиль и частоту HUD. Частоты и потоки игры остаются под управлением Android и Samsung.';
   }`,
   'render gaming mode and session');
 controls = replaceOnce(controls,
