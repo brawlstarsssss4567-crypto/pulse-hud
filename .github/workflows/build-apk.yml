@@ -83,6 +83,18 @@ jobs:
           grep -q 'getPermissionState' pulsehud_work/native/android/PulseTelemetryPlugin.java
           grep -q 'getDeviceProfile' pulsehud_work/native/android/PulseTelemetryPlugin.java
 
+      - name: Export reconstructed Core v3 source for the next migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -czf /tmp/pulse-core-v3-source.tar.gz -C pulsehud_work .
+      - name: Upload reconstructed Core v3 source
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-core-v3-source
+          path: /tmp/pulse-core-v3-source.tar.gz
+          retention-days: 2
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
