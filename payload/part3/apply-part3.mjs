@@ -228,12 +228,12 @@ controls = replaceOnce(controls,
     const durationMs = Number(state.foregroundSessionDurationMs || 0);
     const minutes = Math.floor(Math.max(0, durationMs) / 60000);
     $('pulseGamingSession').textContent = state.foregroundPackage
-      ? (minutes > 0 ? `Сеанс распознан: ${minutes} мин` : 'Игровой сеанс распознан')
+      ? (minutes > 0 ? ('Сеанс распознан: ' + minutes + ' мин') : 'Игровой сеанс распознан')
       : 'Активный игровой сеанс не определён';
   }
   if ($('pulseGamingModeStatus')) {
     const names = { black_hole_max: 'BLACK HOLE MAX', competitive: 'COMPETITIVE', balanced: 'BALANCED', battery_saver: 'BATTERY SAVER', thermal_shield: 'THERMAL SHIELD', ai_adaptive: 'AI ADAPTIVE' };
-    $('pulseGamingModeStatus').textContent = `Режим: ${names[state.gamingMode || 'ai_adaptive'] || 'AI ADAPTIVE'} · настройки применяются к профилю и работе HUD.`;
+    $('pulseGamingModeStatus').textContent = 'Режим: ' + (names[state.gamingMode || 'ai_adaptive'] || 'AI ADAPTIVE') + ' · настройки применяются к профилю и работе HUD.';
   }`,
   'render gaming mode and session');
 controls = replaceOnce(controls,
