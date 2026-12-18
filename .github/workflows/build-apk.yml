@@ -135,6 +135,18 @@ jobs:
           cat /tmp/astra-ui-fix/tests/ui-regression.test.mjs
           echo '=== UI FIX FILE DIFF SUMMARY ==='
           diff -u pulsehud_work/www/js/native-controls.js /tmp/astra-ui-fix/www/js/native-controls.js | head -n 240 || true
+          echo '=== GAMING SERVICE INTEGRATION REFERENCES ==='
+          grep -R -nE 'findForegroundApp|resolveProfile|PulseAdpfController|applyProfile|KEY_ACTIVE|KEY_AUTO|KEY_SERVICE' pulsehud_work/native/android || true
+          echo '=== OVERLAY SERVICE SOURCE ==='
+          sed -n '1,360p' pulsehud_work/native/android/PulseOverlayService.java
+          echo '=== GAMING UI REFERENCES ==='
+          grep -nE 'astraAutoEnabled|astraManualProfile|astraOpenGamingHub|astra-profile-card|thermal|profile|game' pulsehud_work/www/js/native-controls.js pulsehud_work/www/index.html | head -n 260
+          echo '=== PROFILE UI EVENT CONTEXT ==='
+          grep -n -B 18 -A 28 'astraAutoEnabled' pulsehud_work/www/js/native-controls.js || true
+          echo '=== ANDROID FOREGROUND SERVICE MANIFEST DECLARATIONS ==='
+          grep -nE 'foregroundServiceType|FOREGROUND_SERVICE|PulseOverlayService|PulseTelemetryPlugin' pulsehud_work/android/app/src/main/AndroidManifest.xml || true
+          echo '=== NATIVE INSTALLER MANIFEST HANDLING ==='
+          grep -n -B 8 -A 24 'PulseOverlayService\|foregroundServiceType\|FOREGROUND_SERVICE' pulsehud_work/scripts/install-native.mjs || true
           echo '=== PROFILE ENGINE SOURCE ==='
           sed -n '1,260p' pulsehud_work/native/android/PulseProfileEngine.java
           echo '=== ADPF CONTROLLER SOURCE ==='
