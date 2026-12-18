@@ -118,6 +118,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node --check payload/part3/apply-part3.mjs
           node payload/part3/apply-part3.mjs pulsehud_work
           test -f pulsehud_work/native/android/PulseGamingEngine.java
           test -f pulsehud_work/native/android/PulseUsageEventState.java
@@ -242,7 +243,6 @@ jobs:
           unzip -p "$APK" assets/public/js/device/device-profile.js > /tmp/pulse-device-profile.js
           unzip -p "$APK" assets/public/js/core/device-bridge.js > /tmp/pulse-device-bridge.js
           unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
-          unzip -p "$APK" assets/public/js/core/device-bridge.js > /tmp/pulse-device-bridge.js
 
           grep -q 'PULSE CAPABILITY REGISTRY' /tmp/pulse-index.html
           grep -q 'deviceBridgeCapabilities' /tmp/pulse-index.html
