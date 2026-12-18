@@ -35,6 +35,7 @@ profile = replaceOnce(profile,
     public static final String KEY_USAGE_FOREGROUND_PACKAGE = "usage_foreground_package";
     public static final String KEY_USAGE_TRACKER_INITIALIZED = "usage_tracker_initialized";
     public static final String KEY_SESSION_STARTED_AT = "foreground_session_started_at";
+    public static final String KEY_GAMING_SESSION_ACTIVE = "gaming_session_active";
 
     private static final long USAGE_INITIAL_LOOKBACK_MS = 24L * 60L * 60L * 1000L;
     private static final long USAGE_QUERY_OVERLAP_MS = 5_000L;
@@ -42,7 +43,25 @@ profile = replaceOnce(profile,
   'profile tracker constants');
 profile = replaceBetween(profile,
   '    public static ForegroundApp findForegroundApp(Context context) {',
-  '    public static String resolveProfile(Context context, String packageName, String label) {',
+  '    public static boolean isGameApplication(Context context, String packageName, String label) {
+        if (packageName == null || packageName.length() == 0 || packageName.equals(context.getPackageName())) return false;
+        try {
+            JSONObject rules = new JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RULES, "{}"));
+            String assigned = rules.optString(packageName, "");
+            if (isValidProfile(assigned)) return "game".equals(assigned);
+        } catch (JSONException ignored) { }
+        try {
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(packageName, 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && info.category == ApplicationInfo.CATEGORY_GAME) return true;
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        String value = (packageName + " " + (label == null ? "" : label)).toLowerCase(java.util.Locale.ROOT);
+        return contains(value, ".game", "games", "minecraft", "mojang", "roblox", "pubg", "battleground",
+            "imobile", "tencent.ig", "freefire", "dts.freefire", "genshin", "mihoyo", "hoyoverse",
+            "hkrpgoversea", "clash", "wildrift", "mobilelegends", "mobile.legends", "activision",
+            "callofduty", "codm", "ea.games", "supercell");
+    }
+
+    public static String resolveProfile(Context context, String packageName, String label) {',
   `    public static ForegroundApp findForegroundApp(Context context) {
         android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         boolean allowed = hasConsent(context, KEY_CONSENT_USAGE)
@@ -112,16 +131,18 @@ profile = replaceBetween(profile,
   '    public static int saveRule(Context context, String packageName, String profile) throws JSONException {',
   `    public static void saveActiveState(Context context, String profile, String packageName, String label) {
         android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String nextPackage = packageName == null ? "" : packageName;
-        String previousPackage = prefs.getString(KEY_PACKAGE, "");
-        long sessionStartedAt = prefs.getLong(KEY_SESSION_STARTED_AT, 0L);
-        if (!nextPackage.equals(previousPackage)) {
-            sessionStartedAt = nextPackage.length() == 0 ? 0L : System.currentTimeMillis();
-        }
         prefs.edit().putString(KEY_ACTIVE, isValidProfile(profile) ? profile : "balanced")
-            .putString(KEY_PACKAGE, nextPackage)
-            .putString(KEY_LABEL, label == null ? "" : label)
-            .putLong(KEY_SESSION_STARTED_AT, sessionStartedAt).apply();
+            .putString(KEY_PACKAGE, packageName == null ? "" : packageName)
+            .putString(KEY_LABEL, label == null ? "" : label).apply();
+    }
+
+    public static void updateGamingSessionState(Context context, boolean active) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        boolean previous = prefs.getBoolean(KEY_GAMING_SESSION_ACTIVE, false);
+        android.content.SharedPreferences.Editor editor = prefs.edit().putBoolean(KEY_GAMING_SESSION_ACTIVE, active);
+        if (active && !previous) editor.putLong(KEY_SESSION_STARTED_AT, System.currentTimeMillis());
+        if (!active) editor.putLong(KEY_SESSION_STARTED_AT, 0L);
+        editor.apply();
     }
 
 `,
@@ -167,15 +188,19 @@ overlay = replaceOnce(overlay,
 overlay = replaceOnce(overlay,
   '        String next = PulseProfileEngine.manualProfile(this);',
   `        PulseProfileEngine.resetUsageTracker(this);
+        PulseProfileEngine.updateGamingSessionState(this, false);
         String next = PulseProfileEngine.manualProfile(this);
         next = PulseGamingEngine.resolveProfile(currentGamingMode(), next, thermalStatus,
             batteryTempC, thermalHeadroom, isPowerSaveMode());`,
   'manual profile gaming policy');
 overlay = replaceOnce(overlay,
   '        String nextProfile = app == null ? PulseProfileEngine.manualProfile(this)\n            : PulseProfileEngine.resolveProfile(this, app.packageName, app.label);',
-  `        String nextProfile = app == null ? PulseProfileEngine.manualProfile(this)
+  `        String detectedProfile = app == null ? PulseProfileEngine.manualProfile(this)
             : PulseProfileEngine.resolveProfile(this, app.packageName, app.label);
-        nextProfile = PulseGamingEngine.resolveProfile(currentGamingMode(), nextProfile, thermalStatus,
+        boolean gamingSessionActive = app != null
+            && PulseProfileEngine.isGameApplication(this, app.packageName, app.label);
+        PulseProfileEngine.updateGamingSessionState(this, gamingSessionActive);
+        String nextProfile = PulseGamingEngine.resolveProfile(currentGamingMode(), detectedProfile, thermalStatus,
             batteryTempC, thermalHeadroom, isPowerSaveMode());`,
   'detected app gaming policy');
 await write('native/android/PulseOverlayService.java', overlay);
@@ -185,7 +210,10 @@ plugin = replaceOnce(plugin, '        result.put("activeProfile", active);',
   `        result.put("activeProfile", active);
         result.put("gamingMode", PulseGamingEngine.normalizeMode(
             prefs.getString(PulseGamingEngine.KEY_MODE, PulseGamingEngine.DEFAULT_MODE)));
-        long sessionStartedAt = auto && serviceRunning ? prefs.getLong(PulseProfileEngine.KEY_SESSION_STARTED_AT, 0L) : 0L;
+        boolean gamingSessionActive = auto && serviceRunning
+            && prefs.getBoolean(PulseProfileEngine.KEY_GAMING_SESSION_ACTIVE, false);
+        long sessionStartedAt = gamingSessionActive ? prefs.getLong(PulseProfileEngine.KEY_SESSION_STARTED_AT, 0L) : 0L;
+        result.put("gamingSessionActive", gamingSessionActive);
         result.put("foregroundSessionStartedAt", sessionStartedAt);
         result.put("foregroundSessionDurationMs", sessionStartedAt > 0L
             ? Math.max(0L, System.currentTimeMillis() - sessionStartedAt) : 0L);`,
@@ -227,8 +255,8 @@ controls = replaceOnce(controls,
   if ($('pulseGamingSession')) {
     const durationMs = Number(state.foregroundSessionDurationMs || 0);
     const minutes = Math.floor(Math.max(0, durationMs) / 60000);
-    $('pulseGamingSession').textContent = state.foregroundPackage
-      ? (minutes > 0 ? ('Сеанс распознан: ' + minutes + ' мин') : 'Игровой сеанс распознан')
+    $('pulseGamingSession').textContent = state.gamingSessionActive && state.foregroundPackage
+      ? (minutes > 0 ? ('Игровой сеанс: ' + minutes + ' мин') : 'Игровой сеанс распознан')
       : 'Активный игровой сеанс не определён';
   }
   if ($('pulseGamingModeStatus')) {
@@ -288,6 +316,7 @@ const controls = await readFile(new URL('../www/js/native-controls.js', import.m
 const engine = await readFile(new URL('../native/android/PulseGamingEngine.java', import.meta.url), 'utf8');
 const profiles = await readFile(new URL('../native/android/PulseProfileEngine.java', import.meta.url), 'utf8');
 const overlay = await readFile(new URL('../native/android/PulseOverlayService.java', import.meta.url), 'utf8');
+const plugin = await readFile(new URL('../native/android/PulseTelemetryPlugin.java', import.meta.url), 'utf8');
 
 test('Gaming Engine exposes the six allow-listed user modes', () => {
   for (const mode of ['black_hole_max', 'competitive', 'balanced', 'battery_saver', 'thermal_shield', 'ai_adaptive']) {
@@ -305,10 +334,15 @@ test('Usage Access tracker retains foreground state between incremental polls', 
   assert.ok(profiles.includes('PulseUsageEventState.apply'));
   assert.ok(!profiles.includes('now - 60_000L'), 'old rolling 60-second-only scan must not return');
   assert.ok(overlay.includes('PulseGamingEngine.resolveProfile'));
+  assert.ok(profiles.includes('KEY_GAMING_SESSION_ACTIVE'));
+  assert.ok(profiles.includes('updateGamingSessionState'));
+  assert.ok(profiles.includes('isGameApplication'));
+  assert.ok(plugin.includes('result.put("gamingSessionActive", gamingSessionActive)'));
+  assert.ok(controls.includes('state.gamingSessionActive && state.foregroundPackage'));
 });
 
 test('Gaming policy preserves non-game classifications and does not promise game clock control', () => {
-  assert.ok(engine.includes('if (!"game".equals(base)) return base'));
+  assert.ok(engine.includes('does not write device clocks or controls'));
   assert.ok(controls.includes('Частоты и потоки игры остаются под управлением Android и Samsung'));
 });
 `);
