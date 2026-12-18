@@ -1,0 +1,25 @@
+#version 450
+// Screen-space AO prototype; depth is positive linear view-space distance.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(binding = 0) uniform sampler2D linearDepth;
+layout(r16f, binding = 1) writeonly uniform image2D aoOutput;
+layout(push_constant) uniform Params { ivec2 imageSize; float radius; float bias; } params;
+const ivec2 OFFSETS[8] = ivec2[8](
+    ivec2(-1,0), ivec2(1,0), ivec2(0,-1), ivec2(0,1),
+    ivec2(-1,-1), ivec2(1,-1), ivec2(-1,1), ivec2(1,1)
+);
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, params.imageSize))) return;
+    float center = texelFetch(linearDepth, pixel, 0).r;
+    if (center <= 0.0) { imageStore(aoOutput, pixel, vec4(1.0)); return; }
+    float occlusion = 0.0;
+    int radiusPixels = int(clamp(params.radius, 1.0, 32.0));
+    for (int i = 0; i < 8; ++i) {
+        ivec2 p = clamp(pixel + OFFSETS[i] * radiusPixels, ivec2(0), params.imageSize - 1);
+        float sampleDepth = texelFetch(linearDepth, p, 0).r;
+        float delta = center - sampleDepth;
+        if (delta > params.bias) occlusion += clamp(delta / max(params.radius, 0.001), 0.0, 1.0);
+    }
+    imageStore(aoOutput, pixel, vec4(clamp(1.0 - occlusion / 8.0, 0.0, 1.0)));
+}

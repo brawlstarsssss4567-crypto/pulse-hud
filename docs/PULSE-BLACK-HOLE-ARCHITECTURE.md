@@ -49,6 +49,12 @@ The Core telemetry slice adds a shared capability registry and provenance-aware 
 - Telemetry: every metric carries value, unit, timestamp, source and availability/confidence status.
 - Module Manager: verifies package signature, manifest, API compatibility, permissions and resource limits before activation.
 
+## PULSE Graphics SDK v1
+
+The Graphics Lab has a versioned frame descriptor and feature-policy boundary. Renderer integrations must provide color, depth, motion-vector and history resources with explicit formats, frame timing and synchronization. The initial shader suite is a set of original compute prototypes: spatial Catmull-Rom reconstruction, temporal reprojection, depth-aware bilateral denoising, bidirectional motion-vector interpolation, screen-space AO and approximate screen-space reflections. It does not yet include trained model weights or a production neural inference runtime.
+
+Android PackageManager/Vulkan declarations are only discovery hints. Native Vulkan integration must enumerate physical-device extensions, queue families, formats, limits and synchronization support before dispatch. The app persists user intent but leaves rendererIntegrated false until a compatible renderer registers.
+
 ## Graphics reality constraints
 
 - PULSE DLSS-style reconstruction, frame generation and true ray tracing require game-engine/renderer integration and compatible hardware, drivers and data buffers.

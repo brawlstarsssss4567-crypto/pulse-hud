@@ -1,0 +1,300 @@
+(function () {
+  'use strict';
+  const MODAL_ID = 'pulseGraphicsModal';
+  const STORAGE_KEY = 'pulse.graphics.preferences.v1';
+  const FEATURES = [
+    { key: 'spatialReconstruction', title: 'PULSE Spatial Reconstruction', desc: 'Пространственная реконструкция. Нужен подключённый рендерер и GPU compute.' },
+    { key: 'temporalReconstruction', title: 'PULSE Temporal AI', desc: 'Нужны color, linear depth, motion vectors и history.' },
+    { key: 'frameGeneration', title: 'PULSE Frame Interpolation', desc: 'Экспериментальная интерполяция: двунаправленные motion vectors, depth и frame pacing.' },
+    { key: 'denoising', title: 'PULSE Neural Denoising', desc: 'Есть depth-aware shader prototype; веса нейросети и production inference backend пока не включены.' },
+    { key: 'screenSpaceEffects', title: 'PULSE RTX-style Screen Space', desc: 'Экспериментальные экранные эффекты с depth; это не универсальный аппаратный ray tracing.' },
+    { key: 'hardwareRayTracing', title: 'PULSE Hardware Ray Tracing', desc: 'Нужен Vulkan renderer и runtime-проверка ray-query extension на конкретном GPU.' }
+  ];
+  const MODES = [
+    ['off', 'OFF — выключено'], ['quality', 'QUALITY — качество'],
+    ['balanced', 'BALANCED — баланс'], ['performance', 'PERFORMANCE — производительность'],
+    ['ultra_performance', 'ULTRA PERFORMANCE — экономия GPU']
+  ];
+  let preferences = { mode: 'balanced' };
+  let capability = null;
+
+  function el(tag, attrs, value) {
+    const node = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([key, attr]) => {
+      if (key === 'className') node.className = attr;
+      else node.setAttribute(key, attr);
+    });
+    if (value != null) node.textContent = value;
+    return node;
+  }
+
+  function readPreferences() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      if (stored && typeof stored === 'object') preferences = { ...preferences, ...stored };
+    } catch (_) { /* Invalid preferences are ignored. */ }
+    if (!MODES.some(mode => mode[0] === preferences.mode)) preferences.mode = 'balanced';
+    FEATURES.forEach(feature => { preferences[feature.key] = Boolean(preferences[feature.key]); });
+  }
+
+  function injectStyles() {
+    if (document.getElementById('pulseGraphicsStyles')) return;
+    const style = el('style', { id: 'pulseGraphicsStyles' });
+    style.textContent = [
+      "#pulseGraphicsModal{position:fixed;inset:0;z-index:10050;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(2,6,16,.88);backdrop-filter:blur(14px);color:#e8f1ff}",
+      "#pulseGraphicsModal.pulse-open{display:flex}",
+      ".pulse-graphics-open{display:inline-flex;align-items:center;gap:8px;margin:12px 0;padding:11px 15px;border:1px solid rgba(34,211,238,.48);border-radius:13px;background:linear-gradient(135deg,rgba(8,145,178,.18),rgba(99,102,241,.13));color:inherit;font-weight:700;cursor:pointer}",
+      ".pulse-graphics-panel{width:min(980px,100%);max-height:min(92dvh,900px);overflow:auto;border:1px solid rgba(100,160,210,.25);border-radius:22px;background:linear-gradient(155deg,#101a2b,#080d18 68%);box-shadow:0 24px 80px rgba(0,0,0,.52);padding:clamp(16px,3vw,28px)}",
+      ".pulse-graphics-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}",
+      ".pulse-graphics-eyebrow{font-size:11px;letter-spacing:.18em;color:#67e8f9;font-weight:800}",
+      ".pulse-graphics-title{font-size:clamp(22px,4vw,32px);font-weight:850;margin:5px 0}",
+      ".pulse-graphics-sub{font-size:13px;line-height:1.55;color:#9eb0ca;max-width:720px}",
+      ".pulse-graphics-close,.pulse-graphics-action{border:1px solid #33445f;background:#101b2c;color:#e8f1ff;border-radius:12px;padding:10px 13px;font-weight:700;cursor:pointer}",
+      ".pulse-graphics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}",
+      ".pulse-graphics-card{border:1px solid rgba(100,140,190,.22);border-radius:16px;background:rgba(13,25,43,.78);padding:14px;min-width:0}",
+      ".pulse-graphics-card h3{margin:0 0 7px;font-size:15px}",
+      ".pulse-graphics-muted{font-size:12px;line-height:1.55;color:#99aac2}",
+      ".pulse-graphics-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid rgba(100,140,190,.13)}",
+      ".pulse-graphics-row:last-child{border-bottom:0}",
+      ".pulse-graphics-pill{display:inline-flex;white-space:nowrap;border:1px solid rgba(34,211,238,.28);background:rgba(34,211,238,.08);padding:4px 8px;border-radius:999px;font-size:10px;color:#a5f3fc}",
+      ".pulse-graphics-feature{display:flex;gap:10px;align-items:flex-start;margin:11px 0}",
+      ".pulse-graphics-feature input{margin-top:3px;accent-color:#22d3ee}",
+      ".pulse-graphics-feature strong{display:block;font-size:13px;margin-bottom:3px}",
+      ".pulse-graphics-select{width:100%;margin-top:10px;background:#0a1322;color:#edf6ff;border:1px solid #31435e;border-radius:11px;padding:11px}",
+      ".pulse-graphics-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}",
+      ".pulse-graphics-action.primary{background:linear-gradient(110deg,#0e7490,#4f46e5);border-color:#22d3ee}",
+      ".pulse-graphics-status{padding:12px 14px;margin:14px 0;border-radius:12px;background:rgba(8,145,178,.09);border:1px solid rgba(34,211,238,.2);font-size:12px;line-height:1.55;color:#c5f7ff}",
+      ".pulse-graphics-warning{color:#fcdba4}",
+      "@media(max-width:680px){.pulse-graphics-grid{grid-template-columns:1fr}.pulse-graphics-panel{border-radius:16px;padding:15px}.pulse-graphics-head{gap:8px}}",
+      "@media(prefers-reduced-motion:reduce){#pulseGraphicsModal{backdrop-filter:none}}"
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  function setStatus(message, warning) {
+    const node = document.getElementById('pulseGraphicsStatus');
+    if (!node) return;
+    node.textContent = message;
+    node.classList.toggle('pulse-graphics-warning', Boolean(warning));
+  }
+
+  function buildModal() {
+    const existing = document.getElementById(MODAL_ID);
+    if (existing) return existing;
+    injectStyles();
+    const modal = el('div', { id: MODAL_ID, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pulseGraphicsTitle', tabindex: '-1' });
+    const panel = el('div', { className: 'pulse-graphics-panel' });
+    const head = el('div', { className: 'pulse-graphics-head' });
+    const heading = el('div');
+    heading.append(
+      el('div', { className: 'pulse-graphics-eyebrow' }, 'PULSE BLACK HOLE · GRAPHICS'),
+      el('div', { id: 'pulseGraphicsTitle', className: 'pulse-graphics-title' }, 'PULSE Graphics Lab'),
+      el('div', { className: 'pulse-graphics-sub' },
+        'Собственный графический SDK: реконструкция, интерполяция и RTX-style эффекты для интегрированных рендереров. Настройки сохраняют профиль, но не включают обработку кадров в сторонней игре.')
+    );
+    const close = el('button', { type: 'button', className: 'pulse-graphics-close', 'aria-label': 'Закрыть Graphics Lab' }, 'Закрыть');
+    close.addEventListener('click', closeModal);
+    head.append(heading, close);
+    panel.append(head, el('div', { id: 'pulseGraphicsStatus', className: 'pulse-graphics-status', role: 'status' },
+      'Проверяем возможности устройства и состояние графического SDK…'));
+
+    const grid = el('div', { className: 'pulse-graphics-grid' });
+    const device = el('section', { className: 'pulse-graphics-card' });
+    device.appendChild(el('h3', {}, 'Профиль устройства'));
+    device.appendChild(el('div', { id: 'pulseGraphicsDevice', className: 'pulse-graphics-muted' }, 'Ожидание диагностики…'));
+    device.appendChild(el('label', { for: 'pulseGraphicsMode', className: 'pulse-graphics-muted' }, 'Профиль обработки'));
+    const select = el('select', { id: 'pulseGraphicsMode', className: 'pulse-graphics-select' });
+    MODES.forEach(([value, label]) => select.appendChild(el('option', { value }, label)));
+    select.addEventListener('change', () => { preferences.mode = select.value; });
+    device.appendChild(select);
+    grid.appendChild(device);
+
+    const features = el('section', { className: 'pulse-graphics-card' });
+    features.appendChild(el('h3', {}, 'Графические конвейеры'));
+    FEATURES.forEach(feature => {
+      const label = el('label', { className: 'pulse-graphics-feature' });
+      const checkbox = el('input', { type: 'checkbox', 'data-feature': feature.key });
+      checkbox.addEventListener('change', () => { preferences[feature.key] = checkbox.checked; });
+      const content = el('span');
+      content.append(el('strong', {}, feature.title), el('span', { className: 'pulse-graphics-muted' }, feature.desc));
+      label.append(checkbox, content);
+      features.appendChild(label);
+    });
+    grid.appendChild(features);
+
+    const contract = el('section', { className: 'pulse-graphics-card' });
+    contract.append(
+      el('h3', {}, 'PULSE Graphics SDK v1'),
+      el('div', { className: 'pulse-graphics-muted' },
+        'Контракт кадра проверяет ABI, frame ID, timestamp, форматы и размеры color/depth/motion buffers. Выделение GPU-ресурсов и синхронизация остаются задачей движка.')
+    );
+    const contractButton = el('button', { type: 'button', className: 'pulse-graphics-action' }, 'Проверить контракт кадра');
+    contractButton.addEventListener('click', runContractTest);
+    contract.appendChild(contractButton);
+    grid.appendChild(contract);
+
+    const integration = el('section', { className: 'pulse-graphics-card' });
+    integration.append(el('h3', {}, 'Статус интеграции'),
+      el('div', { id: 'pulseGraphicsPipeline', className: 'pulse-graphics-muted' },
+        'Renderer: не подключён. Shader prototypes не считаются запущенным GPU-конвейером.'));
+    grid.appendChild(integration);
+    panel.appendChild(grid);
+
+    const actions = el('div', { className: 'pulse-graphics-actions' });
+    const save = el('button', { type: 'button', className: 'pulse-graphics-action primary' }, 'Сохранить профиль');
+    save.addEventListener('click', savePreferences);
+    const reset = el('button', { type: 'button', className: 'pulse-graphics-action' }, 'Сбросить');
+    reset.addEventListener('click', resetPreferences);
+    actions.append(save, reset);
+    panel.appendChild(actions);
+    modal.appendChild(panel);
+    modal.addEventListener('click', event => { if (event.target === modal) closeModal(); });
+    modal.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  function renderDevice() {
+    const node = document.getElementById('pulseGraphicsDevice');
+    if (!node) return;
+    node.textContent = '';
+    const rows = [
+      ['Android API', capability && capability.androidApiLevel != null ? capability.androidApiLevel : 'н/д'],
+      ['OpenGL ES', capability && capability.glEsVersion || 'неизвестно'],
+      ['Vulkan feature declaration', capability && capability.vulkanFeatureDeclared ? 'заявлена системой' : 'не обнаружена'],
+      ['Vulkan ray query', 'нужен runtime probe в native renderer'],
+      ['WebGL 2', capability && capability.webgl2 ? 'обнаружен в WebView' : 'не обнаружен'],
+      ['WebGPU', capability && capability.webgpu ? 'обнаружен в WebView' : 'не обнаружен']
+    ];
+    rows.forEach(([name, value]) => {
+      const row = el('div', { className: 'pulse-graphics-row' });
+      row.append(el('span', {}, name), el('span', { className: 'pulse-graphics-pill' }, String(value)));
+      node.appendChild(row);
+    });
+    if (capability && capability.supportedAbis) node.appendChild(el('p', { className: 'pulse-graphics-muted' }, 'ABI: ' + capability.supportedAbis));
+  }
+
+  function syncControls() {
+    const select = document.getElementById('pulseGraphicsMode');
+    if (select) select.value = preferences.mode;
+    FEATURES.forEach(feature => {
+      const input = document.querySelector('[data-feature="' + feature.key + '"]');
+      if (input) input.checked = Boolean(preferences[feature.key]);
+    });
+  }
+
+  async function refresh() {
+    const webgl2 = (() => {
+      try { return Boolean(document.createElement('canvas').getContext('webgl2')); }
+      catch (_) { return false; }
+    })();
+    const webgpu = typeof navigator !== 'undefined' && Boolean(navigator.gpu);
+    capability = { webgl2, webgpu, rendererIntegrated: false, computeBackend: false };
+    let bridgeAvailable = false;
+    try {
+      const bridge = window.PulseGraphicsNative;
+      if (bridge && typeof bridge.getCapabilities === 'function') {
+        capability = { ...capability, ...(await bridge.getCapabilities()), webgl2, webgpu };
+        bridgeAvailable = true;
+      }
+      if (bridge && typeof bridge.getState === 'function') {
+        const state = await bridge.getState();
+        if (state && state.mode && MODES.some(mode => mode[0] === state.mode)) preferences.mode = state.mode;
+        FEATURES.forEach(feature => {
+          const nativeKey = feature.key;
+          if (state && typeof state[nativeKey] === 'boolean') preferences[feature.key] = state[nativeKey];
+        });
+      }
+    } catch (error) {
+      setStatus('Нативная диагностика недоступна: ' + (error && error.message ? error.message : 'ошибка моста') +
+        '. Показаны только возможности WebView; данные не подменяются.', true);
+    }
+    renderDevice();
+    syncControls();
+    const connected = Boolean(capability.rendererIntegrated);
+    document.getElementById('pulseGraphicsPipeline').textContent = connected
+      ? 'Renderer зарегистрирован. Каждая функция всё равно должна пройти runtime validation.'
+      : 'Renderer не подключён. Профиль сохраняет намерение пользователя; обработка кадров другой игры не выполняется.';
+    setStatus(bridgeAvailable
+      ? 'Диагностика Android завершена. Hardware feature flags не заменяют runtime probe Vulkan и проверку входных GPU-буферов.'
+      : 'Нативный мост недоступен. Отображается только диагностика WebView; графические функции не считаются активными.', !bridgeAvailable || !connected);
+  }
+
+  function runContractTest() {
+    const sdk = window.PulseGraphicsSDK;
+    if (!sdk) return setStatus('JavaScript SDK не загружен.', true);
+    const descriptor = {
+      abiVersion: sdk.ABI_VERSION, frameId: 1, timestampNs: 1000000,
+      color: { handle: 1, width: 1280, height: 720, format: 'rgba16f' },
+      depth: { handle: 2, width: 1280, height: 720, format: 'r16f' },
+      motionVectors: { handle: 3, width: 1280, height: 720, format: 'rg16f' }
+    };
+    const result = sdk.validateFramePacket(descriptor);
+    setStatus(result.valid
+      ? 'Тестовый описатель кадра прошёл проверку. Проверены только метаданные, не GPU rendering или FPS.'
+      : 'Контракт кадра отклонён: ' + result.errors.join(', '), !result.valid);
+  }
+
+  async function savePreferences() {
+    preferences.mode = document.getElementById('pulseGraphicsMode')?.value || 'balanced';
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences)); } catch (_) { /* local storage optional */ }
+    try {
+      const bridge = window.PulseGraphicsNative;
+      if (bridge && typeof bridge.setMode === 'function') {
+        const result = await bridge.setMode({
+          mode: preferences.mode,
+          spatialReconstruction: Boolean(preferences.spatialReconstruction),
+          temporalReconstruction: Boolean(preferences.temporalReconstruction),
+          frameGeneration: Boolean(preferences.frameGeneration),
+          denoising: Boolean(preferences.denoising),
+          screenSpaceEffects: Boolean(preferences.screenSpaceEffects),
+          hardwareRayTracing: Boolean(preferences.hardwareRayTracing)
+        });
+        if (!result || !result.saved) throw new Error('native preferences were not persisted');
+        setStatus('Профиль сохранён в Android. Renderer не подключён: эффекты ожидают интеграции и не активируются в сторонней игре.');
+      } else {
+        setStatus('Профиль сохранён только локально в интерфейсе. Нативный мост недоступен.', true);
+      }
+    } catch (error) {
+      setStatus('Не удалось сохранить профиль в Android: ' + (error && error.message ? error.message : 'ошибка'), true);
+    }
+  }
+
+  async function resetPreferences() {
+    preferences = { mode: 'balanced' };
+    FEATURES.forEach(feature => { preferences[feature.key] = false; });
+    syncControls();
+    await savePreferences();
+  }
+
+  async function openModal() {
+    const modal = buildModal();
+    modal.classList.add('pulse-open');
+    modal.focus();
+    await refresh();
+  }
+
+  function closeModal() {
+    const modal = document.getElementById(MODAL_ID);
+    if (modal) modal.classList.remove('pulse-open');
+  }
+
+  function init() {
+    if (!document.body || document.getElementById('pulseGraphicsOpen')) return;
+    readPreferences();
+    const button = el('button', { id: 'pulseGraphicsOpen', type: 'button', className: 'pulse-graphics-open' }, '◈  PULSE GRAPHICS LAB');
+    button.addEventListener('click', openModal);
+    const anchor = document.getElementById('pulseGamingSession');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(button, anchor.nextSibling);
+    else {
+      button.style.position = 'fixed';
+      button.style.right = '14px';
+      button.style.bottom = '76px';
+      button.style.zIndex = '9998';
+      document.body.appendChild(button);
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
+  else init();
+})();

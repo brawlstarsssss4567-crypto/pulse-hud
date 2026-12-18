@@ -1,0 +1,41 @@
+#version 450
+// Motion vectors are normalized UV displacement from this frame to the previous frame.
+// Depth inputs must use the same positive linear view-space convention.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(binding = 0) uniform sampler2D currentColor;
+layout(binding = 1) uniform sampler2D historyColor;
+layout(binding = 2) uniform sampler2D motionVectors;
+layout(binding = 3) uniform sampler2D currentLinearDepth;
+layout(binding = 4) uniform sampler2D historyLinearDepth;
+layout(rgba16f, binding = 5) writeonly uniform image2D outputColor;
+layout(push_constant) uniform Params { ivec2 outputSize; float historyWeight; float depthThreshold; } params;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, params.outputSize))) return;
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(params.outputSize);
+    vec4 current = texture(currentColor, uv);
+    vec2 previousUv = uv - texture(motionVectors, uv).xy;
+    bool inBounds = all(greaterThanEqual(previousUv, vec2(0.0)))
+        && all(lessThanEqual(previousUv, vec2(1.0)));
+    float nowDepth = texture(currentLinearDepth, uv).r;
+    float oldDepth = inBounds ? texture(historyLinearDepth, previousUv).r : 0.0;
+    bool depthValid = inBounds && abs(nowDepth - oldDepth) <= params.depthThreshold;
+
+    ivec2 inputSize = textureSize(currentColor, 0);
+    ivec2 center = clamp(ivec2(uv * vec2(inputSize)), ivec2(0), inputSize - 1);
+    vec3 neighborhoodMin = current.rgb;
+    vec3 neighborhoodMax = current.rgb;
+    for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
+        ivec2 p = clamp(center + ivec2(x, y), ivec2(0), inputSize - 1);
+        vec3 c = texelFetch(currentColor, p, 0).rgb;
+        neighborhoodMin = min(neighborhoodMin, c);
+        neighborhoodMax = max(neighborhoodMax, c);
+    }
+    vec3 result = current.rgb;
+    if (depthValid) {
+        vec3 history = clamp(texture(historyColor, previousUv).rgb, neighborhoodMin, neighborhoodMax);
+        result = mix(current.rgb, history, clamp(params.historyWeight, 0.0, 0.95));
+    }
+    imageStore(outputColor, pixel, vec4(result, current.a));
+}

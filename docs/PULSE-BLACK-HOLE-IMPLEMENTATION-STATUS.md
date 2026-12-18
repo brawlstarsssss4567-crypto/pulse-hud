@@ -61,6 +61,16 @@ Internal verification:
 - GitHub Actions run `50369840854` passed: source restoration, Parts 1–3 application, Java tests, 57 regression tests, JavaScript syntax, Gradle Android debug build and packaged native/asset verification.
 - The APK was built only in the CI runner for verification; it was not uploaded or released.
 - Physical-device lifecycle, game recognition, thermal behavior and Samsung One UI validation remain pending.
+## Part 4 — PULSE Graphics Lab <implemented in branch; internal CI validation pending; renderer integration and device validation pending>
+
+- Added native `PulseGraphicsEngine` policy and `PulseGraphicsAndroidCapabilities` public capability snapshot.
+- Added native bridge methods `getGraphicsCapabilities`, `getGraphicsState` and `setGraphicsMode`. Settings are persisted as user preferences and explicitly report that a renderer is not connected.
+- Added `PULSE Graphics SDK v1` contract in C++ and JavaScript with frame/ABI/format/dimension/input validation.
+- Added original GLSL compute prototypes for spatial reconstruction, temporal reconstruction, denoising, frame interpolation, screen-space AO and approximate screen-space reflections.
+- Added Unity and Unreal integration boundary examples and a Graphics Lab UI entry point connected to the existing game session panel.
+- Added Java/C++/JavaScript tests and shader compilation checks to the internal Android verification workflow. Internal CI must pass before this section can be marked verified.
+- Not yet included: trained neural model weights/inference runtime, production Vulkan render graph, hardware ray-tracing acceleration structures, complete shadow/reflection quality pipeline or measured game performance uplift.
+
 ## Not yet verified
 
 - Physical-device verification of overlay attachment, permission revocation, foreground notification Stop action and layout persistence.
@@ -73,5 +83,5 @@ Internal verification:
 
 1. Validate permissions, overlay lifecycle, stop notification, recovery and Device Bridge state on physical devices.
 2. Implement Part 3 Gaming Engine with real game-session detection, profile selection, thermal protection and measurable supported optimizations.
-4. Implement Part 4 PULSE Graphics Lab: original reconstruction/upscaling, renderer-integrated frame generation research, RTX-style graphics research, Vulkan backends and SDK samples for owned/compatible renderers.
-5. Publish the coordinated four-part update only after all four parts pass their respective gates and the final integrated build is validated.
+4. Finish Part 4 validation: GLSL compilation, C++/Java/JS contracts, integrated Android package and renderer/device capability verification.: original reconstruction/upscaling, renderer-integrated frame generation research, RTX-style graphics research, Vulkan backends and SDK samples for owned/compatible renderers.
+5. Publish the coordinated four-part update only after all four parts pass their respective gates and the final integrated build is validated. The optional cosmic Part 5 is separate and is not included in this release.

@@ -9,7 +9,7 @@ All four parts are being developed and validated as one coordinated update. The 
 1. **Core, telemetry and Device Profile** — implemented and verified by a successful internal Android build.
 2. **Device Bridge and Black Hole Overlay** — internal CI passed: all tests, Android debug compilation and packaged native/API verification are green. Physical-device validation remains.
 3. **Gaming Engine** — implemented and internally CI-verified: consent-aware game recognition, persistent foreground/game-session state, six user modes and a thermal guard for PULSE HUD scheduling. Physical-device validation remains.
-4. **PULSE Graphics Lab** — original PULSE DLSS-style image reconstruction and PULSE RTX-style rendering research, plus a versioned renderer SDK and integration samples for supported game engines.
+4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, original spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. Internal CI verification is pending; this is not yet a production neural renderer or universal game injector.
 
 ## Source and migration architecture
 
@@ -52,6 +52,16 @@ Internal verification:
 - GitHub Actions run `50369840854` passed: source restoration, Parts 1–3 application, Java tests, 57 regression tests, JavaScript syntax, Gradle Android debug build and packaged native/asset verification.
 - The APK was built only in the CI runner for verification; it was not uploaded or released.
 - Physical-device lifecycle, game recognition, thermal behavior and Samsung One UI validation remain pending.
+## Part 4 — PULSE Graphics Lab (implementation in branch; validation pending)
+
+- Added a versioned PULSE Graphics SDK v1 frame contract with bounded dimensions, explicit formats, frame IDs/timestamps and validation of optional depth/motion planes.
+- Added Android capability reporting for GLES version, Vulkan feature declarations, API level and supported ABIs. Runtime Vulkan extensions, ray-query support, renderer attachment and GPU memory are not inferred from package declarations.
+- Added native graphics modes and persisted user feature preferences through the existing native bridge. Preferences do not activate rendering without an integrated renderer.
+- Added spatial Catmull-Rom reconstruction, temporal reprojection/depth rejection, depth-aware denoising, bidirectional motion-vector interpolation, screen-space AO and approximate screen-space reflection shader prototypes.
+- Added Unity and Unreal integration boundary examples. The renderer remains responsible for render-graph resources, barriers, descriptors, synchronization and presentation.
+- Added Java, C++ and JavaScript contract tests plus GLSL compilation to internal CI. Results will be recorded only after the workflow completes.
+- Neural model weights/inference, complete hardware ray tracing, production reflection/shadow passes and physical-device performance measurements remain future engineering gates.
+
 ## Local checks
 
 Node.js 18+:

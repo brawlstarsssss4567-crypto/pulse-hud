@@ -127,6 +127,20 @@ jobs:
           grep -q 'pulseGamingMode' pulsehud_work/www/index.html
           test -f pulsehud_work/tests/gaming-engine.test.mjs
 
+      - name: Apply Part 4 — PULSE Graphics Lab and SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check payload/part4/apply-part4.mjs
+          node payload/part4/apply-part4.mjs pulsehud_work
+          test -f pulsehud_work/native/android/PulseGraphicsEngine.java
+          test -f pulsehud_work/native/android/PulseGraphicsAndroidCapabilities.java
+          grep -q 'getGraphicsCapabilities' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'setGraphicsMode' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'pulseGraphicsOpen' pulsehud_work/www/js/graphics/pulse-graphics-lab.js
+          test -f pulsehud_work/tests/graphics-engine.test.mjs
+          test -f payload/part4/pulse-graphics-sdk/v1/include/pulse_graphics.h
+
       - name: Inspect gaming engine integration points
         shell: bash
         run: |
@@ -197,10 +211,13 @@ jobs:
           javac -d /tmp/pulse-gaming-java-tests \
             pulsehud_work/native/android/PulseGamingEngine.java \
             pulsehud_work/native/android/PulseUsageEventState.java \
+            pulsehud_work/native/android/PulseGraphicsEngine.java \
             payload/part3/PulseGamingEngineTest.java \
-            payload/part3/PulseUsageEventStateTest.java
+            payload/part3/PulseUsageEventStateTest.java \
+            payload/part4/PulseGraphicsEngineTest.java
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseGamingEngineTest
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseUsageEventStateTest
+          java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseGraphicsEngineTest
 
       - name: Install Android SDK packages
         shell: bash
@@ -210,6 +227,29 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Validate PULSE Vulkan compute shader prototypes
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+          mkdir -p /tmp/pulse-shaders
+          for shader in payload/part4/pulse-graphics-sdk/v1/shaders/*.comp; do
+            output="/tmp/pulse-shaders/$(basename "$shader").spv"
+            glslangValidator -V "$shader" -o "$output"
+            test -s "$output"
+          done
+
+      - name: Test PULSE Graphics SDK C++ contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Werror \
+            -Ipayload/part4/pulse-graphics-sdk/v1/include \
+            payload/part4/pulse-graphics-sdk/v1/tests/pulse_graphics_contract_test.cpp \
+            -o /tmp/pulse-graphics-contract-test
+          /tmp/pulse-graphics-contract-test
 
       - name: Install project dependencies
         working-directory: pulsehud_work
@@ -229,7 +269,7 @@ jobs:
         working-directory: pulsehud_work
         run: npm run android:debug
 
-      - name: Verify the integrated Part 1, Part 2 and Part 3 package contents
+      - name: Verify the integrated Part 1, Part 2, Part 3 and Part 4 package contents
         shell: bash
         run: |
           set -euo pipefail
@@ -243,6 +283,8 @@ jobs:
           unzip -p "$APK" assets/public/js/device/device-profile.js > /tmp/pulse-device-profile.js
           unzip -p "$APK" assets/public/js/core/device-bridge.js > /tmp/pulse-device-bridge.js
           unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
+          unzip -p "$APK" assets/public/js/graphics/pulse-graphics-sdk.js > /tmp/pulse-graphics-sdk.js
+          unzip -p "$APK" assets/public/js/graphics/pulse-graphics-lab.js > /tmp/pulse-graphics-lab.js
 
           grep -q 'PULSE CAPABILITY REGISTRY' /tmp/pulse-index.html
           grep -q 'deviceBridgeCapabilities' /tmp/pulse-index.html
@@ -253,6 +295,9 @@ jobs:
           grep -q 'pulseGamingMode' /tmp/pulse-index.html
           grep -q 'setGamingMode' /tmp/pulse-native-controls.js
           grep -q 'native.setGamingMode' /tmp/pulse-native-controls.js
+          grep -q 'PULSE Graphics SDK' /tmp/pulse-graphics-sdk.js
+          grep -q 'PULSE GRAPHICS LAB' /tmp/pulse-graphics-lab.js
+          grep -q 'pulseGraphicsOpen' /tmp/pulse-graphics-lab.js
 
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
@@ -270,6 +315,10 @@ jobs:
           grep -q 'PulseUsageEventState' /tmp/pulse-classes.txt
           grep -q 'setGamingMode' /tmp/pulse-classes.txt
           grep -q 'KEY_USAGE_QUERY_AT' /tmp/pulse-classes.txt
+          grep -q 'PulseGraphicsEngine' /tmp/pulse-classes.txt
+          grep -q 'PulseGraphicsAndroidCapabilities' /tmp/pulse-classes.txt
+          grep -q 'getGraphicsCapabilities' /tmp/pulse-classes.txt
+          grep -q 'setGraphicsMode' /tmp/pulse-classes.txt
 
-          echo 'Integrated Part 1 + Part 2 + Part 3 Android package verified. No APK artifact is published or uploaded.'
+          echo 'Integrated Parts 1–4 Android package verified. No APK artifact is published or uploaded.'
 

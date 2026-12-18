@@ -1,0 +1,27 @@
+#version 450
+// Depth-aware bilateral denoising prototype. Linear depth comes from the game renderer.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(binding = 0) uniform sampler2D noisyColor;
+layout(binding = 1) uniform sampler2D linearDepth;
+layout(rgba16f, binding = 2) writeonly uniform image2D cleanColor;
+layout(push_constant) uniform Params { ivec2 imageSize; float depthSigma; } params;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, params.imageSize))) return;
+    vec4 center = texelFetch(noisyColor, pixel, 0);
+    float centerDepth = texelFetch(linearDepth, pixel, 0).r;
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) {
+        ivec2 p = clamp(pixel + ivec2(x, y), ivec2(0), params.imageSize - 1);
+        vec3 color = texelFetch(noisyColor, p, 0).rgb;
+        float depth = texelFetch(linearDepth, p, 0).r;
+        float spatial = exp(-float(x*x + y*y) / 8.0);
+        float depthWeight = exp(-abs(depth - centerDepth) / max(params.depthSigma, 0.00001));
+        float weight = spatial * depthWeight;
+        sum += color * weight;
+        total += weight;
+    }
+    imageStore(cleanColor, pixel, vec4(total > 0.00001 ? sum / total : center.rgb, center.a));
+}

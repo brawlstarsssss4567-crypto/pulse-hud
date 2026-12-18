@@ -1,0 +1,115 @@
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(process.argv[2] || '.');
+const sourceRoot = path.dirname(fileURLToPath(import.meta.url));
+const read = async relative => readFile(path.join(root, relative), 'utf8');
+const readPayload = async relative => readFile(path.join(sourceRoot, relative), 'utf8');
+const write = async (relative, content) => {
+  const target = path.join(root, relative);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, content, 'utf8');
+};
+const replaceOnce = (content, search, replacement, label) => {
+  const first = content.indexOf(search);
+  if (first < 0) throw new Error(`Part 4 patch anchor missing: ${label}`);
+  if (content.indexOf(search, first + search.length) >= 0)
+    throw new Error(`Part 4 patch anchor is ambiguous: ${label}`);
+  return content.slice(0, first) + replacement + content.slice(first + search.length);
+};
+
+for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java']) {
+  await write('native/android/' + name, await readPayload(name));
+}
+
+let plugin = await read('native/android/PulseTelemetryPlugin.java');
+plugin = replaceOnce(plugin, '    @PluginMethod public void requestUsageAccess(PluginCall call) {',
+  `    @PluginMethod public void getGraphicsCapabilities(PluginCall call) {
+        call.resolve(PulseGraphicsAndroidCapabilities.read(getContext()));
+    }
+
+    @PluginMethod public void getGraphicsState(PluginCall call) {
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences(
+            PulseProfileEngine.PREFS, android.content.Context.MODE_PRIVATE);
+        JSObject result = new JSObject();
+        result.put("apiVersion", 1);
+        result.put("mode", PulseGraphicsEngine.normalizeMode(
+            prefs.getString(PulseGraphicsEngine.KEY_MODE, PulseGraphicsEngine.DEFAULT_MODE)));
+        result.put("spatialReconstruction", prefs.getBoolean(PulseGraphicsEngine.KEY_SPATIAL, false));
+        result.put("temporalReconstruction", prefs.getBoolean(PulseGraphicsEngine.KEY_TEMPORAL, false));
+        result.put("frameGeneration", prefs.getBoolean(PulseGraphicsEngine.KEY_FRAME_GENERATION, false));
+        result.put("denoising", prefs.getBoolean(PulseGraphicsEngine.KEY_DENOISING, false));
+        result.put("screenSpaceEffects", prefs.getBoolean(PulseGraphicsEngine.KEY_SCREEN_SPACE, false));
+        result.put("hardwareRayTracing", prefs.getBoolean(PulseGraphicsEngine.KEY_HARDWARE_RT, false));
+        result.put("rendererIntegrated", false);
+        result.put("renderTargetsConnected", false);
+        result.put("status", PulseGraphicsEngine.STATUS_REQUIRES_RENDERER);
+        call.resolve(result);
+    }
+
+    @PluginMethod public void setGraphicsMode(PluginCall call) {
+        String mode = call.getString("mode", PulseGraphicsEngine.DEFAULT_MODE);
+        if (!PulseGraphicsEngine.isValidMode(mode)) {
+            call.reject("Неизвестный режим PULSE Graphics", "INVALID_GRAPHICS_MODE");
+            return;
+        }
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences(
+            PulseProfileEngine.PREFS, android.content.Context.MODE_PRIVATE);
+        boolean saved = prefs.edit()
+            .putString(PulseGraphicsEngine.KEY_MODE, mode)
+            .putBoolean(PulseGraphicsEngine.KEY_SPATIAL, call.getBoolean("spatialReconstruction", false))
+            .putBoolean(PulseGraphicsEngine.KEY_TEMPORAL, call.getBoolean("temporalReconstruction", false))
+            .putBoolean(PulseGraphicsEngine.KEY_FRAME_GENERATION, call.getBoolean("frameGeneration", false))
+            .putBoolean(PulseGraphicsEngine.KEY_DENOISING, call.getBoolean("denoising", false))
+            .putBoolean(PulseGraphicsEngine.KEY_SCREEN_SPACE, call.getBoolean("screenSpaceEffects", false))
+            .putBoolean(PulseGraphicsEngine.KEY_HARDWARE_RT, call.getBoolean("hardwareRayTracing", false))
+            .commit();
+        JSObject result = new JSObject();
+        result.put("saved", saved);
+        result.put("mode", mode);
+        result.put("rendererIntegrated", false);
+        result.put("status", PulseGraphicsEngine.STATUS_REQUIRES_RENDERER);
+        call.resolve(result);
+    }
+
+    @PluginMethod public void requestUsageAccess(PluginCall call) {`,
+  'graphics native bridge methods');
+await write('native/android/PulseTelemetryPlugin.java', plugin);
+
+let installer = await read('scripts/install-native.mjs');
+installer = replaceOnce(installer,
+  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java'",
+  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java'",
+  'native installer copies Graphics Engine classes');
+await write('scripts/install-native.mjs', installer);
+
+let controls = await read('www/js/native-controls.js');
+controls = replaceOnce(controls, 'let gamingModeDirty = false;',
+  `let gamingModeDirty = false;
+if (typeof window !== 'undefined') {
+  window.PulseGraphicsNative = Object.freeze({
+    getCapabilities: () => native.getGraphicsCapabilities(),
+    getState: () => native.getGraphicsState(),
+    setMode: options => native.setGraphicsMode(options)
+  });
+}`,
+  'expose allow-listed graphics bridge');
+await write('www/js/native-controls.js', controls);
+
+let html = await read('www/index.html');
+if (html.includes('js/graphics/pulse-graphics-lab.js')) {
+  throw new Error('Part 4 Graphics Lab script already exists; refusing duplicate insertion.');
+}
+html = replaceOnce(html, '</body>',
+  `  <script src="js/graphics/pulse-graphics-sdk.js"></script>
+  <script src="js/graphics/pulse-graphics-lab.js"></script>
+</body>`,
+  'load versioned Graphics SDK and Lab');
+await write('www/index.html', html);
+
+await write('www/js/graphics/pulse-graphics-sdk.js', await readPayload('pulse-graphics-sdk.js'));
+await write('www/js/graphics/pulse-graphics-lab.js', await readPayload('pulse-graphics-lab.js'));
+await write('tests/graphics-engine.test.mjs', await readPayload('tests/graphics-engine.test.mjs'));
+
+console.log('PULSE Graphics Lab Part 4 patch applied.');

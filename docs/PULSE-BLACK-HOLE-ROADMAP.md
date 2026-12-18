@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Four-part Coordinated Update Roadmap
 
-Status: Astra 3.2 source audit completed; Parts 1–3 implemented and internally CI-verified. Physical-device gates for Parts 2 and 3 remain open. No interim release or APK distribution.
+Status: Parts 1–3 implemented and internally CI-verified; Part 4 implementation now added to the coordinated branch and awaiting expanded CI validation. Physical-device gates remain open. No interim release or APK distribution.
 
 ## Part 1 — Core, telemetry and Device Profile <implemented; CI passed>
 
@@ -50,6 +50,32 @@ Physical-device gate remains open:
 - Provide versioned PULSE Graphics SDK and Unity/Unreal integration samples. Arbitrary third-party games are not promised to support injection or external-frame reconstruction without renderer integration and the necessary buffers.
 
 Exit gate: original algorithms, owned renderer, compatible integration samples, supported-device matrix, objective image-quality/latency/thermal measurements and honest experimental labels.
+
+### Part 4 implementation status
+
+Implemented in the coordinated branch:
+- Native graphics policy and Android capability bridge.
+- Versioned JavaScript/C++ frame contracts with input validation.
+- GLSL prototypes for spatial reconstruction, temporal reprojection, denoising, motion-vector frame interpolation, screen-space AO and approximate SSR.
+- Graphics Lab UI and persisted preference bridge.
+- Unity and Unreal integration boundary samples.
+- Expanded CI coverage for Java/C++, JavaScript, GLSL compilation and APK asset/DEX presence.
+
+Still required before marking Part 4 complete:
+- Full CI run must pass.
+- Validate shader output and frame pacing in an owned test renderer.
+- Implement/verify actual Vulkan native backend and runtime extension probing.
+- Add model weights and inference backend before calling any path neural.
+- Device measurements for image quality, latency, thermal impact and power.
+- Verify on the Samsung Galaxy S24 FE and at least one lower-tier Android device. The native app currently does not inject into unrelated games.
+
+## Planned Part 5 — PULSE Cosmic Experience (separate update)
+
+The user wants a cinematic launch and onboarding experience themed around the PULSE Black Hole identity:
+- A short black-hole-inspired launch animation with an accretion disk, gravitational lensing and a transition into the app's core interface.
+- On first entry after the coordinated update, a skippable feature-introduction video that presents the four update parts and ends with a black-hole reveal.
+- Replay from What's New / Settings, captions, localized copy, reduced-motion alternative, offline-safe poster/animation fallback and no blocking dependency on streaming media.
+- Respect Android startup time, battery, reduced-motion accessibility and lower-end device constraints. Do not start implementation in Part 4; keep this as a separately scoped Part 5.
 
 ## Final integrated release gate
 

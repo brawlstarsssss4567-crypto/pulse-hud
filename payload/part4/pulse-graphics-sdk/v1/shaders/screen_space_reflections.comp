@@ -1,0 +1,44 @@
+#version 450
+// Screen-space reflection research pass. Renderer must supply view-space normals and linear depth.
+// This is an approximate screen-space ray march, not hardware ray tracing.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(binding = 0) uniform sampler2D sceneColor;
+layout(binding = 1) uniform sampler2D linearDepth;
+layout(binding = 2) uniform sampler2D viewNormal;
+layout(rgba16f, binding = 3) writeonly uniform image2D reflectionOutput;
+layout(push_constant) uniform Params {
+    ivec2 imageSize;
+    float maxDistance;
+    float thickness;
+    float intensity;
+} params;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, params.imageSize))) return;
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(params.imageSize);
+    float startDepth = texelFetch(linearDepth, pixel, 0).r;
+    vec3 normal = normalize(texelFetch(viewNormal, pixel, 0).xyz * 2.0 - 1.0);
+    if (startDepth <= 0.0 || normal.z >= 0.98) {
+        imageStore(reflectionOutput, pixel, vec4(0.0));
+        return;
+    }
+    vec2 screenDirection = normalize(reflect(normal.xy, normalize(vec2(uv * 2.0 - 1.0) + vec2(0.0001))));
+    vec2 hitUv = uv;
+    bool hit = false;
+    float confidence = 0.0;
+    for (int stepIndex = 1; stepIndex <= 48; ++stepIndex) {
+        float stepLength = params.maxDistance * float(stepIndex) / 48.0;
+        hitUv = uv + screenDirection * (stepLength / max(startDepth, 0.1));
+        if (any(lessThan(hitUv, vec2(0.0))) || any(greaterThan(hitUv, vec2(1.0)))) break;
+        float rayDepth = startDepth + stepLength * max(0.05, 1.0 - abs(normal.z));
+        float sceneDepth = texture(linearDepth, hitUv).r;
+        if (sceneDepth > 0.0 && rayDepth >= sceneDepth && rayDepth - sceneDepth <= params.thickness) {
+            hit = true;
+            confidence = 1.0 - float(stepIndex) / 48.0;
+            break;
+        }
+    }
+    vec3 reflected = hit ? texture(sceneColor, hitUv).rgb : vec3(0.0);
+    imageStore(reflectionOutput, pixel, vec4(reflected * confidence * clamp(params.intensity, 0.0, 1.0), confidence));
+}
