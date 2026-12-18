@@ -63,6 +63,18 @@ jobs:
           grep -q "Astra Power Director" pulsehud_work/www/index.html
           grep -q "PulseAdpfController" pulsehud_work/scripts/install-native.mjs
 
+      - name: Export exact assembled CI baseline for migration audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -czf /tmp/pulse-ci-baseline.tar.gz -C pulsehud_work .
+      - name: Upload assembled CI baseline for audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-ci-baseline
+          path: /tmp/pulse-ci-baseline.tar.gz
+          retention-days: 2
+
       - name: Apply Pulse Black Hole Core patch
         shell: bash
         run: |
