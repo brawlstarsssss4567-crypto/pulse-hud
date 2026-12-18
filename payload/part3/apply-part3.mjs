@@ -166,7 +166,8 @@ overlay = replaceOnce(overlay,
   'mode-aware app detection cadence');
 overlay = replaceOnce(overlay,
   '        String next = PulseProfileEngine.manualProfile(this);',
-  `        String next = PulseProfileEngine.manualProfile(this);
+  `        PulseProfileEngine.resetUsageTracker(this);
+        String next = PulseProfileEngine.manualProfile(this);
         next = PulseGamingEngine.resolveProfile(currentGamingMode(), next, thermalStatus,
             batteryTempC, thermalHeadroom, isPowerSaveMode());`,
   'manual profile gaming policy');
