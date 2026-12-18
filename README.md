@@ -6,21 +6,23 @@
 
 Работа ведётся в ветке `pulse-black-hole-foundation`; `main` не изменяется. Аудированная исходная база — **Astra 3.2**, Capacitor 6 / WebView с Java Android bridge, native overlay service, performance profiles, ADPF-интеграцией и существующим permission/consent center. Это миграционный фундамент, а не конечная архитектура: целевая платформа — Kotlin + Jetpack Compose, с C++/Vulkan для графических модулей, где устройство и интеграция это поддерживают.
 
-### Реализованный первый срез Black Hole Core
+### Реализованные срезы Black Hole Core
 
-- Сохранён уже существовавший Astra 3.2 центр согласий и разрешений — вместо добавления конкурирующего второго центра.
+- Сохранён существующий Astra 3.2 центр согласий и разрешений — вместо добавления конкурирующей системы.
 - Добавлен `CapabilityRegistry`: единый типизированный контракт метрик с идентификатором, значением, единицей измерения, источником, временем измерения и уровнем достоверности.
-- Добавлен `telemetry-contract`: нормализация данных Android/WebView в общую телеметрию для последующих HUD, Gaming Engine, Analytics и AI модулей.
-- Экран доступности показывает статусы **REAL**, **ESTIMATED**, **EXPERIMENTAL** и **UNAVAILABLE**, а источник доступен в подсказке.
+- Добавлен `telemetry-contract`: нормализация данных Android/WebView в общую телеметрию для HUD, Gaming Engine, Analytics и AI.
+- Экран доступности показывает статусы **REAL**, **ESTIMATED**, **EXPERIMENTAL** и **UNAVAILABLE**, с источником измерения.
 - FPS WebView явно отделён от FPS внешней игры. GPU load, CPU/GPU temperature и FPS чужой игры остаются unavailable, если нет реального поддерживаемого источника.
-- Существующие UI, permission flow и нативный мост сохраняются; изменение оформлено как небольшой миграционный срез.
+- Добавлен privacy-safe **Device Profile**: производитель/модель, версия Android/API, ABI, число CPU-ядер, память, разрешение и частота обновления экрана, OpenGL ES и объявленные Android Vulkan capabilities.
+- Device Profile использует существующее согласие на телеметрию. Серийные номера, IMEI и уникальные аппаратные идентификаторы не собираются.
+- Vulkan feature flags отражают декларации Android PackageManager; они не являются полным GPU-бенчмарком или гарантией поддержки любой графической функции.
 
-### Проверки
+### Проверки текущего локального среза
 
-- `npm test`: **19 тестов пройдены, 0 ошибок** (12 базовых тестов Astra 3.2 + 7 новых тестов Core/telemetry).
+- `npm test`: **24 passed, 0 failed**.
 - `node --check` пройден для новых и изменённых JS-модулей.
-- Патч применён к чистому снимку CI без конфликтов.
-- Android APK compilation, CI build и проверка на физическом устройстве пока остаются отдельными незакрытыми воротами.
+- Core v3 patch применён к чистому снимку CI без конфликтов.
+- Повторная GitHub Actions проверка v3 и Android debug APK build ожидают завершения; физическое тестирование на устройстве остаётся отдельным обязательным шагом.
 
 ## Принципы разработки
 
@@ -35,7 +37,7 @@
 - [Архитектура платформы](docs/PULSE-BLACK-HOLE-ARCHITECTURE.md).
 - [Этапы разработки](docs/PULSE-BLACK-HOLE-ROADMAP.md).
 - [Статус реализации](docs/PULSE-BLACK-HOLE-IMPLEMENTATION-STATUS.md).
-- [План Core telemetry slice](docs/superpowers/plans/2026-12-18-pulse-core-permission-center.md).
+- [План Core telemetry и Device Profile slice](docs/superpowers/plans/2026-12-18-pulse-core-permission-center.md).
 
 ## Локальная проверка
 

@@ -1,10 +1,10 @@
-# Pulse: Black Hole Core — Capability Registry and Telemetry Provenance
+# Pulse: Black Hole Core — Capability Registry, Telemetry Provenance & Device Profile
 
-> Implementation plan for the first new Core vertical slice. Product scope and target architecture are governed by `docs/PULSE-BLACK-HOLE-ARCHITECTURE.md` and `docs/PULSE-BLACK-HOLE-ROADMAP.md`.
+> Implementation plan for the first new Core vertical slices. Product scope and target architecture are governed by `docs/PULSE-BLACK-HOLE-ARCHITECTURE.md` and `docs/PULSE-BLACK-HOLE-ROADMAP.md`.
 
-**Goal:** Reuse the audited Astra 3.2 permission center and add one typed capability/telemetry contract that can serve the HUD, Gaming Engine, Analytics and AI without invented metrics.
+**Goal:** Reuse the audited Astra 3.2 permission center and add one typed capability/telemetry contract plus a privacy-safe Android Device Profile for the HUD, Gaming Engine, Analytics and AI.
 
-**Architecture:** `CapabilityRegistry` validates and stores typed metric records. `telemetry-contract` normalizes native Android/WebView snapshots, preserving source and sample timestamps. Existing consent state gates protected readings. The availability UI displays real, estimated, experimental and unavailable statuses with provenance. This slice does not introduce a second permission manager or onboarding screen.
+**Architecture:** `CapabilityRegistry` validates typed metric records. `telemetry-contract` normalizes native Android/WebView snapshots, preserving source and sample timestamps. Existing consent state gates protected readings. `device-profile` validates and freezes normalized device metadata retrieved by a native Android bridge. The availability UI displays real, estimated, experimental and unavailable statuses with provenance. No second permission manager is introduced.
 
 **Tech stack:** Existing Capacitor 6 / Java native bridge / vanilla ES modules / Node test runner. This is a staged migration slice, not yet the final Kotlin + Jetpack Compose application shell.
 
@@ -15,6 +15,8 @@
 - Do not infer external-game FPS from the WebView frame loop.
 - Never fabricate CPU/GPU metrics or temperature values.
 - An unavailable metric must carry `value: null`; a real metric requires a source and valid sample timestamp.
+- Device Profile uses the existing telemetry consent; never collect serial numbers, IMEI or unique hardware identifiers.
+- Distinguish PackageManager-declared Vulkan features from actual renderer validation and performance benchmarks.
 - Preserve existing UI and native behavior unless the change is covered by tests.
 
 ## Review focus
@@ -23,6 +25,7 @@
 - Consent-disabled sensor readings must not be surfaced as live metrics.
 - Unsupported GPU and external-game metrics must remain unavailable until a genuine integration provides them.
 - Estimates and experimental readings must never be shown as real.
+- Device Profile unsupported/consent-denied fields must remain unavailable/null.
 - Existing Astra screens, consent flows and overlay behavior must remain intact.
 
 ## Implementation tasks
@@ -40,14 +43,21 @@
 3. Keep GPU load, CPU/GPU temperatures and external game FPS unavailable without supported sources.
 4. Run unit and syntax checks.
 
-### Task 3 — Availability UI
+### Task 3 — Device Profile
+
+1. Add a normalized model for Android and device capability fields.
+2. Add a native bridge method using public Android APIs; gate it on existing telemetry consent.
+3. Report only ordinary device metadata and declared API capabilities; do not collect unique identifiers.
+4. Add tests for unsupported, denied, malformed and valid profiles.
+
+### Task 4 — Availability UI
 
 1. Display REAL / ESTIMATED / EXPERIMENTAL / UNAVAILABLE states.
 2. Expose metric source/note in the details/hover text.
 3. Explicitly label the WebView frame loop as application FPS, not external-game FPS.
 4. Keep original screens and access controls.
 
-### Task 4 — Reproducible branch build
+### Task 5 — Reproducible branch build
 
 1. Package changes as a patch against the exact Astra 3.2 baseline assembled by CI.
 2. Apply patch with zero fuzz/conflicts.

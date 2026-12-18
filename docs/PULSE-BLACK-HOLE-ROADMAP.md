@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Implementation Roadmap
 
-Status: product decisions and target architecture approved; Astra 3.2 source audit completed; first Core telemetry slice implemented locally.
+Status: product decisions and target architecture approved; Astra 3.2 source audit completed; Core telemetry and Device Profile slices implemented locally.
 
 ## Phase 0 — Baseline and source audit <complete>
 
@@ -17,11 +17,13 @@ Exit gate: exact CI baseline audited; core source tests reproducible; architectu
 - Add the capability registry and common telemetry schema with source, sample time and confidence/status.
 - Preserve and reuse the audited Astra consent center; keep user consent distinct from Android OS grants.
 - Route device metrics to the same typed contract for HUD, Game Engine, Analytics and AI.
+- Add a privacy-safe Device Profile using Android APIs: model/OS/API/ABIs, CPU core count, memory, display metrics, OpenGL ES and declared Vulkan features.
+- Do not collect serial numbers, IMEI or unique hardware identifiers.
 - Establish Kotlin/Compose application shell and migration boundary around the legacy UI.
 - Add Room/SQLite and Android Keystore where required by native modules.
 - Keep CI for source tests and debug APK build.
 
-First delivered slice: shared capability registry, telemetry normalization, provenance labels in the availability UI, consent-aware telemetry mapping and regression tests (19/19 currently passing locally).
+First delivered slices: shared capability registry, telemetry normalization, provenance labels in the availability UI, consent-aware telemetry mapping, privacy-safe Device Profile and regression tests (24/24 currently passing locally).
 
 Exit gate: branch CI passes, debug APK installs/launches, and no fabricated device metrics appear.
 
@@ -29,7 +31,7 @@ Exit gate: branch CI passes, debug APK installs/launches, and no fabricated devi
 
 - Complete device capability discovery for Android SDK, special permissions, Shizuku/ADB and optional Root.
 - Harden native overlay service lifecycle, foreground-service requirements, safe stop and recovery.
-- Add device profile and permission matrix.
+- Add device profile compatibility matrix and permission matrix.
 - Validate telemetry provenance, freshness and platform availability.
 
 Exit gate: overlay and supported telemetry verified on physical devices; denied/revoked permissions fail safely.

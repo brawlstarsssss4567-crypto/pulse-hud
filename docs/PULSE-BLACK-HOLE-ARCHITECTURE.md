@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Architecture Baseline
 
-Status: product scope and target architecture approved; Astra 3.2 migration baseline audited; first Core telemetry slice implemented and awaiting corrected CI / device verification.
+Status: product scope and target architecture approved; Astra 3.2 migration baseline audited; Core telemetry and Device Profile slices implemented locally; v3 CI verification pending.
 
 ## Product decisions
 
@@ -25,7 +25,7 @@ Upper layers communicate with lower layers only through versioned, typed contrac
 
 Astra 3.2 is a Capacitor 6 / WebView application with Java Android services. It already contains first-run consent UI, permission groups for telemetry, sensors, overlay, app recognition/usage access and notifications, as well as native telemetry and overlay components. These audited components are retained during migration; the goal is not to introduce a duplicate access center.
 
-The first new Core slice adds a shared capability registry and telemetry provenance contract, then connects the existing device snapshot and availability UI to those records. The migration shell is explicitly temporary; the target application remains native Kotlin / Compose.
+The Core telemetry slice adds a shared capability registry and telemetry provenance contract, then connects the existing device snapshot and availability UI to those records. The Device Profile slice adds privacy-safe read-only hardware/OS metadata through Android APIs and the existing telemetry consent gate. The target application remains native Kotlin / Compose; Astra WebView is only a temporary migration shell.
 
 ## Technology target
 
@@ -40,7 +40,8 @@ The first new Core slice adds a shared capability registry and telemetry provena
 
 - Capability Registry: reports supported, unsupported, restricted and experimental capabilities per device/API/driver.
 - Permission Manager: tracks existing user consent and Android runtime/special permission state, including revocation and rationale.
-- Device Bridge: exposes only supported Android/OEM interfaces and records provenance of every metric.
+- Device Profile: normalized privacy-safe device metadata, explicitly excluding serial numbers, IMEI and unique hardware identifiers.
+- Device Bridge: exposes only supported Android/OEM interfaces and records provenance of every metric/profile field.
 - Event Bus: typed, versioned events with bounded queues and lifecycle-aware consumers.
 - Policy Engine: validates every AI or automation action against user consent, Android permissions and safety policy.
 - Action Engine: executes approved actions and verifies their result.
