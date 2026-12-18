@@ -142,3 +142,20 @@ jobs:
           path: pulsehud_work/dist/PULSE-HUD-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Package source snapshot for native bridge repair
+        shell: bash
+        run: |
+          tar -czf /tmp/pulse-hud-source-inspection.tar.gz \
+            --exclude='pulsehud_work/node_modules' \
+            --exclude='pulsehud_work/android/.gradle' \
+            --exclude='pulsehud_work/android/build' \
+            pulsehud_work
+
+      - name: Upload source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-HUD-Astra-3.2-source-inspection
+          path: /tmp/pulse-hud-source-inspection.tar.gz
+          if-no-files-found: error
+          retention-days: 2
