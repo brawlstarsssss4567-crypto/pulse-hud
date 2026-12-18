@@ -291,8 +291,8 @@ const overlay = await readFile(new URL('../native/android/PulseOverlayService.ja
 
 test('Gaming Engine exposes the six allow-listed user modes', () => {
   for (const mode of ['black_hole_max', 'competitive', 'balanced', 'battery_saver', 'thermal_shield', 'ai_adaptive']) {
-    assert.ok(html.includes(`value="${mode}"`), `missing UI mode ${mode}`);
-    assert.ok(engine.includes(`"${mode}"`), `missing native mode ${mode}`);
+    assert.ok(html.includes('value="' + mode + '"'), 'missing UI mode ' + mode);
+    assert.ok(engine.includes('"' + mode + '"'), 'missing native mode ' + mode);
   }
   assert.ok(html.includes('id="pulseGamingMode"'));
   assert.ok(controls.includes('native.setGamingMode({ mode })'));
