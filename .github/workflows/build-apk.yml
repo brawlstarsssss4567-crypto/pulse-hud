@@ -106,6 +106,14 @@ jobs:
           grep -q 'setEmitInterval' pulsehud_work/www/js/monitoring/fps-monitor.js
           grep -q 'setSamplingEnabled' pulsehud_work/www/js/monitoring/fps-monitor.js
 
+      - name: Apply incremental permission UI regression fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch --batch --fuzz=0 -p1 -d pulsehud_work < payload/PULSE-REGRESSION-FIX.patch
+          grep -q "'consentNotifications'" pulsehud_work/www/js/native-controls.js
+          test -f pulsehud_work/tests/ui-regression.test.mjs
+
       - name: Inspect gaming engine integration points
         shell: bash
         run: |

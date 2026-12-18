@@ -1,0 +1,35 @@
+diff --git a/www/js/native-controls.js b/www/js/native-controls.js
+--- a/www/js/native-controls.js
++++ b/www/js/native-controls.js
+@@ -208,1 +208,1 @@
+-  ['consentOverlay', 'consentUsage', 'consentTelemetry', 'consentSensors'].forEach(id => {
++  ['consentOverlay', 'consentUsage', 'consentTelemetry', 'consentSensors', 'consentNotifications'].forEach(id => {
+diff --git a/tests/ui-regression.test.mjs b/tests/ui-regression.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/ui-regression.test.mjs
+@@ -0,0 +1,28 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFile } from 'node:fs/promises';
++
++const nativeControls = await readFile(new URL('../www/js/native-controls.js', import.meta.url), 'utf8');
++const html = await readFile(new URL('../www/index.html', import.meta.url), 'utf8');
++const css = await readFile(new URL('../www/css/app.css', import.meta.url), 'utf8');
++
++test('all permission switches mark the form dirty before polling can overwrite user input', () => {
++  const binding = nativeControls.match(/\[(?:'consent[^']+'(?:,\s*)?)+\]\.forEach\(id => \{/);
++  assert.ok(binding, 'permission switch change handlers must be registered');
++  for (const id of ['consentOverlay', 'consentUsage', 'consentTelemetry', 'consentSensors', 'consentNotifications']) {
++    assert.ok(binding[0].includes(`'${id}'`), `${id} must be tracked so polling cannot overwrite user input`);
++    assert.ok(nativeControls.includes(`id="${id}"`), `${id} must exist in the permission dialog`);
++  }
++});
++
++test('overlay page keeps its primary controls and responsive layout', () => {
++  for (const id of ['previewHud', 'overlayEnabled', 'overlayOpacity', 'overlayScale', 'overlayPosition', 'grantOverlayPermission', 'startSystemOverlay', 'stopSystemOverlay', 'resetOverlay']) {
++    assert.ok(html.includes(`id="${id}"`), `missing overlay control: ${id}`);
++  }
++  assert.match(css, /\.overlay-layout\{display:grid/);
++  assert.match(css, /\.content-grid,\.chart-grid-large,\.device-grid,\.overlay-layout,\.tuning-grid\{grid-template-columns:1fr\}/);
++});
