@@ -43,26 +43,7 @@ profile = replaceOnce(profile,
   'profile tracker constants');
 profile = replaceBetween(profile,
   '    public static ForegroundApp findForegroundApp(Context context) {',
-  '    public static boolean isGameApplication(Context context, String packageName, String label) {
-        if (packageName == null || packageName.length() == 0 || packageName.equals(context.getPackageName())) return false;
-        try {
-            JSONObject rules = new JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RULES, "{}"));
-            String assigned = rules.optString(packageName, "");
-            if (isValidProfile(assigned)) return "game".equals(assigned);
-        } catch (JSONException ignored) { }
-        try {
-            ApplicationInfo info = context.getPackageManager().getApplicationInfo(packageName, 0);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && info.category == ApplicationInfo.CATEGORY_GAME) return true;
-        } catch (PackageManager.NameNotFoundException ignored) { }
-        String value = (packageName + " " + (label == null ? "" : label)).toLowerCase(java.util.Locale.ROOT);
-        return contains(value, ".game", "games", "minecraft", "mojang", "roblox", "pubg", "battleground",
-            "imobile", "tencent.ig", "freefire", "dts.freefire", "genshin", "mihoyo", "hoyoverse",
-            "hkrpgoversea", "clash", "wildrift", "mobilelegends", "mobile.legends", "activision",
-            "callofduty", "codm", "ea.games", "supercell");
-    }
-
-    public static String resolveProfile(Context context, String packageName, String label) {',
-  `    public static ForegroundApp findForegroundApp(Context context) {
+  '    public static String resolveProfile(Context context, String packageName, String label) {',  `    public static ForegroundApp findForegroundApp(Context context) {
         android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         boolean allowed = hasConsent(context, KEY_CONSENT_USAGE)
             && hasUsageAccess(context) && isAutomationEnabled(context);
@@ -126,6 +107,29 @@ profile = replaceBetween(profile,
 
 `,
   'incremental foreground app tracker');
+profile = replaceOnce(profile,
+  '    public static String resolveProfile(Context context, String packageName, String label) {',
+  `    public static boolean isGameApplication(Context context, String packageName, String label) {
+        if (packageName == null || packageName.length() == 0 || packageName.equals(context.getPackageName())) return false;
+        try {
+            JSONObject rules = new JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RULES, "{}"));
+            String assigned = rules.optString(packageName, "");
+            if (isValidProfile(assigned)) return "game".equals(assigned);
+        } catch (JSONException ignored) { }
+        try {
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(packageName, 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && info.category == ApplicationInfo.CATEGORY_GAME) return true;
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        String value = (packageName + " " + (label == null ? "" : label)).toLowerCase(java.util.Locale.ROOT);
+        return contains(value, ".game", "games", "minecraft", "mojang", "roblox", "pubg", "battleground",
+            "imobile", "tencent.ig", "freefire", "dts.freefire", "genshin", "mihoyo", "hoyoverse",
+            "hkrpgoversea", "clash", "wildrift", "mobilelegends", "mobile.legends", "activision",
+            "callofduty", "codm", "ea.games", "supercell");
+    }
+
+    public static String resolveProfile(Context context, String packageName, String label) {`,
+  'independent game classifier');
+
 profile = replaceBetween(profile,
   '    public static void saveActiveState(Context context, String profile, String packageName, String label) {',
   '    public static int saveRule(Context context, String packageName, String profile) throws JSONException {',
