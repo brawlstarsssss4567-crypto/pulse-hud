@@ -1,0 +1,128 @@
+name: PULSE HUD Astra 3.2 UI regression fix
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'payload/astra32-ui-fix/**'
+      - '.github/workflows/build-ui-fix.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-hud-ui-fix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and verify Astra 3.2 UI fix
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore base project
+        shell: bash
+        run: |
+          cat payload/PULSE-HUD-source.tar.xz.b64.part0[1-6] > /tmp/pulse-hud-base.tar.xz.b64
+          base64 --decode /tmp/pulse-hud-base.tar.xz.b64 > /tmp/pulse-hud-base.tar.xz
+          xz --test /tmp/pulse-hud-base.tar.xz
+          mkdir -p pulsehud_work
+          tar -xJf /tmp/pulse-hud-base.tar.xz -C pulsehud_work
+          test -f pulsehud_work/package.json
+          test -f pulsehud_work/www/index.html
+
+      - name: Apply native Android integration
+        shell: bash
+        run: |
+          cat payload/astra-native-patch.b64.part* > /tmp/astra-native-patch.zip.b64
+          base64 --decode /tmp/astra-native-patch.zip.b64 > /tmp/astra-native-patch.zip
+          unzip -t /tmp/astra-native-patch.zip
+          unzip -oq /tmp/astra-native-patch.zip -d pulsehud_work
+
+      - name: Apply Astra 3.2 interface and performance update
+        shell: bash
+        run: |
+          cat payload/astra31-delta.b64.part* > /tmp/astra31-delta.tar.xz.b64
+          base64 --decode /tmp/astra31-delta.tar.xz.b64 > /tmp/astra31-delta.tar.xz
+          xz --test /tmp/astra31-delta.tar.xz
+          tar -xJf /tmp/astra31-delta.tar.xz -C pulsehud_work
+          test -f pulsehud_work/www/js/performance/profile-catalog.js
+          test -f pulsehud_work/native/android/PulseAdpfController.java
+
+      - name: Apply isolated UI regression fix
+        shell: bash
+        run: |
+          cat payload/astra32-ui-fix.b64.part* > /tmp/astra32-ui-fix.tar.xz.b64
+          base64 --decode /tmp/astra32-ui-fix.tar.xz.b64 > /tmp/astra32-ui-fix.tar.xz
+          xz --test /tmp/astra32-ui-fix.tar.xz
+          tar -xJf /tmp/astra32-ui-fix.tar.xz -C pulsehud_work
+          grep -q "consentNotifications.*forEach" pulsehud_work/www/js/native-controls.js
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install dependencies
+        working-directory: pulsehud_work
+        run: npm install --no-audit --no-fund
+
+      - name: Run regression and project tests
+        working-directory: pulsehud_work
+        run: |
+          node --check www/js/native-controls.js
+          node --check www/js/app.js
+          npm test
+
+      - name: Build Android debug APK
+        working-directory: pulsehud_work
+        run: npm run android:debug
+
+      - name: Verify the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="pulsehud_work/dist/PULSE-HUD-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK" >/dev/null
+          unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
+          unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
+          grep -q "consentNotifications" /tmp/pulse-native-controls.js
+          grep -q "Astra Power Director" /tmp/pulse-index.html
+          DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
+          test -n "$DEX_FILES"
+          printf '%s\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
+          grep -q "PulseAdpfController" /tmp/pulse-classes.txt
+          grep -q "PulseProfileEngine" /tmp/pulse-classes.txt
+          grep -q "PulseOverlayService" /tmp/pulse-classes.txt
+          echo "Astra 3.2 UI patch and native components verified."
+
+      - name: Upload fixed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-HUD-Astra-3.2-UI-fixed
+          path: pulsehud_work/dist/PULSE-HUD-debug.apk
+          if-no-files-found: error
+          retention-days: 30
