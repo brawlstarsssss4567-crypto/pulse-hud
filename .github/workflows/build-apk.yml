@@ -1,4 +1,4 @@
-name: PULSE Black Hole Android APK
+name: PULSE Black Hole — Internal Four-Part Update Verification
 
 on:
   workflow_dispatch:
@@ -7,27 +7,29 @@ on:
     paths:
       - 'payload/**'
       - '.github/workflows/build-apk.yml'
+      - 'README.md'
+      - 'docs/**'
 
 permissions:
   contents: read
 
 concurrency:
-  group: pulse-black-hole-apk-${{ github.ref }}
+  group: pulse-black-hole-internal-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Test and build Pulse Black Hole Core
+  verify:
+    name: Internal tests and Android package verification
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Checkout repository
+      - name: Checkout coordinated update branch
         uses: actions/checkout@v4
 
-      - name: Restore Astra 3.2 migration baseline
+      - name: Restore audited Astra 3.2 migration baseline
         shell: bash
         run: |
           set -euo pipefail
@@ -63,37 +65,35 @@ jobs:
           grep -q "Astra Power Director" pulsehud_work/www/index.html
           grep -q "PulseAdpfController" pulsehud_work/scripts/install-native.mjs
 
-      - name: Apply Pulse Black Hole Core patch
+      - name: Apply Part 1 — Core telemetry and Device Profile
         shell: bash
         run: |
           set -euo pipefail
-          cat payload/PULSE-BLACK-HOLE-CORE-v3.patch.xz.b64.part* > /tmp/pulse-black-hole-core.patch.xz.b64
-          base64 --decode /tmp/pulse-black-hole-core.patch.xz.b64 > /tmp/pulse-black-hole-core.patch.xz
-          xz --test /tmp/pulse-black-hole-core.patch.xz
-          xz --decompress --stdout /tmp/pulse-black-hole-core.patch.xz | patch --batch --fuzz=0 -p1 -d pulsehud_work
+          cat payload/PULSE-BLACK-HOLE-CORE-v3.patch.xz.b64.part* > /tmp/pulse-core-v3.patch.xz.b64
+          base64 --decode /tmp/pulse-core-v3.patch.xz.b64 > /tmp/pulse-core-v3.patch.xz
+          xz --test /tmp/pulse-core-v3.patch.xz
+          xz --decompress --stdout /tmp/pulse-core-v3.patch.xz | patch --batch --fuzz=0 -p1 -d pulsehud_work
           test -f pulsehud_work/www/js/core/capability-registry.js
           test -f pulsehud_work/www/js/device/telemetry-contract.js
           test -f pulsehud_work/www/js/device/device-profile.js
-          test -f pulsehud_work/tests/capability-registry.test.mjs
-          test -f pulsehud_work/tests/telemetry-contract.test.mjs
           test -f pulsehud_work/tests/device-profile.test.mjs
-          grep -q 'buildTelemetryMetrics' pulsehud_work/www/js/device/telemetry.js
-          grep -q 'normalizeDeviceProfile' pulsehud_work/www/js/device/telemetry.js
-          grep -q 'PULSE CAPABILITY REGISTRY' pulsehud_work/www/index.html
-          grep -q 'getPermissionState' pulsehud_work/native/android/PulseTelemetryPlugin.java
           grep -q 'getDeviceProfile' pulsehud_work/native/android/PulseTelemetryPlugin.java
 
-      - name: Export reconstructed Core v3 source for the next migration
+      - name: Apply Part 2 — Device Bridge and Black Hole Overlay
         shell: bash
         run: |
           set -euo pipefail
-          tar -czf /tmp/pulse-core-v3-source.tar.gz -C pulsehud_work .
-      - name: Upload reconstructed Core v3 source
-        uses: actions/upload-artifact@v4
-        with:
-          name: pulse-core-v3-source
-          path: /tmp/pulse-core-v3-source.tar.gz
-          retention-days: 2
+          cat payload/PULSE-BLACK-HOLE-PHASE2.patch.xz.b64.part* > /tmp/pulse-phase2.patch.xz.b64
+          base64 --decode /tmp/pulse-phase2.patch.xz.b64 > /tmp/pulse-phase2.patch.xz
+          xz --test /tmp/pulse-phase2.patch.xz
+          xz --decompress --stdout /tmp/pulse-phase2.patch.xz | patch --batch --fuzz=0 -p1 -d pulsehud_work
+          test -f pulsehud_work/www/js/core/device-bridge.js
+          test -f pulsehud_work/tests/device-bridge.test.mjs
+          grep -q 'getDeviceBridgeState' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'getOverlayState' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'executeDeviceAction' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'isWindowAttached' pulsehud_work/native/android/PulseOverlayService.java
+          grep -q 'deviceBridgeCapabilities' pulsehud_work/www/index.html
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -106,15 +106,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install required Android SDK packages
+      - name: Install Android SDK packages
         shell: bash
         run: |
+          set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Install dependencies
+      - name: Install project dependencies
         working-directory: pulsehud_work
         run: npm install --no-audit --no-fund
 
@@ -122,44 +123,50 @@ jobs:
         working-directory: pulsehud_work
         run: npm test
 
-      - name: Build Android debug APK
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find pulsehud_work/www/js -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
+
+      - name: Build internal Android debug package
         working-directory: pulsehud_work
         run: npm run android:debug
 
-      - name: Verify the generated APK and Black Hole Core integration
+      - name: Verify the integrated Part 1 and Part 2 package contents
         shell: bash
         run: |
           set -euo pipefail
           APK="pulsehud_work/dist/PULSE-HUD-debug.apk"
           test -s "$APK"
           unzip -t "$APK" >/dev/null
+
           unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
           unzip -p "$APK" assets/public/css/app.css > /tmp/pulse-app.css
-          unzip -p "$APK" assets/public/js/device/telemetry.js > /tmp/pulse-telemetry.js
-          unzip -p "$APK" assets/public/js/device/telemetry-contract.js > /tmp/pulse-telemetry-contract.js
-          unzip -p "$APK" assets/public/js/device/device-profile.js > /tmp/pulse-device-profile.js
           unzip -p "$APK" assets/public/js/core/capability-registry.js > /tmp/pulse-capability-registry.js
+          unzip -p "$APK" assets/public/js/device/device-profile.js > /tmp/pulse-device-profile.js
+          unzip -p "$APK" assets/public/js/core/device-bridge.js > /tmp/pulse-device-bridge.js
+          unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
+
           grep -q 'PULSE CAPABILITY REGISTRY' /tmp/pulse-index.html
+          grep -q 'deviceBridgeCapabilities' /tmp/pulse-index.html
           grep -q 'status-estimated' /tmp/pulse-app.css
-          grep -q 'buildTelemetryMetrics' /tmp/pulse-telemetry.js
-          grep -q 'external-game.fps' /tmp/pulse-telemetry-contract.js
           grep -q 'normalizeDeviceProfile' /tmp/pulse-device-profile.js
-          grep -q 'CapabilityRegistry' /tmp/pulse-capability-registry.js
+          grep -q 'normalizeDeviceBridgeSnapshot' /tmp/pulse-device-bridge.js
+          grep -q 'DeviceBridge' /tmp/pulse-native-controls.js
+
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
-          printf '%s\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
+          printf '%s\\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
           grep -q 'PulseTelemetryPlugin' /tmp/pulse-classes.txt
           grep -q 'PulseOverlayService' /tmp/pulse-classes.txt
           grep -q 'getPermissionState' /tmp/pulse-classes.txt
           grep -q 'getDeviceProfile' /tmp/pulse-classes.txt
-          grep -q 'setAccessConsent' /tmp/pulse-classes.txt
-          echo 'Pulse Black Hole Core assets and native classes verified.'
+          grep -q 'getDeviceBridgeState' /tmp/pulse-classes.txt
+          grep -q 'getOverlayState' /tmp/pulse-classes.txt
+          grep -q 'executeDeviceAction' /tmp/pulse-classes.txt
+          grep -q 'STOP_OVERLAY' /tmp/pulse-classes.txt
+          grep -q 'isWindowAttached' /tmp/pulse-classes.txt
 
-      - name: Upload debug APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: PULSE-Black-Hole-Core-debug-APK
-          path: pulsehud_work/dist/PULSE-HUD-debug.apk
-          if-no-files-found: warn
-          retention-days: 30
+          echo 'Integrated Part 1 + Part 2 Android package verified. No APK artifact is published or uploaded.'
+

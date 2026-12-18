@@ -6,38 +6,55 @@ Updated: 2026-12-18
 
 The selected CI migration baseline is **Astra 3.2**, Capacitor 6 / WebView with Java Android native services. The repository stores source as split archive payloads and native/performance deltas; the CI workflow reconstructs the exact application source before tests and Android build.
 
-Audited existing functionality includes the Astra first-run consent center, five permission/consent groups (telemetry, sensors, overlay, app recognition/usage access, and notifications), native telemetry bridge, foreground overlay service, performance profiles and Android ADPF integration. The existing permission system is preserved; no competing permission manager/onboarding flow was added.
+Audited existing functionality includes the Astra first-run consent center, five permission/consent groups (telemetry, sensors, overlay, app recognition/usage access, and notifications), native telemetry bridge, foreground overlay service, performance profiles and Android ADPF integration. The existing permission system is preserved; no competing permission center was added.
 
-## Implemented — Black Hole Core telemetry and Device Profile slices
+## Part 1 — Black Hole Core telemetry and Device Profile
 
 - Added `www/js/core/capability-registry.js`: validated metric records with stable ID, value, unit, source, sample timestamp, status and optional note.
 - Added `www/js/device/telemetry-contract.js`: shared telemetry contract for Android/WebView sources.
 - Updated `www/js/device/telemetry.js` to normalize current device readings into registry metrics and respect existing consent state.
-- Updated availability UI in `www/js/app.js` and `www/index.html` to show REAL / ESTIMATED / EXPERIMENTAL / UNAVAILABLE states and explain metric provenance.
+- Updated the availability UI to show REAL / ESTIMATED / EXPERIMENTAL / UNAVAILABLE states and explain metric provenance.
 - Added `www/js/device/device-profile.js` and native `getDeviceProfile` bridge method.
 - Device Profile reports manufacturer/brand/model, product/hardware descriptors, Android release/API/security patch, supported ABIs, CPU core count, total memory, physical display dimensions/density/refresh rate, OpenGL ES version and PackageManager-declared Vulkan feature level/version where available.
-- Profile data is gated by the existing telemetry consent and normalized into an immutable typed model. Serial number, IMEI and unique hardware identifiers are not collected.
+- Profile data is gated by existing telemetry consent and excludes serial numbers, IMEI and unique hardware identifiers.
 - Vulkan declarations are device capability metadata, not a full native GPU enumeration, performance benchmark, or guarantee that arbitrary graphics operations are supported.
-- External game FPS is not inferred from WebView frame timing. Unsupported GPU and CPU/GPU temperature readings remain unavailable rather than receiving fabricated values.
 
-## Verified locally
+Part 1 passed 24/24 tests and a successful GitHub Actions Android debug build with packaged asset and native-class verification.
 
-- `npm test`: **24 passed, 0 failed**.
-- `node --check` passed for `app.js`, `telemetry.js`, `telemetry-contract.js`, `device-profile.js` and `capability-registry.js`.
-- Core v3 patch applies to a clean copy of the exact assembled CI baseline with zero fuzz/conflicts.
-- GitHub Actions v2 previously built and verified a debug APK; v3 CI is configured to check Device Profile assets and native bridge method. The v3 CI / APK result is pending.
+## Part 2 — Device Bridge and Black Hole Overlay <implemented locally; CI gate pending>
+
+- Added `www/js/core/device-bridge.js` as a narrow, typed Android bridge with an explicit allow-list. Arbitrary native method names, shell commands and unrestricted privileged dispatch are rejected.
+- Added native `getDeviceBridgeState`, `getOverlayState` and `executeDeviceAction` APIs.
+- The capability snapshot reports overlay, Usage Access, notification service, ADPF hints, thermal status, Device Profile, GPU load and external-game FPS with explicit availability, source and reason fields.
+- GPU load and external-game FPS are explicitly unsupported unless a real integration supplies them.
+- Overlay startup requires the existing in-app consent, the Android `SYSTEM_ALERT_WINDOW` permission, notification consent and notification readiness.
+- Runtime state is derived from the foreground service and actual `WindowManager` attachment, not only persisted preferences.
+- Startup is idempotent; concurrent start requests are rejected while starting, and a new start is rejected during shutdown.
+- Revoked permission/consent takes precedence over stale running/error state; the service stops fail-closed.
+- Foreground notification includes an explicit Stop action. Overlay options validate and clamp opacity/scale and accept only known anchors.
+- Existing Astra consent UI is preserved; duplicate overlay control handlers were removed.
+
+Local checks for Part 2:
+
+- `npm test`: **48 passed, 0 failed**.
+- `node --check` passed for all JavaScript files under `www/js/`.
+- HTML smoke check: **109 unique IDs, no duplicates**.
+- Java source brace-balance check passed for `PulseTelemetryPlugin.java` and `PulseOverlayService.java`.
+- Clean patch dry-run against the exact Core v3 CI source completed without conflicts.
+- Android CI compilation and packaged-class verification for Part 2 are pending. Physical-device validation is also pending.
 
 ## Not yet verified
 
-- Corrected v3 GitHub Actions run must pass.
-- Device Profile and permission lifecycle need physical-device verification, including Samsung One UI.
-- The final Kotlin / Jetpack Compose app shell has not yet been migrated; Astra WebView remains a temporary migration shell.
-- No graphics research capability is advertised as universal game support.
+- Part 2 GitHub Actions Android compile and APK-content verification.
+- Overlay permission, foreground-service lifecycle, notification Stop action and drag/position persistence on a physical Android device, including Samsung One UI.
+- Long-running overlay battery/thermal behavior across supported OEM devices.
+- Final Kotlin / Jetpack Compose shell; Astra WebView remains a temporary migration shell.
+- Graphics research capability is not advertised as universal game support.
 
 ## Next implementation gates
 
-1. Commit v3 source patch and verify the updated GitHub Actions run, test suite and Android debug build.
-2. Validate permissions, overlay lifecycle and Device Profile on a physical Android device.
-3. Add a Kotlin / Jetpack Compose application shell and migrate screens behind stable contracts.
-4. Expand hardware capability discovery and Gaming Engine integration before automatic game optimization.
-5. Only then deepen graphics research, AI/automation, analytics and the signed module ecosystem.
+1. Pass Part 2 CI test, Android compilation and packaged native-class verification without publishing an APK artifact.
+2. Validate permissions, overlay lifecycle, stop notification and Device Bridge state on physical devices.
+3. Implement Part 3 Gaming Engine with real game-session detection, profile selection, thermal protection and measurable supported optimizations.
+4. Implement Part 4 PULSE Graphics Lab: original reconstruction/upscaling, renderer-integrated frame generation research, RTX-style graphics research, Vulkan backends and SDK samples for owned/compatible renderers.
+5. Publish the coordinated four-part update only after all four parts pass their respective gates and the final integrated build is validated.
