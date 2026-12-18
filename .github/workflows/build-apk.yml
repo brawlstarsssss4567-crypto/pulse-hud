@@ -157,7 +157,7 @@ jobs:
 
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
-          printf '%s\\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
+          printf '%s\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
           grep -q 'PulseTelemetryPlugin' /tmp/pulse-classes.txt
           grep -q 'PulseOverlayService' /tmp/pulse-classes.txt
           grep -q 'getPermissionState' /tmp/pulse-classes.txt
