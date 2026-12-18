@@ -21,7 +21,7 @@ Audited existing functionality includes the Astra first-run consent center, five
 
 Part 1 passed 24/24 tests and a successful GitHub Actions Android debug build with packaged asset and native-class verification.
 
-## Part 2 — Device Bridge and Black Hole Overlay <implemented locally; CI gate pending>
+## Part 2 — Device Bridge and Black Hole Overlay <implemented; internal CI passed; physical-device validation pending>
 
 - Added `www/js/core/device-bridge.js` as a narrow, typed Android bridge with an explicit allow-list. Arbitrary native method names, shell commands and unrestricted privileged dispatch are rejected.
 - Added native `getDeviceBridgeState`, `getOverlayState` and `executeDeviceAction` APIs.
@@ -41,11 +41,12 @@ Local checks for Part 2:
 - HTML smoke check: **109 unique IDs, no duplicates**.
 - Java source brace-balance check passed for `PulseTelemetryPlugin.java` and `PulseOverlayService.java`.
 - Clean patch dry-run against the exact Core v3 CI source completed without conflicts.
-- Android CI compilation and packaged-class verification for Part 2 are pending. Physical-device validation is also pending.
+- Internal GitHub Actions run `50351414551` passed end to end: source restoration, Part 1 and Part 2 patch application, all 48 regression tests, JavaScript syntax, Gradle Android debug build and packaged asset/DEX verification. The workflow does not upload or publish the APK.
+- Physical-device validation is still pending.
 
 ## Not yet verified
 
-- Part 2 GitHub Actions Android compile and APK-content verification.
+- Physical-device verification of overlay attachment, permission revocation, foreground notification Stop action and layout persistence.
 - Overlay permission, foreground-service lifecycle, notification Stop action and drag/position persistence on a physical Android device, including Samsung One UI.
 - Long-running overlay battery/thermal behavior across supported OEM devices.
 - Final Kotlin / Jetpack Compose shell; Astra WebView remains a temporary migration shell.
@@ -53,8 +54,7 @@ Local checks for Part 2:
 
 ## Next implementation gates
 
-1. Pass Part 2 CI test, Android compilation and packaged native-class verification without publishing an APK artifact.
-2. Validate permissions, overlay lifecycle, stop notification and Device Bridge state on physical devices.
-3. Implement Part 3 Gaming Engine with real game-session detection, profile selection, thermal protection and measurable supported optimizations.
+1. Validate permissions, overlay lifecycle, stop notification, recovery and Device Bridge state on physical devices.
+2. Implement Part 3 Gaming Engine with real game-session detection, profile selection, thermal protection and measurable supported optimizations.
 4. Implement Part 4 PULSE Graphics Lab: original reconstruction/upscaling, renderer-integrated frame generation research, RTX-style graphics research, Vulkan backends and SDK samples for owned/compatible renderers.
 5. Publish the coordinated four-part update only after all four parts pass their respective gates and the final integrated build is validated.

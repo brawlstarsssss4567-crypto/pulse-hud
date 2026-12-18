@@ -7,7 +7,7 @@ Pulse: Black Hole is being developed as a full Android platform for device intel
 All four parts are being developed and validated as one coordinated update. The work remains on `pulse-black-hole-foundation`; it will not be merged into `main`, tagged, announced or distributed until all four parts are complete. CI APK builds are for internal verification only and are not published as interim downloads.
 
 1. **Core, telemetry and Device Profile** — implemented and verified by a successful internal Android build.
-2. **Device Bridge and Black Hole Overlay** — implemented locally; CI compilation and physical-device validation are the current gates.
+2. **Device Bridge and Black Hole Overlay** — internal CI passed: all tests, Android debug compilation and packaged native/API verification are green. Physical-device validation remains.
 3. **Gaming Engine** — game-session lifecycle, device-aware profiles, thermal guard, performance diagnostics and actions supported by Android/OEM interfaces.
 4. **PULSE Graphics Lab** — original PULSE DLSS-style image reconstruction and PULSE RTX-style rendering research, plus a versioned renderer SDK and integration samples for supported game engines.
 
@@ -51,7 +51,7 @@ Android debug verification additionally requires JDK 17, Android SDK Platform 34
 npm run android:debug
 ```
 
-The internal build version is `3.3.0-dev.2`. The release version is intentionally reserved until all four parts of this update are finished. A successful CI build verifies compilation and packaged assets; physical-device validation on Samsung One UI and other supported Android versions is still required.
+The internal build version is `3.3.0-dev.2`. The release version is intentionally reserved until all four parts of this update are finished. The coordinated build passed CI for Parts 1 and 2. Physical-device validation on Samsung One UI and other supported Android versions is still required.
 
 ## Platform and graphics constraints
 

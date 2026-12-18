@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Four-part Coordinated Update Roadmap
 
-Status: Astra 3.2 source audit completed; Part 1 implemented and internally built; Part 2 implemented locally and awaiting its CI/device gates. No interim release or APK distribution.
+Status: Astra 3.2 source audit completed; Parts 1 and 2 implemented and internally CI-verified. Part 2 physical-device gate remains open. No interim release or APK distribution.
 
 ## Part 1 — Core, telemetry and Device Profile <implemented; CI passed>
 
@@ -12,7 +12,7 @@ Status: Astra 3.2 source audit completed; Part 1 implemented and internally buil
 
 Exit gate: 24 tests pass, Android debug APK compiles and packaged Core/Device Profile assets and native methods are verified. This gate has passed in CI.
 
-## Part 2 — Device Bridge and Black Hole Overlay <implemented locally; CI pending>
+## Part 2 — Device Bridge and Black Hole Overlay <implemented; internal CI passed; physical-device validation pending>
 
 - Add a strict native action allow-list and normalized capability snapshot.
 - Expose the actual overlay foreground-service and WindowManager attachment state.
@@ -21,9 +21,9 @@ Exit gate: 24 tests pass, Android debug APK compiles and packaged Core/Device Pr
 - Stop safely on permission/consent revocation.
 - Add an explicit Stop action to the foreground-service notification.
 - Persist user-controlled overlay layout options and enforce safe bounds.
-- Run 48 local regression tests, JavaScript syntax checks and Android build verification.
+- Run 48 regression tests, JavaScript syntax checks, Android Gradle build and packaged native/asset verification in CI. All passed.
 
-Exit gate: Part 2 CI compiles and validates the package; physical device checks confirm overlay start, stop, permission revocation, notification action, lifecycle recovery and layout persistence.
+Exit gate: physical-device checks confirm overlay start, stop, permission revocation, notification action, lifecycle recovery and layout persistence. Internal CI/package verification has passed.
 
 ## Part 3 — PULSE Gaming Engine
 
