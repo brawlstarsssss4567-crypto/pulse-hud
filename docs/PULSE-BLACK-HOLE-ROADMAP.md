@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Four-part Coordinated Update Roadmap
 
-Status: Astra 3.2 source audit completed; Parts 1 and 2 implemented and internally CI-verified. Part 2 physical-device gate remains open. No interim release or APK distribution.
+Status: Astra 3.2 source audit completed; Parts 1–3 implemented and internally CI-verified. Physical-device gates for Parts 2 and 3 remain open. No interim release or APK distribution.
 
 ## Part 1 — Core, telemetry and Device Profile <implemented; CI passed>
 
@@ -25,18 +25,20 @@ Exit gate: 24 tests pass, Android debug APK compiles and packaged Core/Device Pr
 
 Exit gate: physical-device checks confirm overlay start, stop, permission revocation, notification action, lifecycle recovery and layout persistence. Internal CI/package verification has passed.
 
-## Part 3 — PULSE Gaming Engine
+## Part 3 — PULSE Gaming Engine <implemented; internal CI passed; physical-device validation pending>
 
-- Game detection and session lifecycle using permitted Android Usage Access signals.
-- Device-aware game profiles: BLACK HOLE MAX, COMPETITIVE, BALANCED, BATTERY SAVER, THERMAL SHIELD and AI ADAPTIVE.
-- Integrate supported Android performance hints (including ADPF where available) without claiming direct CPU/GPU clock control.
-- Thermal Guard with conservative sampling and user-visible status.
-- Session telemetry, benchmarks and before/after profile comparison.
-- Rollback/restore previous profile when a change causes regression.
-- Actions pass through permissions and policy checks; unsupported controls remain unavailable.
+- Recognize foreground games using Android Usage Access only after the user grants both in-app consent and the Android permission.
+- Keep a durable foreground event state across incremental polls; fail closed when consent, permission or automation is disabled.
+- Provide BLACK HOLE MAX, COMPETITIVE, BALANCED, BATTERY SAVER, THERMAL SHIELD and AI ADAPTIVE policies.
+- Track an explicitly identified game session separately from generic app foreground time.
+- Use public Android thermal/power signals to reduce PULSE HUD workload when the device is hot or power saving is active.
+- Keep external-game FPS and GPU load unavailable unless a supported real integration provides them. Do not claim CPU/GPU overclocking or control of another app's threads.
+- CI verification: 57/57 regression tests, Java Gaming Engine and UsageEvents reducer tests, JavaScript syntax, Android debug Gradle build and packaged native/asset verification passed in run `50369840854`. The internal APK was not uploaded.
 
-Exit gate: game-session/profile behavior tested on supported Android versions, thermal safety and lifecycle validated, and performance claims backed by repeatable measurements.
-
+Physical-device gate remains open:
+- Verify game recognition and session continuity on target devices, including Samsung One UI.
+- Exercise Usage Access/consent revocation, long-running sessions, thermal transitions and recovery.
+- Collect repeatable before/after measurements only where supported real telemetry exists. No external-game FPS uplift is claimed.
 ## Part 4 — PULSE Graphics Lab: original DLSS-style and RTX-style research
 
 - Create an original PULSE image reconstruction/upscaling pipeline and model interface; do not copy NVIDIA proprietary code or brand assets.

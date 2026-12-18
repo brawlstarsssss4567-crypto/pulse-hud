@@ -44,6 +44,23 @@ Local checks for Part 2:
 - Internal GitHub Actions run `50351414551` passed end to end: source restoration, Part 1 and Part 2 patch application, all 48 regression tests, JavaScript syntax, Gradle Android debug build and packaged asset/DEX verification. The workflow does not upload or publish the APK.
 - Physical-device validation is still pending.
 
+## Part 3 — PULSE Gaming Engine <implemented; internal CI passed; physical-device validation pending>
+
+- Added `PulseGamingEngine` with six allow-listed modes: BLACK HOLE MAX, COMPETITIVE, BALANCED, BATTERY SAVER, THERMAL SHIELD and AI ADAPTIVE.
+- Added `PulseUsageEventState` to reduce Android UsageEvents lifecycle signals. The profile engine bootstraps recent history, then polls incrementally with overlap and a bounded cache so a long-running foreground app is not lost merely because its resume event is older than one minute.
+- Game recognition requires the existing Usage Access consent, Android Usage Access permission and enabled automation. The detector fails closed when any requirement is missing.
+- Game-session timing is separate from generic foreground-app state and starts only when a game is identified by Android's application category or an explicit/supported package rule.
+- Thermal Guard uses public Android thermal status/headroom, battery temperature when available and Power Save state. It reduces PULSE HUD sampling/update work under thermal or battery pressure.
+- Mode changes are validated against a native allow-list and persisted through `setGamingMode`. The UI explains that modes affect PULSE profiles/HUD cadence; they do not overclock or control another game's threads.
+- External-game FPS and GPU load remain unavailable unless a real renderer/device integration provides them.
+
+Internal verification:
+- `npm test`: **57 passed, 0 failed**.
+- Java policy and UsageEvents state reducer tests passed.
+- `node --check` passed for all JavaScript files.
+- GitHub Actions run `50369840854` passed: source restoration, Parts 1–3 application, Java tests, 57 regression tests, JavaScript syntax, Gradle Android debug build and packaged native/asset verification.
+- The APK was built only in the CI runner for verification; it was not uploaded or released.
+- Physical-device lifecycle, game recognition, thermal behavior and Samsung One UI validation remain pending.
 ## Not yet verified
 
 - Physical-device verification of overlay attachment, permission revocation, foreground notification Stop action and layout persistence.

@@ -8,7 +8,7 @@ All four parts are being developed and validated as one coordinated update. The 
 
 1. **Core, telemetry and Device Profile** — implemented and verified by a successful internal Android build.
 2. **Device Bridge and Black Hole Overlay** — internal CI passed: all tests, Android debug compilation and packaged native/API verification are green. Physical-device validation remains.
-3. **Gaming Engine** — game-session lifecycle, device-aware profiles, thermal guard, performance diagnostics and actions supported by Android/OEM interfaces.
+3. **Gaming Engine** — implemented and internally CI-verified: consent-aware game recognition, persistent foreground/game-session state, six user modes and a thermal guard for PULSE HUD scheduling. Physical-device validation remains.
 4. **PULSE Graphics Lab** — original PULSE DLSS-style image reconstruction and PULSE RTX-style rendering research, plus a versioned renderer SDK and integration samples for supported game engines.
 
 ## Source and migration architecture
@@ -35,6 +35,23 @@ The native source of truth is in `native/android/`. The web UI and bridge live u
 - On permission revocation, the service stops and the UI reports a blocked state rather than a healthy HUD.
 - The foreground notification includes a direct Stop action. Drag position, size and opacity remain user-controlled and persist locally.
 
+## Part 3 — PULSE Gaming Engine <implemented; internal CI passed; physical-device validation pending>
+
+- Added `PulseGamingEngine` with six allow-listed modes: BLACK HOLE MAX, COMPETITIVE, BALANCED, BATTERY SAVER, THERMAL SHIELD and AI ADAPTIVE.
+- Added `PulseUsageEventState` to reduce Android UsageEvents lifecycle signals. The profile engine bootstraps recent history, then polls incrementally with overlap and a bounded cache so a long-running foreground app is not lost merely because its resume event is older than one minute.
+- Game recognition requires the existing Usage Access consent, Android Usage Access permission and enabled automation. The detector fails closed when any requirement is missing.
+- Game-session timing is separate from generic foreground-app state and starts only when a game is identified by Android's application category or an explicit/supported package rule.
+- Thermal Guard uses public Android thermal status/headroom, battery temperature when available and Power Save state. It reduces PULSE HUD sampling/update work under thermal or battery pressure.
+- Mode changes are validated against a native allow-list and persisted through `setGamingMode`. The UI explains that modes affect PULSE profiles/HUD cadence; they do not overclock or control another game's threads.
+- External-game FPS and GPU load remain unavailable unless a real renderer/device integration provides them.
+
+Internal verification:
+- `npm test`: **57 passed, 0 failed**.
+- Java policy and UsageEvents state reducer tests passed.
+- `node --check` passed for all JavaScript files.
+- GitHub Actions run `50369840854` passed: source restoration, Parts 1–3 application, Java tests, 57 regression tests, JavaScript syntax, Gradle Android debug build and packaged native/asset verification.
+- The APK was built only in the CI runner for verification; it was not uploaded or released.
+- Physical-device lifecycle, game recognition, thermal behavior and Samsung One UI validation remain pending.
 ## Local checks
 
 Node.js 18+:
@@ -51,7 +68,7 @@ Android debug verification additionally requires JDK 17, Android SDK Platform 34
 npm run android:debug
 ```
 
-The internal build version is `3.3.0-dev.2`. The release version is intentionally reserved until all four parts of this update are finished. The coordinated build passed CI for Parts 1 and 2. Physical-device validation on Samsung One UI and other supported Android versions is still required.
+The internal build version is `3.3.0-dev.2`. The release version is intentionally reserved until all four parts of this update are finished. The coordinated internal build passed CI for Parts 1–3 (57 tests, JavaScript syntax, Gradle debug build and packaged DEX/assets verification). No APK artifact is uploaded. Physical-device validation for Parts 2 and 3 on Samsung One UI and other supported Android versions is still required.
 
 ## Platform and graphics constraints
 
