@@ -105,7 +105,7 @@ jobs:
           grep -q "Astra Power Director" /tmp/pulse-index.html
           grep -q "astraOpenGamingHub" /tmp/pulse-index.html
           grep -q "POWER DIRECTOR" /tmp/pulse-index.html
-          grep -q "PulseAdpfController" /tmp/pulse-native-controls.js
+          grep -q "PulseTelemetry" /tmp/pulse-native-controls.js
           test "$(wc -c < /tmp/pulse-index.html)" -gt 25000
           test "$(wc -c < /tmp/pulse-app.css)" -gt 22000
           test "$(wc -c < /tmp/pulse-native-controls.js)" -gt 12000
