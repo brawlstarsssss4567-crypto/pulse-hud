@@ -1,4 +1,4 @@
-name: PULSE HUD Astra 3.2 UI regression fix
+name: PULSE HUD Astra 3.2 native bridge repair
 
 on:
   workflow_dispatch:
@@ -7,6 +7,7 @@ on:
     paths:
       - 'payload/astra32-ui-fix/**'
       - 'payload/astra32-runtime-init-fix.b64.part*'
+      - 'scripts/apply-astra32-native-bridge-fix.mjs'
       - '.github/workflows/build-ui-fix.yml'
 
 permissions:
@@ -18,7 +19,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and verify Astra 3.2 UI fix
+    name: Build and verify Astra 3.2 native bridge repair
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -76,6 +77,10 @@ jobs:
           grep -q 'setEmitInterval' pulsehud_work/www/js/monitoring/fps-monitor.js
           grep -q 'setSamplingEnabled' pulsehud_work/www/js/monitoring/fps-monitor.js
 
+      - name: Apply native bridge, overlay lifecycle and telemetry fixes
+        working-directory: pulsehud_work
+        run: node ../scripts/apply-astra32-native-bridge-fix.mjs
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -104,28 +109,12 @@ jobs:
         working-directory: pulsehud_work
         run: |
           node --check www/js/native-controls.js
+          node --check www/js/device/native-bridge.js
+          node --check www/js/device/telemetry.js
           node --check www/js/app.js
           node --check www/js/monitoring/fps-monitor.js
           node --test tests/fps-monitor.test.mjs
           npm test
-
-
-      - name: Package source snapshot for native bridge repair
-        shell: bash
-        run: |
-          tar -czf /tmp/pulse-hud-source-inspection.tar.gz \
-            --exclude='pulsehud_work/node_modules' \
-            --exclude='pulsehud_work/android/.gradle' \
-            --exclude='pulsehud_work/android/build' \
-            pulsehud_work
-
-      - name: Upload source snapshot
-        uses: actions/upload-artifact@v4
-        with:
-          name: PULSE-HUD-Astra-3.2-source-inspection
-          path: /tmp/pulse-hud-source-inspection.tar.gz
-          if-no-files-found: error
-          retention-days: 2
 
       - name: Build Android debug APK
         working-directory: pulsehud_work
@@ -141,6 +130,11 @@ jobs:
           unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
           unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
           unzip -p "$APK" assets/public/js/monitoring/fps-monitor.js > /tmp/pulse-fps-monitor.js
+          unzip -p "$APK" assets/public/js/device/native-bridge.js > /tmp/pulse-native-bridge.js
+          unzip -p "$APK" assets/public/js/device/telemetry.js > /tmp/pulse-telemetry.js
+          grep -q "resolveNativePlugin" /tmp/pulse-native-controls.js
+          grep -q "resolveNativePlugin" /tmp/pulse-native-bridge.js
+          grep -q "nativeBridge" /tmp/pulse-telemetry.js
           grep -q "consentNotifications" /tmp/pulse-native-controls.js
           grep -q "Astra Power Director" /tmp/pulse-index.html
           grep -q "setEmitInterval" /tmp/pulse-fps-monitor.js
@@ -156,7 +150,7 @@ jobs:
       - name: Upload fixed APK
         uses: actions/upload-artifact@v4
         with:
-          name: PULSE-HUD-Astra-3.2-UI-fixed
+          name: PULSE-HUD-Astra-3.2-native-bridge-fixed
           path: pulsehud_work/dist/PULSE-HUD-debug.apk
           if-no-files-found: error
           retention-days: 30
