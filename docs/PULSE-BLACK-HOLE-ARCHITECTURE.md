@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Architecture Baseline
 
-Status: approved architecture baseline; Astra 3.1 source audit completed; first Core vertical slice implemented and awaiting branch CI / device verification.
+Status: product scope and target architecture approved; Astra 3.2 migration baseline audited; first Core telemetry slice implemented and awaiting corrected CI / device verification.
 
 ## Product decisions
 
@@ -13,7 +13,7 @@ Status: approved architecture baseline; Astra 3.1 source audit completed; first 
 
 ## Architectural layers
 
-1. **Experience** — Jetpack Compose application, Dashboard, Game Center, Device Center, AI Center, Graphics Lab, Analytics, Security, Overlay Studio and settings.
+1. **Experience** — Kotlin/Jetpack Compose target UI: Dashboard, Game Center, Device Center, AI Center, Graphics Lab, Analytics, Security, Overlay Studio and settings.
 2. **Ecosystem** — module catalog/store, developer kit, module manifests, signatures, permission review, compatibility checks and isolated execution.
 3. **Intelligence** — AI orchestrator, specialist agents, policy engine, analytics and automation.
 4. **Engines** — performance, telemetry, graphics integration, overlay, diagnostics, benchmarking and resource management.
@@ -21,21 +21,25 @@ Status: approved architecture baseline; Astra 3.1 source audit completed; first 
 
 Upper layers communicate with lower layers only through versioned, typed contracts. UI code must not directly invoke privileged device operations.
 
-## Technology baseline
+## Audited migration baseline
+
+Astra 3.2 is a Capacitor 6 / WebView application with Java Android services. It already contains first-run consent UI, permission groups for telemetry, sensors, overlay, app recognition/usage access and notifications, as well as native telemetry and overlay components. These audited components are retained during migration; the goal is not to introduce a duplicate access center.
+
+The first new Core slice adds a shared capability registry and telemetry provenance contract, then connects the existing device snapshot and availability UI to those records. The migration shell is explicitly temporary; the target application remains native Kotlin / Compose.
+
+## Technology target
 
 - Android application and platform services: Kotlin.
-- UI: Jetpack Compose with a shared design system.
+- UI: Jetpack Compose with shared design tokens and adaptive navigation.
 - Local persistence: Room/SQLite; sensitive secrets protected by Android Keystore.
 - Graphics SDK and native algorithms: C++ with Vulkan where supported; GLSL/SPIR-V as appropriate.
 - Interop: narrow JNI boundary, versioned Kotlin interfaces and explicit capability discovery.
 - Tests: unit, integration, UI, device, performance, security and release verification.
 
-The final Gradle, Android Gradle Plugin, Kotlin, Compose and NDK versions must be selected together after the source/build environment audit; do not guess versions independently.
-
 ## Core contracts
 
 - Capability Registry: reports supported, unsupported, restricted and experimental capabilities per device/API/driver.
-- Permission Manager: tracks runtime and special permissions, consent, revocation and rationale.
+- Permission Manager: tracks existing user consent and Android runtime/special permission state, including revocation and rationale.
 - Device Bridge: exposes only supported Android/OEM interfaces and records provenance of every metric.
 - Event Bus: typed, versioned events with bounded queues and lifecycle-aware consumers.
 - Policy Engine: validates every AI or automation action against user consent, Android permissions and safety policy.
@@ -54,7 +58,7 @@ The final Gradle, Android Gradle Plugin, Kotlin, Compose and NDK versions must b
 
 ## Migration strategy
 
-The audited Astra 3.1 baseline is a Capacitor 6 / WebView app with Java native services. It is a migration bridge, not the target architecture. The first Core slice adds consent-aware access control and provenance-aware telemetry while preserving the UI. The target platform is a modular Kotlin / Jetpack Compose Android application; legacy web UI remains only behind a controlled boundary until each screen is migrated and verified.
+The audited Astra 3.2 baseline is a migration bridge, not the target architecture. Preserve verified native behavior while moving stable contracts and screens into Kotlin / Jetpack Compose in independently testable slices. Do not perform a single high-risk rewrite before the native shell and CI are stable.
 
 ## Definition of done
 

@@ -4,18 +4,23 @@
 
 ## Текущее состояние
 
-Работа ведётся в ветке `pulse-black-hole-foundation`. Исходная база — Astra 3.1 (Capacitor 6 + Java Android bridge). Это временный миграционный фундамент, а не конечная архитектура: целевой интерфейс и системное ядро постепенно переводятся на Kotlin и Jetpack Compose, с C++/Vulkan для поддерживаемых графических модулей.
+Работа ведётся в ветке `pulse-black-hole-foundation`; `main` не изменяется. Аудированная исходная база — **Astra 3.2**, Capacitor 6 / WebView с Java Android bridge, native overlay service, performance profiles, ADPF-интеграцией и существующим permission/consent center. Это миграционный фундамент, а не конечная архитектура: целевая платформа — Kotlin + Jetpack Compose, с C++/Vulkan для графических модулей, где устройство и интеграция это поддерживают.
 
-Первый вертикальный срез Black Hole Core реализует:
+### Реализованный первый срез Black Hole Core
 
-- отдельное первое включение и постоянный центр управления доступами;
-- независимое хранение согласия Pulse и разрешений Android;
-- отдельные запросы для системного оверлея, Usage Stats и уведомлений;
-- обновление статуса после возвращения из настроек Android;
-- нативную проверку согласия при запуске системного HUD;
-- единый контракт телеметрии с источником, временем измерения и меткой `real`, `estimated`, `unavailable` или `experimental`.
+- Сохранён уже существовавший Astra 3.2 центр согласий и разрешений — вместо добавления конкурирующего второго центра.
+- Добавлен `CapabilityRegistry`: единый типизированный контракт метрик с идентификатором, значением, единицей измерения, источником, временем измерения и уровнем достоверности.
+- Добавлен `telemetry-contract`: нормализация данных Android/WebView в общую телеметрию для последующих HUD, Gaming Engine, Analytics и AI модулей.
+- Экран доступности показывает статусы **REAL**, **ESTIMATED**, **EXPERIMENTAL** и **UNAVAILABLE**, а источник доступен в подсказке.
+- FPS WebView явно отделён от FPS внешней игры. GPU load, CPU/GPU temperature и FPS чужой игры остаются unavailable, если нет реального поддерживаемого источника.
+- Существующие UI, permission flow и нативный мост сохраняются; изменение оформлено как небольшой миграционный срез.
 
-Текущая проверка JavaScript: `npm test` — 31 тест, 0 ошибок. Полная Android-компиляция и тестирование на физическом устройстве остаются обязательными следующими воротами; статус сборки смотрите в GitHub Actions.
+### Проверки
+
+- `npm test`: **19 тестов пройдены, 0 ошибок** (12 базовых тестов Astra 3.2 + 7 новых тестов Core/telemetry).
+- `node --check` пройден для новых и изменённых JS-модулей.
+- Патч применён к чистому снимку CI без конфликтов.
+- Android APK compilation, CI build и проверка на физическом устройстве пока остаются отдельными незакрытыми воротами.
 
 ## Принципы разработки
 
@@ -30,7 +35,7 @@
 - [Архитектура платформы](docs/PULSE-BLACK-HOLE-ARCHITECTURE.md).
 - [Этапы разработки](docs/PULSE-BLACK-HOLE-ROADMAP.md).
 - [Статус реализации](docs/PULSE-BLACK-HOLE-IMPLEMENTATION-STATUS.md).
-- [План первого вертикального среза](docs/superpowers/plans/2026-12-18-pulse-core-permission-center.md).
+- [План Core telemetry slice](docs/superpowers/plans/2026-12-18-pulse-core-permission-center.md).
 
 ## Локальная проверка
 
@@ -48,4 +53,4 @@ npm run serve
 npm run android:debug
 ```
 
-APK создаётся в `dist/PULSE-HUD-debug.apk`. CI workflow восстанавливает миграционную базу, применяет проверенный Core patch, запускает тесты и собирает debug APK.
+APK создаётся в `dist/PULSE-HUD-debug.apk`. CI workflow восстанавливает Astra 3.2 migration baseline, применяет Core patch, запускает тесты и собирает debug APK.
