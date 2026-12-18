@@ -308,7 +308,7 @@ test('Usage Access tracker retains foreground state between incremental polls', 
 });
 
 test('Gaming policy preserves non-game classifications and does not promise game clock control', () => {
-  assert.match(engine, /if \(!"game"\.equals\(base\)\) return base/);
+  assert.ok(engine.includes('if (!"game".equals(base)) return base'));
   assert.match(controls, /частоты и потоки игры остаются под управлением Android и Samsung/);
 });
 `);
