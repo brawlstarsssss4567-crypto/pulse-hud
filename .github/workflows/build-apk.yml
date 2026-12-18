@@ -138,7 +138,12 @@ jobs:
           echo '=== GAMING SERVICE INTEGRATION REFERENCES ==='
           grep -R -nE 'findForegroundApp|resolveProfile|PulseAdpfController|applyProfile|KEY_ACTIVE|KEY_AUTO|KEY_SERVICE' pulsehud_work/native/android || true
           echo '=== OVERLAY SERVICE SOURCE ==='
-          sed -n '1,360p' pulsehud_work/native/android/PulseOverlayService.java
+          sed -n '1,720p' pulsehud_work/native/android/PulseOverlayService.java
+          echo '=== NATIVE CONTROL PROFILE API ==='
+          sed -n '1,130p' pulsehud_work/www/js/native-controls.js
+          sed -n '350,485p' pulsehud_work/www/js/native-controls.js
+          echo '=== GAMING PROFILE UI HTML CONTEXT ==='
+          grep -n -B 24 -A 70 'astraAutomationStatus' pulsehud_work/www/index.html || true
           echo '=== GAMING UI REFERENCES ==='
           grep -nE 'astraAutoEnabled|astraManualProfile|astraOpenGamingHub|astra-profile-card|thermal|profile|game' pulsehud_work/www/js/native-controls.js pulsehud_work/www/index.html | head -n 260
           echo '=== PROFILE UI EVENT CONTEXT ==='
