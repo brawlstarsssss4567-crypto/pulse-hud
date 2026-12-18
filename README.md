@@ -9,7 +9,7 @@ All four parts are being developed and validated as one coordinated update. The 
 1. **Core, telemetry and Device Profile** — implemented and verified by a successful internal Android build.
 2. **Device Bridge and Black Hole Overlay** — internal CI passed: all tests, Android debug compilation and packaged native/API verification are green. Physical-device validation remains.
 3. **Gaming Engine** — implemented and internally CI-verified: consent-aware game recognition, persistent foreground/game-session state, six user modes and a thermal guard for PULSE HUD scheduling. Physical-device validation remains.
-4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, original spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. Internal CI verification is pending; this is not yet a production neural renderer or universal game injector.
+4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, original spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. Internal CI passed in run `50381759479` (63/63 tests, Java/C++ policy tests, six GLSL compiles, Gradle build and APK DEX/assets verification). This is not yet a production neural renderer or universal game injector.
 
 ## Source and migration architecture
 

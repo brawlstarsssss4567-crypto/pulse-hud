@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Four-part Coordinated Update Roadmap
 
-Status: Parts 1–3 implemented and internally CI-verified; Part 4 implementation now added to the coordinated branch and awaiting expanded CI validation. Physical-device gates remain open. No interim release or APK distribution.
+Status: Parts 1–4 are implemented in the coordinated branch and internally CI-verified. Part 4 passed run `50381759479` (63/63 npm tests, Java/C++ contracts, six GLSL compiles, Android Gradle build and APK DEX/assets verification). Physical-device and production renderer gates remain open. No interim release or APK distribution.
 
 ## Part 1 — Core, telemetry and Device Profile <implemented; CI passed>
 
@@ -53,21 +53,23 @@ Exit gate: original algorithms, owned renderer, compatible integration samples, 
 
 ### Part 4 implementation status
 
-Implemented in the coordinated branch:
+Implemented and internally CI-verified in the coordinated branch:
 - Native graphics policy and Android capability bridge.
-- Versioned JavaScript/C++ frame contracts with input validation.
-- GLSL prototypes for spatial reconstruction, temporal reprojection, denoising, motion-vector frame interpolation, screen-space AO and approximate SSR.
+- Versioned JavaScript/C++ frame contracts with strict format, dimension, ABI and input validation.
+- Frame interpolation requires forward and reverse motion vectors, depth, adjacent frames and frame pacing.
+- Screen-space reflections require depth and view normals; hardware ray tracing requires runtime ray-query and acceleration-structure support.
+- Original GLSL prototypes for spatial reconstruction, temporal reprojection, denoising, motion-vector frame interpolation, screen-space AO and approximate SSR.
 - Graphics Lab UI and persisted preference bridge.
 - Unity and Unreal integration boundary samples.
-- Expanded CI coverage for Java/C++, JavaScript, GLSL compilation and APK asset/DEX presence.
+- CI run `50381759479`: 63/63 npm tests, Java Gaming/Graphics policy tests, C++ SDK contract tests, all six GLSL kernels compiled, Android Gradle build succeeded, and packaged JS assets/native DEX classes verified. No APK artifact was uploaded.
 
-Still required before marking Part 4 complete:
-- Full CI run must pass.
-- Validate shader output and frame pacing in an owned test renderer.
-- Implement/verify actual Vulkan native backend and runtime extension probing.
-- Add model weights and inference backend before calling any path neural.
-- Device measurements for image quality, latency, thermal impact and power.
-- Verify on the Samsung Galaxy S24 FE and at least one lower-tier Android device. The native app currently does not inject into unrelated games.
+Still required before Part 4 can be called production-complete:
+- Validate shader output and frame pacing inside an owned test renderer.
+- Implement/verify the actual Vulkan native backend, runtime extension probing, resource lifetime and synchronization.
+- Add trained model weights and a real inference backend before calling any path neural.
+- Complete hardware ray-query/acceleration-structure and higher-quality shadow/reflection pipelines.
+- Measure image quality, latency, thermal impact and power.
+- Verify on the Samsung Galaxy S24 FE and at least one lower-tier Android device. The native app does not inject into unrelated games.
 
 ## Planned Part 5 — PULSE Cosmic Experience (separate update)
 

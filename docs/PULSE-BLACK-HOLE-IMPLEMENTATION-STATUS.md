@@ -61,15 +61,15 @@ Internal verification:
 - GitHub Actions run `50369840854` passed: source restoration, Parts 1–3 application, Java tests, 57 regression tests, JavaScript syntax, Gradle Android debug build and packaged native/asset verification.
 - The APK was built only in the CI runner for verification; it was not uploaded or released.
 - Physical-device lifecycle, game recognition, thermal behavior and Samsung One UI validation remain pending.
-## Part 4 — PULSE Graphics Lab <implemented in branch; internal CI validation pending; renderer integration and device validation pending>
+## Part 4 — PULSE Graphics Lab <implemented in branch; internal CI passed; production renderer integration and physical-device validation pending>
 
 - Added native `PulseGraphicsEngine` policy and `PulseGraphicsAndroidCapabilities` public capability snapshot.
 - Added native bridge methods `getGraphicsCapabilities`, `getGraphicsState` and `setGraphicsMode`. Settings are persisted as user preferences and explicitly report that a renderer is not connected.
 - Added `PULSE Graphics SDK v1` contract in C++ and JavaScript with frame/ABI/format/dimension/input validation.
 - Added original GLSL compute prototypes for spatial reconstruction, temporal reconstruction, denoising, frame interpolation, screen-space AO and approximate screen-space reflections.
 - Added Unity and Unreal integration boundary examples and a Graphics Lab UI entry point connected to the existing game session panel.
-- Added Java/C++/JavaScript tests and shader compilation checks to the internal Android verification workflow. Internal CI must pass before this section can be marked verified.
-- Not yet included: trained neural model weights/inference runtime, production Vulkan render graph, hardware ray-tracing acceleration structures, complete shadow/reflection quality pipeline or measured game performance uplift.
+- Added Java/C++/JavaScript tests and shader compilation checks to the internal Android verification workflow. CI passed in run `50381759479`: 63/63 npm tests, Java policy/session tests, C++ SDK contract tests, all six GLSL kernels compiled, Android Gradle `BUILD SUCCESSFUL`, and packaged JS assets/native DEX classes verified. No APK was uploaded.
+- Not yet included: trained neural model weights/inference runtime, production Vulkan render graph/dispatch backend, hardware ray-tracing acceleration-structure implementation, complete shadow/reflection quality pipeline or measured game performance uplift.
 
 ## Not yet verified
 
