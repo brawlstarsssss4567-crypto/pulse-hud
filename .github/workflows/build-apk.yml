@@ -119,6 +119,14 @@ jobs:
           grep -nE 'class PulseTelemetryPlugin|@PluginMethod|executeDeviceAction|usageConsent|overlayConsent|SharedPreferences|PowerManager|UsageStats|UsageEvents|PulseProfileEngine|PulseAdpfController' pulsehud_work/native/android/PulseTelemetryPlugin.java | head -n 180
           echo '=== TELEMETRY PLUGIN SOURCE ==='
           sed -n '1,260p' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          echo '=== TELEMETRY PLUGIN GAME SESSION AND DEVICE ACTION METHODS ==='
+          sed -n '300,680p' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          echo '=== UI REGRESSION TEST ==='
+          mkdir -p /tmp/astra-ui-fix
+          tar -xJf /tmp/astra32-ui-fix.tar.xz -C /tmp/astra-ui-fix
+          cat /tmp/astra-ui-fix/tests/ui-regression.test.mjs
+          echo '=== UI FIX FILE DIFF SUMMARY ==='
+          diff -u pulsehud_work/www/js/native-controls.js /tmp/astra-ui-fix/www/js/native-controls.js | head -n 240 || true
           echo '=== PROFILE ENGINE SOURCE ==='
           sed -n '1,260p' pulsehud_work/native/android/PulseProfileEngine.java
           echo '=== ADPF CONTROLLER SOURCE ==='
