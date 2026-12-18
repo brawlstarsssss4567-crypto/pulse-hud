@@ -114,6 +114,18 @@ jobs:
           grep -q "'consentNotifications'" pulsehud_work/www/js/native-controls.js
           test -f pulsehud_work/tests/ui-regression.test.mjs
 
+      - name: Apply Part 3 — PULSE Gaming Engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          node payload/part3/apply-part3.mjs pulsehud_work
+          test -f pulsehud_work/native/android/PulseGamingEngine.java
+          test -f pulsehud_work/native/android/PulseUsageEventState.java
+          grep -q 'setGamingMode' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'KEY_USAGE_QUERY_AT' pulsehud_work/native/android/PulseProfileEngine.java
+          grep -q 'pulseGamingMode' pulsehud_work/www/index.html
+          test -f pulsehud_work/tests/gaming-engine.test.mjs
+
       - name: Inspect gaming engine integration points
         shell: bash
         run: |
@@ -176,6 +188,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Test PULSE Gaming Engine policy and Usage Access state logic
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pulse-gaming-java-tests
+          javac -d /tmp/pulse-gaming-java-tests \
+            pulsehud_work/native/android/PulseGamingEngine.java \
+            pulsehud_work/native/android/PulseUsageEventState.java \
+            payload/part3/PulseGamingEngineTest.java \
+            payload/part3/PulseUsageEventStateTest.java
+          java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseGamingEngineTest
+          java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseUsageEventStateTest
+
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -203,7 +228,7 @@ jobs:
         working-directory: pulsehud_work
         run: npm run android:debug
 
-      - name: Verify the integrated Part 1 and Part 2 package contents
+      - name: Verify the integrated Part 1, Part 2 and Part 3 package contents
         shell: bash
         run: |
           set -euo pipefail
@@ -217,6 +242,7 @@ jobs:
           unzip -p "$APK" assets/public/js/device/device-profile.js > /tmp/pulse-device-profile.js
           unzip -p "$APK" assets/public/js/core/device-bridge.js > /tmp/pulse-device-bridge.js
           unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
+          unzip -p "$APK" assets/public/js/core/device-bridge.js > /tmp/pulse-device-bridge.js
 
           grep -q 'PULSE CAPABILITY REGISTRY' /tmp/pulse-index.html
           grep -q 'deviceBridgeCapabilities' /tmp/pulse-index.html
@@ -224,6 +250,9 @@ jobs:
           grep -q 'normalizeDeviceProfile' /tmp/pulse-device-profile.js
           grep -q 'normalizeDeviceBridgeSnapshot' /tmp/pulse-device-bridge.js
           grep -q 'DeviceBridge' /tmp/pulse-native-controls.js
+          grep -q 'pulseGamingMode' /tmp/pulse-index.html
+          grep -q 'setGamingMode' /tmp/pulse-native-controls.js
+          grep -q 'native.setGamingMode' /tmp/pulse-native-controls.js
 
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
@@ -237,6 +266,10 @@ jobs:
           grep -q 'executeDeviceAction' /tmp/pulse-classes.txt
           grep -q 'STOP_OVERLAY' /tmp/pulse-classes.txt
           grep -q 'isWindowAttached' /tmp/pulse-classes.txt
+          grep -q 'PulseGamingEngine' /tmp/pulse-classes.txt
+          grep -q 'PulseUsageEventState' /tmp/pulse-classes.txt
+          grep -q 'setGamingMode' /tmp/pulse-classes.txt
+          grep -q 'KEY_USAGE_QUERY_AT' /tmp/pulse-classes.txt
 
-          echo 'Integrated Part 1 + Part 2 Android package verified. No APK artifact is published or uploaded.'
+          echo 'Integrated Part 1 + Part 2 + Part 3 Android package verified. No APK artifact is published or uploaded.'
 
