@@ -95,6 +95,21 @@ jobs:
           grep -q 'isWindowAttached' pulsehud_work/native/android/PulseOverlayService.java
           grep -q 'deviceBridgeCapabilities' pulsehud_work/www/index.html
 
+      - name: Inspect reconstructed app startup sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '=== SOURCE TREE ==='
+          find pulsehud_work/www -maxdepth 3 -type f | sort | sed -n '1,180p'
+          echo '=== TEST TREE ==='
+          find pulsehud_work/tests -maxdepth 2 -type f | sort || true
+          for file in package.json www/index.html www/js/app.js www/js/native-controls.js www/js/monitoring/fps-monitor.js; do
+            if [ -f "pulsehud_work/$file" ]; then
+              echo "=== $file ==="
+              sed -n '1,260p' "pulsehud_work/$file"
+            fi
+          done
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
