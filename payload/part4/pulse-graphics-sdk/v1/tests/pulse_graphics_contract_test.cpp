@@ -10,9 +10,14 @@ int main() {
     packet.color = {1, 1280, 720, PixelFormat::Rgba16Float};
     packet.hasDepth = true;
     packet.depth = {2, 1280, 720, PixelFormat::R16Float};
+    packet.hasNormals = true;
+    packet.normals = {3, 1280, 720, PixelFormat::Rgba16Float};
     packet.hasMotionVectors = true;
-    packet.motionVectors = {3, 1280, 720, PixelFormat::Rg16Float};
+    packet.motionVectors = {4, 1280, 720, PixelFormat::Rg16Float};
+    packet.hasReverseMotionVectors = true;
+    packet.reverseMotionVectors = {5, 1280, 720, PixelFormat::Rg16Float};
     packet.hasPreviousFrame = true;
+    packet.hasNextFrame = true;
     assert(validateFramePacket(packet).valid);
 
     FramePacket bad = packet;
@@ -22,22 +27,40 @@ int main() {
     bad.motionVectors.width = 640;
     assert(!validateFramePacket(bad).valid);
     bad = packet;
-    bad.color.nativeHandle = 0;
+    bad.depth.format = PixelFormat::Rgba8Unorm;
+    assert(!validateFramePacket(bad).valid);
+    bad = packet;
+    bad.reverseMotionVectors.height = 360;
+    assert(!validateFramePacket(bad).valid);
+    bad = packet;
+    bad.hasPreviousFrame = false;
     assert(!validateFramePacket(bad).valid);
 
     RendererCapabilities caps;
-    FeatureInputs inputs{true, true, true, true};
-    assert(evaluateFeature(Feature::SpatialSuperResolution, caps, inputs) == Availability::RequiresRendererIntegration);
+    FeatureInputs inputs{true, true, true, true, true, true, true, true};
+    assert(evaluateFeature(Feature::SpatialSuperResolution, caps, inputs)
+        == Availability::RequiresRendererIntegration);
     caps.rendererIntegrated = true;
     caps.computeBackend = true;
-    assert(evaluateFeature(Feature::FrameInterpolation, caps, inputs) == Availability::Experimental);
-    inputs.hasMotionVectors = false;
-    assert(evaluateFeature(Feature::FrameInterpolation, caps, inputs) == Availability::MissingInputs);
-    inputs.hasMotionVectors = true;
-    assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::Unavailable);
     caps.vulkan = true;
     caps.rayQuery = true;
+    caps.accelerationStructures = true;
+    caps.framePacing = true;
+    assert(evaluateFeature(Feature::FrameInterpolation, caps, inputs) == Availability::Experimental);
+    inputs.hasReverseMotionVectors = false;
+    assert(evaluateFeature(Feature::FrameInterpolation, caps, inputs) == Availability::MissingInputs);
+    inputs.hasReverseMotionVectors = true;
+    caps.framePacing = false;
+    assert(evaluateFeature(Feature::FrameInterpolation, caps, inputs) == Availability::MissingInputs);
+    caps.framePacing = true;
+    inputs.hasNormals = false;
+    assert(evaluateFeature(Feature::ScreenSpaceReflections, caps, inputs) == Availability::MissingInputs);
+    inputs.hasNormals = true;
+    caps.accelerationStructures = false;
+    assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::Unavailable);
+    caps.accelerationStructures = true;
     assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::Experimental);
+
     std::cout << "pulse_graphics_contract_test: PASS\n";
     return 0;
 }

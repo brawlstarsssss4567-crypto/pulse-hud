@@ -26,57 +26,102 @@ struct FramePacket {
     std::uint64_t timestampNs = 0;
     ImagePlane color;
     ImagePlane depth;
+    ImagePlane normals;
     ImagePlane motionVectors;
+    ImagePlane reverseMotionVectors;
     bool hasDepth = false;
+    bool hasNormals = false;
     bool hasMotionVectors = false;
+    bool hasReverseMotionVectors = false;
     bool hasPreviousFrame = false;
+    bool hasNextFrame = false;
 };
 
-struct RendererCapabilities { bool rendererIntegrated = false; bool computeBackend = false; bool vulkan = false; bool rayQuery = false; };
-struct FeatureInputs { bool hasColor = false; bool hasDepth = false; bool hasMotionVectors = false; bool hasHistory = false; };
+struct RendererCapabilities {
+    bool rendererIntegrated = false;
+    bool computeBackend = false;
+    bool vulkan = false;
+    bool rayQuery = false;
+    bool accelerationStructures = false;
+    bool framePacing = false;
+};
+
+struct FeatureInputs {
+    bool hasColor = false;
+    bool hasDepth = false;
+    bool hasNormals = false;
+    bool hasMotionVectors = false;
+    bool hasReverseMotionVectors = false;
+    bool hasHistory = false;
+    bool hasPreviousFrame = false;
+    bool hasNextFrame = false;
+};
+
 struct ValidationResult { bool valid = false; const char* reason = "invalid"; };
 
-inline bool validPlane(const ImagePlane& plane) {
+inline bool sameExtent(const ImagePlane& plane, const ImagePlane& color) {
+    return plane.width == color.width && plane.height == color.height;
+}
+inline bool validPlane(const ImagePlane& plane, PixelFormat expected) {
     return plane.nativeHandle != 0 && plane.width > 0 && plane.height > 0
         && plane.width <= kMaxDimension && plane.height <= kMaxDimension
-        && plane.format != PixelFormat::Unknown;
+        && plane.format == expected;
 }
 
 inline ValidationResult validateFramePacket(const FramePacket& packet) {
     if (packet.abiVersion != kAbiVersion) return {false, "abi-version-mismatch"};
     if (packet.frameId == 0) return {false, "frame-id-required"};
     if (packet.timestampNs == 0) return {false, "timestamp-required"};
-    if (!validPlane(packet.color)) return {false, "invalid-color-plane"};
+    if (!(validPlane(packet.color, PixelFormat::Rgba8Unorm)
+        || validPlane(packet.color, PixelFormat::Rgba16Float))) return {false, "invalid-color-plane"};
+
     if (packet.hasDepth) {
-        if (!validPlane(packet.depth)) return {false, "invalid-depth-plane"};
-        if (packet.depth.width != packet.color.width || packet.depth.height != packet.color.height)
-            return {false, "depth-dimensions-mismatch"};
+        if (!validPlane(packet.depth, PixelFormat::R16Float)) return {false, "invalid-depth-plane"};
+        if (!sameExtent(packet.depth, packet.color)) return {false, "depth-dimensions-mismatch"};
+    }
+    if (packet.hasNormals) {
+        if (!validPlane(packet.normals, PixelFormat::Rgba16Float)) return {false, "invalid-normal-plane"};
+        if (!sameExtent(packet.normals, packet.color)) return {false, "normal-dimensions-mismatch"};
     }
     if (packet.hasMotionVectors) {
-        if (!validPlane(packet.motionVectors)) return {false, "invalid-motion-plane"};
-        if (packet.motionVectors.width != packet.color.width || packet.motionVectors.height != packet.color.height)
-            return {false, "motion-dimensions-mismatch"};
+        if (!validPlane(packet.motionVectors, PixelFormat::Rg16Float)) return {false, "invalid-motion-plane"};
+        if (!sameExtent(packet.motionVectors, packet.color)) return {false, "motion-dimensions-mismatch"};
+        if (!packet.hasDepth) return {false, "motion-requires-depth"};
     }
-    if (packet.hasMotionVectors && !packet.hasDepth) return {false, "motion-requires-depth"};
+    if (packet.hasReverseMotionVectors) {
+        if (!validPlane(packet.reverseMotionVectors, PixelFormat::Rg16Float)) return {false, "invalid-reverse-motion-plane"};
+        if (!sameExtent(packet.reverseMotionVectors, packet.color)) return {false, "reverse-motion-dimensions-mismatch"};
+        if (!packet.hasDepth || !packet.hasMotionVectors || !packet.hasPreviousFrame || !packet.hasNextFrame)
+            return {false, "bidirectional-motion-requires-frame-pair"};
+    }
     return {true, "ok"};
 }
 
-inline Availability evaluateFeature(Feature feature, const RendererCapabilities& caps, const FeatureInputs& inputs) {
+inline Availability evaluateFeature(Feature feature,
+                                    const RendererCapabilities& caps,
+                                    const FeatureInputs& inputs) {
     if (!caps.rendererIntegrated) return Availability::RequiresRendererIntegration;
     if (!inputs.hasColor || !caps.computeBackend) return Availability::Unavailable;
     switch (feature) {
-        case Feature::SpatialSuperResolution: return Availability::Experimental;
+        case Feature::SpatialSuperResolution:
+            return Availability::Experimental;
         case Feature::TemporalReconstruction:
+            return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasHistory && inputs.hasPreviousFrame
+                ? Availability::Experimental : Availability::MissingInputs;
         case Feature::FrameInterpolation:
-            return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasHistory
+            return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasReverseMotionVectors
+                && inputs.hasHistory && inputs.hasPreviousFrame && inputs.hasNextFrame && caps.framePacing
                 ? Availability::Experimental : Availability::MissingInputs;
         case Feature::Denoising:
         case Feature::ScreenSpaceAo:
-        case Feature::ScreenSpaceReflections:
             return inputs.hasDepth ? Availability::Experimental : Availability::MissingInputs;
+        case Feature::ScreenSpaceReflections:
+            return inputs.hasDepth && inputs.hasNormals ? Availability::Experimental : Availability::MissingInputs;
         case Feature::HardwareRayQuery:
-            return caps.vulkan && caps.rayQuery ? Availability::Experimental : Availability::Unavailable;
-        default: return Availability::Unavailable;
+            return caps.vulkan && caps.rayQuery && caps.accelerationStructures
+                ? Availability::Experimental : Availability::Unavailable;
+        default:
+            return Availability::Unavailable;
     }
 }
 } // namespace pulse::graphics

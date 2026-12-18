@@ -31,6 +31,26 @@ public final class PulseGraphicsEngine {
     public static final String STATUS_MISSING_INPUTS = "MISSING_RENDER_INPUTS";
     public static final String STATUS_UNSUPPORTED = "UNAVAILABLE";
 
+    public static final class RendererCapabilities {
+        public boolean rendererIntegrated;
+        public boolean computeBackend;
+        public boolean vulkan;
+        public boolean rayQuery;
+        public boolean accelerationStructures;
+        public boolean framePacing;
+    }
+
+    public static final class FrameInputs {
+        public boolean hasColor;
+        public boolean hasDepth;
+        public boolean hasNormals;
+        public boolean hasMotionVectors;
+        public boolean hasReverseMotionVectors;
+        public boolean hasHistory;
+        public boolean hasPreviousFrame;
+        public boolean hasNextFrame;
+    }
+
     private PulseGraphicsEngine() { }
 
     public static boolean isValidMode(String mode) {
@@ -52,23 +72,31 @@ public final class PulseGraphicsEngine {
 
     /** Package feature declarations are not proof that the runtime pipeline is usable. */
     public static String resolveFeatureStatus(
-        String feature, boolean rendererIntegrated, boolean computeBackend,
-        boolean hasColor, boolean hasDepth, boolean hasMotionVectors, boolean hasHistory,
-        boolean vulkan, boolean rayQuery
+        String feature, RendererCapabilities caps, FrameInputs inputs
     ) {
         if (!isValidFeature(feature)) return STATUS_UNSUPPORTED;
-        if (!rendererIntegrated) return STATUS_REQUIRES_RENDERER;
-        if (!hasColor || !computeBackend) return STATUS_UNSUPPORTED;
+        if (caps == null || !caps.rendererIntegrated) return STATUS_REQUIRES_RENDERER;
+        if (inputs == null || !inputs.hasColor || !caps.computeBackend) return STATUS_UNSUPPORTED;
+
         if (SPATIAL_SR.equals(feature)) return STATUS_EXPERIMENTAL;
-        if (TEMPORAL_SR.equals(feature) || FRAME_GENERATION.equals(feature)) {
-            return hasDepth && hasMotionVectors && hasHistory ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
+        if (TEMPORAL_SR.equals(feature)) {
+            return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasHistory && inputs.hasPreviousFrame
+                ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
         }
-        if (DENOISING.equals(feature) || SCREEN_SPACE_AO.equals(feature)
-            || SCREEN_SPACE_REFLECTIONS.equals(feature)) {
-            return hasDepth ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
+        if (FRAME_GENERATION.equals(feature)) {
+            return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasReverseMotionVectors
+                && inputs.hasPreviousFrame && inputs.hasNextFrame && caps.framePacing
+                ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
+        }
+        if (DENOISING.equals(feature) || SCREEN_SPACE_AO.equals(feature)) {
+            return inputs.hasDepth ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
+        }
+        if (SCREEN_SPACE_REFLECTIONS.equals(feature)) {
+            return inputs.hasDepth && inputs.hasNormals ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
         }
         if (HARDWARE_RAY_TRACING.equals(feature)) {
-            return vulkan && rayQuery ? STATUS_EXPERIMENTAL : STATUS_UNSUPPORTED;
+            return caps.vulkan && caps.rayQuery && caps.accelerationStructures
+                ? STATUS_EXPERIMENTAL : STATUS_UNSUPPORTED;
         }
         return STATUS_UNSUPPORTED;
     }

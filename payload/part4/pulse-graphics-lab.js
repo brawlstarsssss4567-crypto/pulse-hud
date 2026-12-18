@@ -4,9 +4,9 @@
   const STORAGE_KEY = 'pulse.graphics.preferences.v1';
   const FEATURES = [
     { key: 'spatialReconstruction', title: 'PULSE Spatial Reconstruction', desc: 'Пространственная реконструкция. Нужен подключённый рендерер и GPU compute.' },
-    { key: 'temporalReconstruction', title: 'PULSE Temporal AI', desc: 'Нужны color, linear depth, motion vectors и history.' },
+    { key: 'temporalReconstruction', title: 'PULSE Temporal Reconstruction', desc: 'Нужны color, linear depth, motion vectors и history.' },
     { key: 'frameGeneration', title: 'PULSE Frame Interpolation', desc: 'Экспериментальная интерполяция: двунаправленные motion vectors, depth и frame pacing.' },
-    { key: 'denoising', title: 'PULSE Neural Denoising', desc: 'Есть depth-aware shader prototype; веса нейросети и production inference backend пока не включены.' },
+    { key: 'denoising', title: 'PULSE Depth-Aware Denoiser', desc: 'Есть depth-aware shader prototype; веса нейросети и production inference backend пока не включены.' },
     { key: 'screenSpaceEffects', title: 'PULSE RTX-style Screen Space', desc: 'Экспериментальные экранные эффекты с depth; это не универсальный аппаратный ray tracing.' },
     { key: 'hardwareRayTracing', title: 'PULSE Hardware Ray Tracing', desc: 'Нужен Vulkan renderer и runtime-проверка ray-query extension на конкретном GPU.' }
   ];

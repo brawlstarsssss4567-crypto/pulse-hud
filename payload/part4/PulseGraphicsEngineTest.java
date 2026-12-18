@@ -5,6 +5,30 @@ public final class PulseGraphicsEngineTest {
         if (!value) throw new AssertionError(message);
     }
 
+    private static PulseGraphicsEngine.RendererCapabilities renderer() {
+        PulseGraphicsEngine.RendererCapabilities caps = new PulseGraphicsEngine.RendererCapabilities();
+        caps.rendererIntegrated = true;
+        caps.computeBackend = true;
+        caps.vulkan = true;
+        caps.rayQuery = true;
+        caps.accelerationStructures = true;
+        caps.framePacing = true;
+        return caps;
+    }
+
+    private static PulseGraphicsEngine.FrameInputs fullInputs() {
+        PulseGraphicsEngine.FrameInputs inputs = new PulseGraphicsEngine.FrameInputs();
+        inputs.hasColor = true;
+        inputs.hasDepth = true;
+        inputs.hasNormals = true;
+        inputs.hasMotionVectors = true;
+        inputs.hasReverseMotionVectors = true;
+        inputs.hasHistory = true;
+        inputs.hasPreviousFrame = true;
+        inputs.hasNextFrame = true;
+        return inputs;
+    }
+
     public static void main(String[] args) {
         check(PulseGraphicsEngine.isValidMode("balanced"), "balanced mode");
         check(PulseGraphicsEngine.isValidMode("ultra_performance"), "ultra performance mode");
@@ -13,32 +37,57 @@ public final class PulseGraphicsEngineTest {
         check(PulseGraphicsEngine.isValidFeature(PulseGraphicsEngine.FRAME_GENERATION), "frame generation feature");
         check(!PulseGraphicsEngine.isValidFeature("arbitrary_native_action"), "reject unknown feature");
 
-        String noRenderer = PulseGraphicsEngine.resolveFeatureStatus(
-            PulseGraphicsEngine.SPATIAL_SR, false, true, true, true, true, true, true, true);
-        check(PulseGraphicsEngine.STATUS_REQUIRES_RENDERER.equals(noRenderer), "no fake live renderer");
+        PulseGraphicsEngine.RendererCapabilities caps = renderer();
+        PulseGraphicsEngine.FrameInputs inputs = fullInputs();
+        caps.rendererIntegrated = false;
+        check(PulseGraphicsEngine.STATUS_REQUIRES_RENDERER.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SPATIAL_SR, caps, inputs)),
+            "no fake live renderer");
+        caps.rendererIntegrated = true;
 
-        String spatial = PulseGraphicsEngine.resolveFeatureStatus(
-            PulseGraphicsEngine.SPATIAL_SR, true, true, true, false, false, false, true, false);
-        check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(spatial), "spatial SR");
+        check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SPATIAL_SR, caps, inputs)),
+            "spatial SR");
 
-        String missingMotion = PulseGraphicsEngine.resolveFeatureStatus(
-            PulseGraphicsEngine.FRAME_GENERATION, true, true, true, true, false, true, true, false);
-        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(missingMotion), "frame gen requires motion");
+        inputs.hasHistory = false;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.TEMPORAL_SR, caps, inputs)),
+            "temporal reconstruction needs history");
+        inputs.hasHistory = true;
 
-        String temporal = PulseGraphicsEngine.resolveFeatureStatus(
-            PulseGraphicsEngine.TEMPORAL_SR, true, true, true, true, true, true, true, false);
-        check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(temporal), "temporal reconstruction");
+        inputs.hasReverseMotionVectors = false;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.FRAME_GENERATION, caps, inputs)),
+            "frame generation needs backward motion vectors");
+        inputs.hasReverseMotionVectors = true;
+        caps.framePacing = false;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.FRAME_GENERATION, caps, inputs)),
+            "frame generation needs frame pacing");
+        caps.framePacing = true;
+        check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.FRAME_GENERATION, caps, inputs)),
+            "frame generation requires paired motion and adjacent frames");
 
-        String missingDepth = PulseGraphicsEngine.resolveFeatureStatus(
-            PulseGraphicsEngine.DENOISING, true, true, true, false, false, false, true, false);
-        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(missingDepth), "depth-aware denoising inputs");
+        inputs.hasDepth = false;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.DENOISING, caps, inputs)),
+            "depth-aware denoising inputs");
+        inputs.hasDepth = true;
+        inputs.hasNormals = false;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SCREEN_SPACE_REFLECTIONS, caps, inputs)),
+            "screen-space reflections need normals");
+        inputs.hasNormals = true;
 
-        String noRayQuery = PulseGraphicsEngine.resolveFeatureStatus(
-            PulseGraphicsEngine.HARDWARE_RAY_TRACING, true, true, true, true, true, true, true, false);
-        check(PulseGraphicsEngine.STATUS_UNSUPPORTED.equals(noRayQuery), "Vulkan alone is not ray query");
-        String rayQuery = PulseGraphicsEngine.resolveFeatureStatus(
-            PulseGraphicsEngine.HARDWARE_RAY_TRACING, true, true, true, true, true, true, true, true);
-        check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(rayQuery), "ray query remains experimental");
+        caps.accelerationStructures = false;
+        check(PulseGraphicsEngine.STATUS_UNSUPPORTED.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING, caps, inputs)),
+            "ray query without acceleration structures is not enough");
+        caps.accelerationStructures = true;
+        check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING, caps, inputs)),
+            "hardware RT remains experimental");
 
         check(!PulseGraphicsEngine.modeDescription("off").isEmpty(), "mode description");
         System.out.println("PulseGraphicsEngineTest: PASS");

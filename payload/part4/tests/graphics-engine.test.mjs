@@ -19,21 +19,21 @@ test('Graphics Lab is wired into the existing Astra UI without replacing the app
 });
 
 test('Graphics SDK validates input descriptors and rejects incomplete temporal inputs', async () => {
-  const sdk = await read('www/js/graphics/pulse-graphics-sdk.js');
-  assert.ok(sdk.includes('validateFramePacket'));
-  assert.ok(sdk.includes('motionVectors'));
-  assert.ok(sdk.includes('depth'));
-  assert.ok(sdk.includes('ABI_VERSION'));
-  assert.ok(sdk.includes('MAX_DIMENSION'));
+  const sdkSource = await read('www/js/graphics/pulse-graphics-sdk.js');
+  assert.ok(sdkSource.includes('validateFramePacket'));
+  assert.ok(sdkSource.includes('reverseMotionVectors'));
+  assert.ok(sdkSource.includes('depth'));
+  assert.ok(sdkSource.includes('ABI_VERSION'));
+  assert.ok(sdkSource.includes('MAX_DIMENSION'));
 });
 
 test('Graphics Lab never claims settings activate an external game renderer', async () => {
   const lab = await read('www/js/graphics/pulse-graphics-lab.js');
-  const sdk = await read('www/js/graphics/pulse-graphics-sdk.js');
+  const sdkSource = await read('www/js/graphics/pulse-graphics-sdk.js');
   const nativeEngine = await read('native/android/PulseGraphicsEngine.java');
   assert.ok(lab.includes('rendererIntegrated'));
-  assert.ok(sdk.includes('REQUIRES_RENDERER_INTEGRATION'));
-  assert.ok(nativeEngine.includes('rendererIntegrated,'));
+  assert.ok(sdkSource.includes('REQUIRES_RENDERER_INTEGRATION'));
+  assert.ok(nativeEngine.includes('rendererIntegrated'));
   assert.ok(nativeEngine.includes('STATUS_REQUIRES_RENDERER'));
   assert.ok(!lab.includes('FPS +'), 'do not invent frame-rate gains');
   assert.ok(lab.includes('Renderer не подключён'));
@@ -51,4 +51,54 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(denoise.includes('linearDepth'));
   assert.ok(upscale.includes('catmullRom'));
   assert.ok(reflections.includes('linearDepth') && reflections.includes('viewNormal'));
+});
+
+test('runtime SDK accepts a valid frame packet and rejects invalid planes', async () => {
+  await import('../www/js/graphics/pulse-graphics-sdk.js');
+  const sdk = globalThis.PulseGraphicsSDK;
+  assert.ok(sdk, 'SDK IIFE should expose the versioned API');
+  const frame = {
+    abiVersion: sdk.ABI_VERSION,
+    frameId: 7,
+    timestampNs: 123456789,
+    color: { handle: 1, width: 1280, height: 720, format: 'rgba16f' },
+    depth: { handle: 2, width: 1280, height: 720, format: 'r16f' },
+    normals: { handle: 3, width: 1280, height: 720, format: 'rgba16f' },
+    motionVectors: { handle: 4, width: 1280, height: 720, format: 'rg16f' },
+    reverseMotionVectors: { handle: 5, width: 1280, height: 720, format: 'rg16f' },
+    hasPreviousFrame: true,
+    hasNextFrame: true
+  };
+  assert.deepEqual(sdk.validateFramePacket(frame), { valid: true, errors: [] });
+  const badSize = { ...frame, depth: { ...frame.depth, width: 640 } };
+  assert.ok(sdk.validateFramePacket(badSize).errors.includes('invalid-depth-plane'));
+  const badFormat = { ...frame, motionVectors: { ...frame.motionVectors, format: 'rgba8' } };
+  assert.ok(sdk.validateFramePacket(badFormat).errors.includes('invalid-motion-plane'));
+  const missingPair = { ...frame, hasNextFrame: false };
+  assert.ok(sdk.validateFramePacket(missingPair).errors.includes('bidirectional-motion-requires-frame-pair'));
+  const oversized = { ...frame, color: { ...frame.color, width: 9000 } };
+  assert.ok(sdk.validateFramePacket(oversized).errors.includes('invalid-color-plane'));
+});
+
+test('runtime feature gating requires reverse motion, pacing, normals and acceleration structures', async () => {
+  await import('../www/js/graphics/pulse-graphics-sdk.js');
+  const sdk = globalThis.PulseGraphicsSDK;
+  const caps = {
+    rendererIntegrated: false, computeBackend: true, vulkan: true,
+    rayQuery: true, accelerationStructures: true, framePacing: true
+  };
+  const full = {
+    color: true, depth: true, normals: true, motionVectors: true,
+    reverseMotionVectors: true, history: true, previousFrame: true, nextFrame: true
+  };
+  assert.equal(sdk.resolveFeature('frame_generation', caps, full), 'REQUIRES_RENDERER_INTEGRATION');
+  caps.rendererIntegrated = true;
+  assert.equal(sdk.resolveFeature('frame_generation', caps, full), 'EXPERIMENTAL');
+  assert.equal(sdk.resolveFeature('frame_generation', caps, { ...full, reverseMotionVectors: false }), 'MISSING_RENDER_INPUTS');
+  caps.framePacing = false;
+  assert.equal(sdk.resolveFeature('frame_generation', caps, full), 'MISSING_RENDER_INPUTS');
+  caps.framePacing = true;
+  assert.equal(sdk.resolveFeature('screen_space_reflections', caps, { ...full, normals: false }), 'MISSING_RENDER_INPUTS');
+  caps.accelerationStructures = false;
+  assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'UNAVAILABLE');
 });
