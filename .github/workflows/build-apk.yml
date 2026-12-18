@@ -17,9 +17,9 @@ concurrency:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build and verify Astra 3.1 APK
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -27,18 +27,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Restore project archive
+      - name: Restore base project
         shell: bash
         run: |
-          cat payload/PULSE-HUD-source.tar.xz.b64.part0[1-6] > /tmp/pulse-hud.tar.xz.b64
-          base64 --decode /tmp/pulse-hud.tar.xz.b64 > /tmp/pulse-hud.tar.xz
-          xz --test /tmp/pulse-hud.tar.xz
+          cat payload/PULSE-HUD-source.tar.xz.b64.part0[1-6] > /tmp/pulse-hud-base.tar.xz.b64
+          base64 --decode /tmp/pulse-hud-base.tar.xz.b64 > /tmp/pulse-hud-base.tar.xz
+          xz --test /tmp/pulse-hud-base.tar.xz
           mkdir -p pulsehud_work
-          tar -xJf /tmp/pulse-hud.tar.xz -C pulsehud_work
+          tar -xJf /tmp/pulse-hud-base.tar.xz -C pulsehud_work
           test -f pulsehud_work/package.json
           test -f pulsehud_work/www/index.html
 
-      - name: Apply Astra native Android patch
+      - name: Apply native Android integration
         shell: bash
         run: |
           cat payload/astra-native-patch.b64.part* > /tmp/astra-native-patch.zip.b64
@@ -46,8 +46,20 @@ jobs:
           unzip -t /tmp/astra-native-patch.zip
           unzip -oq /tmp/astra-native-patch.zip -d pulsehud_work
           test -f pulsehud_work/native/android/MainActivity.java
-          test -f pulsehud_work/native/android/PulseAdpfController.java
           test -f pulsehud_work/native/android/PulseOverlayService.java
+
+      - name: Apply complete Astra 3.1 interface and performance update
+        shell: bash
+        run: |
+          cat payload/astra31-delta.b64.part* > /tmp/astra31-delta.tar.xz.b64
+          base64 --decode /tmp/astra31-delta.tar.xz.b64 > /tmp/astra31-delta.tar.xz
+          xz --test /tmp/astra31-delta.tar.xz
+          tar -xJf /tmp/astra31-delta.tar.xz -C pulsehud_work
+          test -f pulsehud_work/www/js/performance/profile-catalog.js
+          test -f pulsehud_work/native/android/PulseAdpfController.java
+          grep -q "Astra Power Director" pulsehud_work/www/index.html
+          grep -q "astraOpenGamingHub" pulsehud_work/www/index.html
+          grep -q "PulseAdpfController" pulsehud_work/scripts/install-native.mjs
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -81,10 +93,33 @@ jobs:
         working-directory: pulsehud_work
         run: npm run android:debug
 
-      - name: Upload APK
+      - name: Verify the APK contains Astra 3.1
+        shell: bash
+        run: |
+          APK="pulsehud_work/dist/PULSE-HUD-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
+          unzip -p "$APK" assets/public/css/app.css > /tmp/pulse-app.css
+          unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
+          grep -q "Astra Power Director" /tmp/pulse-index.html
+          grep -q "astraOpenGamingHub" /tmp/pulse-index.html
+          grep -q "POWER DIRECTOR" /tmp/pulse-index.html
+          grep -q "PulseAdpfController" /tmp/pulse-native-controls.js
+          test "$(wc -c < /tmp/pulse-index.html)" -gt 25000
+          test "$(wc -c < /tmp/pulse-app.css)" -gt 22000
+          test "$(wc -c < /tmp/pulse-native-controls.js)" -gt 12000
+          DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?\\.dex$' || true)"
+          test -n "$DEX_FILES"
+          printf '%s\\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
+          grep -q "PulseAdpfController" /tmp/pulse-classes.txt
+          grep -q "PulseProfileEngine" /tmp/pulse-classes.txt
+          grep -q "PulseOverlayService" /tmp/pulse-classes.txt
+
+      - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: PULSE-HUD-debug-apk
+          name: PULSE-HUD-Astra-3.1-APK
           path: pulsehud_work/dist/PULSE-HUD-debug.apk
           if-no-files-found: error
           retention-days: 30
