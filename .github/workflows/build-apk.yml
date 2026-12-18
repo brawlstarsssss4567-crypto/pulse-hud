@@ -295,7 +295,7 @@ jobs:
           grep -q 'pulseGamingMode' /tmp/pulse-index.html
           grep -q 'setGamingMode' /tmp/pulse-native-controls.js
           grep -q 'native.setGamingMode' /tmp/pulse-native-controls.js
-          grep -q 'PULSE Graphics SDK' /tmp/pulse-graphics-sdk.js
+          grep -q 'validateFramePacket' /tmp/pulse-graphics-sdk.js
           grep -q 'PULSE GRAPHICS LAB' /tmp/pulse-graphics-lab.js
           grep -q 'pulseGraphicsOpen' /tmp/pulse-graphics-lab.js
 
