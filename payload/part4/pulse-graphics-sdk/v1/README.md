@@ -20,8 +20,8 @@ The SDK validates ABI version, dimensions, format declarations, frame identifier
 | PULSE Lighting — contact shadows | directional short-range screen-space shadow mask |
 | PULSE Lighting — composite | bounded indirect contribution to linear HDR color |
 | Reflections | approximate screen-space ray-march prototype requiring view normals |
-| Hardware ray tracing | separate future stage; requires runtime ray-query and acceleration-structure probes |
-| Neural model inference | model/runtime adapter contract only; no trained weights or production inference backend are included |
+| Hardware ray tracing | Vulkan ray-query contact-shadow kernel; requires a renderer-owned TLAS and runtime extension/feature probes |
+| Neural model inference | signed model manifest, provider selection, memory-budget and thermal policy contracts; no trained weights or production inference provider is included |
 
 No proprietary NVIDIA code, model weights, binary blobs, trademarks or assets are copied. DLSS-style and RTX-style describe product goals only; PULSE is an independent implementation.
 
@@ -35,3 +35,12 @@ Interpolation requires forward and backward motion vectors plus depth from adjac
 
 ## Unity / Unreal
 The integration directories are versioned boundary examples. A real engine plugin must bind its render graph to supplied GPU handles and use exact backend/format/synchronization requirements. Importing the sample alone does not turn on upscaling or ray tracing.
+
+
+## Second-stage runtime and ray-query contracts
+
+- The runtime contract validates model ABI, dimensions, tensor/model size, precision, SHA-256 metadata and an externally verified package signature before provider selection. The SDK does not implement signature cryptography itself; a trusted native package verifier must set the verified state.
+- Provider selection is capability-driven across NPU, GPU and CPU. A provider is eligible only when its runtime is connected, precision is supported and allocation limits cover both model and tensor working sets.
+- Severe/critical thermal states block neural dispatch. The resource budget preserves a configurable safety reserve and rejects allocations that would exceed it.
+- The hardware ray-query shader is a Vulkan ray-query compute kernel for direct-light visibility. It requires a renderer-built top-level acceleration structure, valid view-space depth/normals, Vulkan ray-query and acceleration-structure support, buffer device address and build support. It is not a full path tracer or complete GI implementation.
+- No model weights or vendor inference runtimes are bundled. Neural inference remains unavailable until a compatible, verified runtime provider is connected.

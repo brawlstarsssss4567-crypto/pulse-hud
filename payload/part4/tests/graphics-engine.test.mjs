@@ -118,3 +118,36 @@ test('runtime feature gating requires reverse motion, pacing, normals and accele
   caps.accelerationStructures = false;
   assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'UNAVAILABLE');
 });
+
+
+test('PULSE neural runtime validates signed model manifests and applies safe backend fallbacks', async () => {
+  await import('../www/js/graphics/pulse-graphics-runtime.js');
+  const runtime = globalThis.PulseGraphicsRuntime;
+  assert.ok(runtime);
+  const model = {
+    abiVersion: runtime.ABI_VERSION, modelId: 'pulse.reconstruction.mobile',
+    version: '1.0.0', modelBytes: 32 * 1024 * 1024, maxTensorBytes: 16 * 1024 * 1024,
+    inputWidth: 1280, inputHeight: 720, inputChannels: 4, precision: 'fp16',
+    sha256: 'a'.repeat(64), signatureVerified: true
+  };
+  assert.deepEqual(runtime.validateModelManifest(model), { valid: true, errors: [] });
+  const caps = { runtimeConnected: true, signatureVerifierAvailable: true, providers: {
+    npu: { available: false, maxAllocationBytes: 0 },
+    gpu: { available: true, fp16: true, maxAllocationBytes: 64 * 1024 * 1024 },
+    cpu: { available: true, fp16: true, maxAllocationBytes: 64 * 1024 * 1024 }
+  } };
+  assert.equal(runtime.selectInferenceBackend(caps, model, {}).backend, 'gpu');
+  assert.equal(runtime.selectInferenceBackend(caps, model, { thermal: 'critical' }).status, 'THERMAL_BLOCKED');
+  assert.equal(runtime.selectInferenceBackend(caps, { ...model, signatureVerified: false }, {}).status, 'INVALID_MODEL');
+  assert.equal(runtime.selectInferenceBackend(caps, model, { preference: ['npu'] }).status, 'NO_COMPATIBLE_BACKEND');
+});
+
+test('PULSE GPU resource budget preserves an OEM safety reserve', async () => {
+  await import('../www/js/graphics/pulse-graphics-runtime.js');
+  const runtime = globalThis.PulseGraphicsRuntime;
+  const state = { budgetBytes: 1024, safetyReserveBytes: 128, usedBytes: 0 };
+  const accepted = runtime.reserveBudget(state, 512);
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.usedBytes, 512);
+  assert.equal(runtime.reserveBudget({ ...state, usedBytes: accepted.usedBytes }, 400).reason, 'budget-exceeded');
+});

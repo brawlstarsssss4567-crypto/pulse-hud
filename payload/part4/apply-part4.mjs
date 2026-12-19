@@ -113,6 +113,7 @@ html = replaceOnce(html, '</body>',
 await write('www/index.html', html);
 
 await write('www/js/graphics/pulse-graphics-sdk.js', await readPayload('pulse-graphics-sdk.js'));
+await write('www/js/graphics/pulse-graphics-runtime.js', await readPayload('pulse-graphics-runtime.js'));
 await write('www/js/graphics/pulse-graphics-lab.js', await readPayload('pulse-graphics-lab.js'));
 await write('tests/graphics-engine.test.mjs', await readPayload('tests/graphics-engine.test.mjs'));
 

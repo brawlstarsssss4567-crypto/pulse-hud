@@ -36,3 +36,12 @@ Screen-space effects cannot see off-screen geometry, hidden surfaces or full sce
 - Prefer half-resolution AO/GI with depth-aware upsampling, then benchmark against full-resolution.
 - Skip optional passes when thermal headroom, GPU budget or required inputs are insufficient.
 - PackageManager Vulkan declarations and WebView WebGPU support do not prove a selected Vulkan queue, format or feature is usable.
+
+
+## PULSE Hardware Ray Query — second stage
+
+| Pass | Inputs | Purpose |
+|---|---|---|
+| hardware_ray_query.comp | renderer-owned TLAS, linear depth, signed view normals, inverse view/projection, light direction | Vulkan ray-query direct-light visibility/contact-shadow mask |
+
+This is the first actual ray-query shader, not a screen-space approximation. It requires a TLAS built from the current scene and a device/driver exposing the required Vulkan ray-query, acceleration-structure and buffer-device-address capabilities. The renderer must apply the output to its direct-light term. It is not a complete path tracer, reflection solution or global-illumination system.

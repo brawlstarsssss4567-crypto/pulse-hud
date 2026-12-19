@@ -237,7 +237,7 @@ jobs:
           mkdir -p /tmp/pulse-shaders
           for shader in payload/part4/pulse-graphics-sdk/v1/shaders/*.comp; do
             output="/tmp/pulse-shaders/$(basename "$shader").spv"
-            glslangValidator -V "$shader" -o "$output"
+            glslangValidator -V --target-env vulkan1.2 "$shader" -o "$output"
             test -s "$output"
           done
 
@@ -250,6 +250,11 @@ jobs:
             payload/part4/pulse-graphics-sdk/v1/tests/pulse_graphics_contract_test.cpp \
             -o /tmp/pulse-graphics-contract-test
           /tmp/pulse-graphics-contract-test
+          g++ -std=c++17 -Wall -Wextra -Werror \
+            -Ipayload/part4/pulse-graphics-sdk/v1/include \
+            payload/part4/pulse-graphics-sdk/v1/tests/pulse_graphics_runtime_test.cpp \
+            -o /tmp/pulse-graphics-runtime-test
+          /tmp/pulse-graphics-runtime-test
 
       - name: Install project dependencies
         working-directory: pulsehud_work

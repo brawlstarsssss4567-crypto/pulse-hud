@@ -1,0 +1,68 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// PULSE hardware ray-query contact shadows. Requires a renderer-owned TLAS.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(set = 0, binding = 0) uniform accelerationStructureEXT sceneTlas;
+layout(set = 0, binding = 1) uniform sampler2D linearDepth;
+layout(set = 0, binding = 2) uniform sampler2D viewNormal;
+layout(set = 0, binding = 3, rgba16f) writeonly uniform image2D shadowVisibility;
+layout(push_constant) uniform Params {
+    mat4 inverseProjection;
+    mat4 inverseView;
+    vec4 lightDirectionMaxDistance;
+    ivec2 imageSize;
+    float normalBias;
+    float minRayT;
+    float intensity;
+} params;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, params.imageSize))) return;
+    float depth = texelFetch(linearDepth, pixel, 0).r;
+    vec3 rawNormal = texelFetch(viewNormal, pixel, 0).xyz;
+    float normalLength = length(rawNormal);
+    vec3 rawLight = params.lightDirectionMaxDistance.xyz;
+    float lightLength = length(rawLight);
+    if (!(depth > 0.0) || !(normalLength > 0.001) || !(lightLength > 0.001)
+        || isnan(depth) || isinf(depth) || isnan(normalLength) || isinf(normalLength)
+        || isnan(lightLength) || isinf(lightLength)) {
+        imageStore(shadowVisibility, pixel, vec4(1.0));
+        return;
+    }
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(params.imageSize);
+    vec4 viewFarH = params.inverseProjection * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+    if (abs(viewFarH.w) < 1e-6) {
+        imageStore(shadowVisibility, pixel, vec4(1.0));
+        return;
+    }
+    vec3 viewFar = viewFarH.xyz / viewFarH.w;
+    vec3 viewDirection = normalize(viewFar);
+    vec3 viewPosition = viewDirection * (depth / max(-viewDirection.z, 1e-4));
+    vec4 worldPositionH = params.inverseView * vec4(viewPosition, 1.0);
+    if (abs(worldPositionH.w) < 1e-6) {
+        imageStore(shadowVisibility, pixel, vec4(1.0));
+        return;
+    }
+    vec3 worldPosition = worldPositionH.xyz / worldPositionH.w;
+    vec3 viewNormalN = rawNormal / normalLength;
+    vec3 worldNormalRaw = mat3(params.inverseView) * viewNormalN;
+    float worldNormalLength = length(worldNormalRaw);
+    if (!(worldNormalLength > 0.001) || isnan(worldNormalLength) || isinf(worldNormalLength)) {
+        imageStore(shadowVisibility, pixel, vec4(1.0));
+        return;
+    }
+    vec3 worldNormal = worldNormalRaw / worldNormalLength;
+    vec3 lightDirection = rawLight / lightLength;
+    vec3 origin = worldPosition + worldNormal * max(params.normalBias, 0.0);
+    rayQueryEXT query;
+    rayQueryInitializeEXT(query, sceneTlas,
+        gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT,
+        0xFF, origin, max(params.minRayT, 1e-4), lightDirection,
+        max(params.lightDirectionMaxDistance.w, 1e-3));
+    while (rayQueryProceedEXT(query)) { }
+    bool occluded = rayQueryGetIntersectionTypeEXT(query, true)
+        != gl_RayQueryCommittedIntersectionNoneEXT;
+    float visibility = occluded ? 0.0 : 1.0;
+    imageStore(shadowVisibility, pixel, vec4(visibility * clamp(params.intensity, 0.0, 1.0), visibility));
+}
