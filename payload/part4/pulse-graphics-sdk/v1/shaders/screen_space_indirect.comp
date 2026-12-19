@@ -17,7 +17,12 @@ void main(){
     vec2 uv=(vec2(p)+0.5)/vec2(size);
     float depth=texelFetch(linearDepth,p,0).r;
     if(!(depth>0.0)){imageStore(indirectLight,p,vec4(0));return;}
-    vec3 center=reconstructViewPosition(uv,depth),n=normalize(texelFetch(viewNormal,p,0).xyz);
+    vec3 center=reconstructViewPosition(uv,depth),rawNormal=texelFetch(viewNormal,p,0).xyz;
+    float normalLength=length(rawNormal);
+    if(!(normalLength>0.001)||isnan(normalLength)||isinf(normalLength)){
+        imageStore(indirectLight,p,vec4(0));return;
+    }
+    vec3 n=rawNormal/normalLength;
     int count=int(clamp(params.settings.y,4.0,24.0));
     float radiusUv=clamp(params.settings.x,0.0005,0.25),aspect=max(params.settings.z,0.1);
     float maxViewDistance=max(centerDepth*radiusUv*4.0,0.1);
@@ -30,7 +35,10 @@ void main(){
         if(any(lessThan(sampleUv,vec2(0)))||any(greaterThanEqual(sampleUv,vec2(1))))continue;
         float sampleDepth=texture(linearDepth,sampleUv).r;
         if(!(sampleDepth>0.0))continue;
-        vec3 sn=normalize(texture(viewNormal,sampleUv).xyz);
+        vec3 sampleNormal=texture(viewNormal,sampleUv).xyz;
+        float sampleNormalLength=length(sampleNormal);
+        if(!(sampleNormalLength>0.001)||isnan(sampleNormalLength)||isinf(sampleNormalLength))continue;
+        vec3 sn=sampleNormal/sampleNormalLength;
         vec3 sp=reconstructViewPosition(sampleUv,sampleDepth),delta=sp-center;
         float d=length(delta);
         if(d<0.0001||d>maxViewDistance)continue;

@@ -20,8 +20,14 @@ void main(){
     if(!(depth>0.0)){imageStore(shadowMask,p,vec4(1));return;}
     vec2 uv=(vec2(p)+0.5)/vec2(size);
     vec3 origin=reconstructViewPosition(uv,depth);
-    vec3 normal=normalize(texelFetch(viewNormal,p,0).xyz);
-    vec3 lightDir=normalize(params.lightDirectionMaxDistance.xyz);
+    vec3 rawNormal=texelFetch(viewNormal,p,0).xyz;
+    vec3 rawLight=params.lightDirectionMaxDistance.xyz;
+    float normalLength=length(rawNormal),lightLength=length(rawLight);
+    if(!(normalLength>0.001)||!(lightLength>0.001)||isnan(normalLength)||isinf(normalLength)
+        ||isnan(lightLength)||isinf(lightLength)){
+        imageStore(shadowMask,p,vec4(1));return;
+    }
+    vec3 normal=rawNormal/normalLength,lightDir=rawLight/lightLength;
     if(dot(normal,lightDir)<=0.0){imageStore(shadowMask,p,vec4(1));return;}
     origin+=normal*max(params.settings.w,0.0);
     float maxDistance=clamp(params.lightDirectionMaxDistance.w,0.01,5.0);
