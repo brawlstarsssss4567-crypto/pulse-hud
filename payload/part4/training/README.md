@@ -29,7 +29,7 @@ The trainer generates 64x64 LR inputs from 128x128 HR patches. The final residua
 
     python evaluate_paired_sr.py --checkpoint artifacts/best.pt --hr-dir /absolute/path/to/pulse-lucid/val --lr-dir /absolute/path/to/pulse-lucid/benchmark/x2 --dataset-provenance "Phips/lucid-val-512; CC0-1.0; immutable validation revision recorded in lucid_ingestion.json." --output artifacts/lucid_val_metrics.json
 
-The evaluator requires matching relative filenames and exact x2 dimensions. It reports PULSE and bicubic PSNR and SSIM globally and per image. The signing gate requires at least 1,000,000 training tiles, 20 completed epochs, at least 100 held-out images, a PSNR gain of at least 0.05 dB and no SSIM regression. The held-out LUCID set contains 136 whole-scene tiles. Its data card reports that its source photos are disjoint from the training stages; the project's local audit does not independently reconstruct original-photo IDs. CPU smoke pilots are deliberately ineligible for signing. The current exported network is x2 only; x4 inputs must not be reported as supported.
+The evaluator requires matching relative filenames and exact x2 dimensions. It reports PULSE and bicubic PSNR and SSIM globally and per image. The signing gate requires at least 1,000,000 unique audited LUCID tiles (byte-identical duplicates do not count), 20 completed epochs, at least 100 audited held-out images, a PSNR gain of at least 0.05 dB and no SSIM regression. The signed manifest includes the training sample unit and SHA-256 of the full dataset audit; export refuses a mismatched or missing audit. The held-out LUCID set contains 136 whole-scene tiles. Its data card reports that its source photos are disjoint from the training stages; the project's local audit does not independently reconstruct original-photo IDs. CPU smoke pilots are deliberately ineligible for signing. The current exported network is x2 only; x4 inputs must not be reported as supported.
 
 ## Export and sign
 
@@ -45,7 +45,7 @@ Export requires the independent paired benchmark. The model must beat bicubic by
 - Training data are natural-image tiles. They do not by themselves establish game-specific reconstruction quality.
 - This is spatial super-resolution only. It does not implement full DLSS, temporal reconstruction, optical flow, frame generation, Vulkan rendering or ray tracing.
 - The ONNX Runtime Java runner can execute a 64x64 tile. It is not automatically connected to arbitrary third-party game renderers.
-- Do not claim successful production training until a real checkpoint, dataset audit, independent benchmark metrics, ONNX parity, signed model package and target-device performance/thermal tests all exist.
+- Do not claim successful production training until a real checkpoint, dataset audit, independent benchmark metrics, ONNX parity, signed model package and target-device performance/thermal tests all exist. The Android loader and internal APK verification re-check the unique-tile declaration, audit digest, signature and ONNX SHA-256.
 
 
 ## Full GPU training workflow
