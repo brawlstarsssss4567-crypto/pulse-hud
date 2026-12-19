@@ -89,6 +89,7 @@ on:
       - "payload/part4/training/evaluate_rt_denoiser.py"
       - "payload/part4/training/generate_pulse_rt_scene.py"
       - "payload/part4/training/generate_pulse_rt_pilot.ps1"
+      - "payload/part4/training/kaggle_pulse_rtx_neural_training.ipynb"
       - "payload/part4/training/test_*.py"
       - ".github/workflows/pulse-model-training.yml"
 
