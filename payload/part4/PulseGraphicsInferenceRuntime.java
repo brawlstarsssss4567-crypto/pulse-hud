@@ -248,6 +248,8 @@ public final class PulseGraphicsInferenceRuntime {
             || m.optInt("trainingImagesUsed",0) < 1000000
             || m.optInt("trainingEpochs",0) < 20
             || m.optInt("benchmarkImages",0) < 100
+            || !Double.isFinite(m.optDouble("benchmarkPulsePsnrDb",Double.NaN))
+            || m.optDouble("benchmarkPulsePsnrDb",-1.0) < 35.0
             || !Double.isFinite(m.optDouble("benchmarkGainDb",Double.NaN))
             || m.optDouble("benchmarkGainDb",-1.0) < 0.05
             || !Double.isFinite(m.optDouble("benchmarkSsimGain",Double.NaN))
