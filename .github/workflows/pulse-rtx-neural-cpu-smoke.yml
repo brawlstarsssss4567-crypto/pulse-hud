@@ -1,6 +1,11 @@
 name: PULSE RTX Neural — procedural Blender CPU pilot
 
 on:
+  push:
+    branches:
+      - pulse-black-hole-foundation
+    paths:
+      - ".github/workflows/pulse-rtx-neural-cpu-smoke.yml"
   workflow_dispatch:
     inputs:
       confirm_generated_content_rights:
@@ -18,7 +23,7 @@ concurrency:
 
 jobs:
   render-train-evaluate:
-    if: inputs.confirm_generated_content_rights == true
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_generated_content_rights == true
     name: Render paired Cycles data, train a CPU pilot and evaluate held-out scenes
     runs-on: ubuntu-latest
     timeout-minutes: 90
