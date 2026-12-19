@@ -5,6 +5,7 @@ import {
   buildTarArchive,
   parseTarHeader,
   scanTarWindow,
+  trainingImagePath,
   PULSE_TAR_BLOCK_SIZE
 } from "./pulse-webdataset-core.mjs";
 
@@ -109,4 +110,11 @@ test("Hub loader connects with a pinned revision and samples an image from a TAR
   assert.equal(calls.info, 1);
   assert.equal(calls.list, 1);
   assert.equal(calls.download, 1);
+});
+
+test("training archive paths preserve safe source image extensions", () => {
+  assert.equal(trainingImagePath(1, "images/tree.jpeg"), "train/0001.jpeg");
+  assert.equal(trainingImagePath(12, "nested/forest.WEBP"), "train/0012.webp");
+  assert.throws(() => trainingImagePath(1, "image.gif"), /Unsupported training image extension/);
+  assert.throws(() => trainingImagePath(0, "image.png"), /positive safe integer/);
 });
