@@ -20,6 +20,7 @@ Frame interpolation uses the explicit `FrameInterpolationPacket`: two distinct, 
 | PULSE Reconstruction — temporal | motion/depth reprojection, relative depth rejection, YCoCg clipping and confidence weighting |
 | PULSE Reconstruction — detail | bounded contrast-adaptive sharpening |
 | Denoising | depth-aware bilateral compute prototype |
+| Denoising — guided à-trous | depth-, signed-normal- and albedo-aware 5×5 compute prototype; intended for ping-pong passes at increasing step sizes |
 | Frame interpolation | bidirectional motion-vector interpolation prototype; not a trained neural model |
 | PULSE Lighting — AO | bounded view-space hemisphere AO approximation |
 | PULSE Lighting — indirect | local screen-space diffuse radiance gather |
@@ -30,6 +31,14 @@ Frame interpolation uses the explicit `FrameInterpolationPacket`: two distinct, 
 | Neural model inference | ONNX Runtime Android NNAPI/XNNPACK/CPU adapter, signed model loader and fixed x2 tensor ABI; no trained weights or active renderer dispatch is included |
 
 No proprietary NVIDIA code, model weights, binary blobs, trademarks or assets are copied. DLSS-style and RTX-style describe product goals only; PULSE is an independent implementation.
+
+## Guided à-trous denoising prototype
+
+`shaders/denoise_atrous.comp` is a separate edge-aware spatial denoising pass for noisy linear-HDR lighting. It requires same-extent noisy color, positive linear view depth, signed view-space normals and diffuse albedo. The 5×5 binomial kernel is weighted by depth similarity, normal agreement and albedo similarity; invalid guide samples are skipped and invalid center guides preserve the center color.
+
+Dispatch it as a ping-pong sequence with `stepSize` values such as 1, 2 and 4. Each pass reads the previous pass output and writes to a distinct output image; never bind the same image simultaneously as sampled input and storage output. Tune depthSigma, normalPower and albedoSigma to the renderer's depth units and guide formats.
+
+This is a spatial compute prototype, not a trained neural denoiser. It is not dispatched by the Android app until a renderer supplies the four guide resources and Vulkan synchronization/resource bindings. The original depth-only `denoise.comp` remains available as the simpler fallback.
 
 ## Capability truth
 PackageManager Vulkan feature declarations and WebView WebGL/WebGPU availability are advisory. A renderer must probe the selected physical device, queue families, formats, descriptor limits, synchronization features and runtime extensions before using a pipeline. Ray query and acceleration structures must be probed natively. A Vulkan declaration does not prove that the required ray-query extensions are available.
