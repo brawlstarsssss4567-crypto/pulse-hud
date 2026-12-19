@@ -12,10 +12,71 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from train_pulse_neural_denoiser import RTDenoiseTileDataset
+from train_pulse_neural_denoiser import RTDenoiseTileDataset, augment_view_guides
 
 
 class RTDenoiseTileDatasetTests(unittest.TestCase):
+    def make_guide_pair(self):
+        guides = torch.zeros(10, 4, 4, dtype=torch.float32)
+        guides[3] = torch.arange(16, dtype=torch.float32).reshape(4, 4)
+        guides[4].fill_(0.25)  # view-space normal X
+        guides[5].fill_(0.75)  # view-space normal Y
+        guides[6].fill_(0.50)  # view-space normal Z
+        guides[7:10].fill_(0.40)
+        target = torch.arange(48, dtype=torch.float32).reshape(3, 4, 4)
+        return guides, target
+
+    def test_horizontal_flip_negates_view_normal_x_and_keeps_guides_aligned(self):
+        guides, target = self.make_guide_pair()
+        transformed, transformed_target = augment_view_guides(
+            guides, target, horizontal_flip=True
+        )
+        self.assertTrue(torch.allclose(transformed[4], torch.full((4, 4), -0.25)))
+        self.assertTrue(torch.allclose(transformed[5], torch.full((4, 4), 0.75)))
+        self.assertTrue(torch.allclose(transformed[3], torch.flip(guides[3], dims=(1,))))
+        self.assertTrue(torch.equal(transformed_target, torch.flip(target, dims=(2,))))
+        self.assertTrue(torch.equal(guides[4], torch.full((4, 4), 0.25)))
+
+    def test_vertical_flip_negates_view_normal_y_and_keeps_guides_aligned(self):
+        guides, target = self.make_guide_pair()
+        transformed, transformed_target = augment_view_guides(
+            guides, target, vertical_flip=True
+        )
+        self.assertTrue(torch.allclose(transformed[4], torch.full((4, 4), 0.25)))
+        self.assertTrue(torch.allclose(transformed[5], torch.full((4, 4), -0.75)))
+        self.assertTrue(torch.allclose(transformed[3], torch.flip(guides[3], dims=(0,))))
+        self.assertTrue(torch.equal(transformed_target, torch.flip(target, dims=(1,))))
+
+    def test_counter_clockwise_rotation_rotates_view_normal_xy(self):
+        guides, target = self.make_guide_pair()
+        transformed, transformed_target = augment_view_guides(
+            guides, target, rotate_quarters=1
+        )
+        self.assertTrue(torch.allclose(transformed[4], torch.full((4, 4), -0.75)))
+        self.assertTrue(torch.allclose(transformed[5], torch.full((4, 4), 0.25)))
+        self.assertTrue(torch.allclose(transformed[3], torch.rot90(guides[3], 1, (0, 1))))
+        self.assertTrue(torch.equal(transformed_target, torch.rot90(target, 1, (1, 2))))
+
+    def test_combined_flips_and_rotation_apply_composed_normal_transform(self):
+        guides, target = self.make_guide_pair()
+        transformed, transformed_target = augment_view_guides(
+            guides, target,
+            horizontal_flip=True,
+            vertical_flip=True,
+            rotate_quarters=1,
+        )
+        self.assertTrue(torch.allclose(transformed[4], torch.full((4, 4), 0.75)))
+        self.assertTrue(torch.allclose(transformed[5], torch.full((4, 4), -0.25)))
+        expected_target = torch.rot90(torch.flip(torch.flip(target, (2,)), (1,)), 1, (1, 2))
+        self.assertTrue(torch.equal(transformed_target, expected_target))
+
+    def test_rejects_misaligned_guide_shapes_and_invalid_rotation(self):
+        guides, target = self.make_guide_pair()
+        with self.assertRaisesRegex(ValueError, "aligned CHW"):
+            augment_view_guides(guides[:9], target)
+        with self.assertRaisesRegex(ValueError, "integer"):
+            augment_view_guides(guides, target, rotate_quarters=1.5)
+
     def make_dataset(self, root: Path) -> None:
         scenes = []
         for split in ("train", "validation", "test"):
