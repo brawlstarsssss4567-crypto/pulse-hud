@@ -68,7 +68,9 @@ Choose **Run workflow**. When `PULSE_GPU_RUNNER_LABEL` is configured, the workfl
 The full profile:
 - Downloads all 146 pinned CC0 LUCID training shards.
 - Stores one deterministic 128×128 crop per 256×256 LUCID tile and removes each processed archive from its explicit download cache.
-- Uses 20 epochs, batch size 32, four data-loader workers, CUDA AMP and a resumable epoch checkpoint.
+- Uses 20 target epochs by default, batch size 32, four data-loader workers, CUDA AMP and resumable epoch checkpoints.
+- The target epoch count is controlled by the repository Actions variable `PULSE_X2_TARGET_EPOCHS` (valid range 20–100). Start at the default 20. If the unique-tile/epoch gates pass but PSNR is still below +0.05 dB, set this variable to 40 or 60 and rerun the same manual workflow. The last completed epoch checkpoint is restored; the optimizer state is preserved and the cosine learning-rate schedule extends with a conservative restart. Training does not restart from epoch 1.
+- The training workflow refuses a target lower than the saved checkpoint plan and never signs just because the epoch target was reached.
 - Evaluates against the paired 136-scene CC0 LUCID validation set.
 - Requires at least 1,000,000 **unique audited LUCID tiles**, 20 epochs, at least 100 unique held-out scenes, PSNR improvement of at least 0.05 dB and no SSIM regression.
 - Exports ONNX, checks CPU runtime parity, signs the manifest and uploads only the model/training artifacts (never the raw dataset or an APK).
