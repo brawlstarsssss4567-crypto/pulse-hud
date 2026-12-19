@@ -39,6 +39,7 @@ function resetPrepared() {
   state.archive = null;
   $("exportModelBtn").disabled = true;
   $("copyReportBtn").disabled = true;
+  if ($("statReady")) $("statReady").textContent = "—";
 }
 function makePreview(item) {
   if (!state.previewUrls.has(item.key)) state.previewUrls.set(item.key, URL.createObjectURL(item.blob));
@@ -190,6 +191,10 @@ function selectDiverse(items, count) {
   }
   return chosen;
 }
+function sourceExtension(item) {
+  const ext = String(item.memberPath || item.name || "").split(".").pop().toLowerCase();
+  return ["png", "jpg", "jpeg", "webp", "bmp"].includes(ext) ? ext : "png";
+}
 function formatBytes(bytes) {
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
@@ -332,7 +337,7 @@ async function validateSelection() {
     count++;
     samples.push({
       sample_id: "lucid_" + String(count).padStart(4, "0"),
-      path: "train/" + String(count).padStart(4, "0") + ".png",
+      path: "train/" + String(count).padStart(4, "0") + "." + sourceExtension(item),
       sha256: item.sha256,
       width: image.width,
       height: image.height,
@@ -380,7 +385,7 @@ async function validateSelection() {
   state.manifest = manifest;
   state.archive = await buildTarArchive([
     ...Array.from(state.selected.values()).map((item, index) => ({
-      path: "train/" + String(index + 1).padStart(4, "0") + ".png",
+      path: "train/" + String(index + 1).padStart(4, "0") + "." + sourceExtension(item),
       data: item.blob
     })),
     { path: "pulse_training_manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) },
