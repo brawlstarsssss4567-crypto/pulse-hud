@@ -6,7 +6,10 @@ param(
     [switch]$ConfirmGeneratedContentRights,
     [int]$Resolution = 128,
     [int]$NoisySpp = 4,
-    [int]$ReferenceSpp = 64
+    [int]$ReferenceSpp = 64,
+    [int]$TrainScenes = 6,
+    [int]$ValidationScenes = 2,
+    [int]$TestScenes = 2
 )
 $ErrorActionPreference = "Stop"
 if (-not (Test-Path -LiteralPath $BlenderExe -PathType Leaf)) { throw "Blender executable not found: $BlenderExe" }
@@ -15,6 +18,12 @@ if (-not $ConfirmGeneratedContentRights) {
 }
 if ($Resolution -lt 64 -or ($Resolution % 64) -ne 0) { throw "Resolution must be a multiple of 64." }
 if ($NoisySpp -lt 1 -or $ReferenceSpp -le $NoisySpp) { throw "Reference SPP must exceed noisy SPP." }
+if ($TrainScenes -lt 1 -or $ValidationScenes -lt 1 -or $TestScenes -lt 1) {
+    throw "TrainScenes, ValidationScenes and TestScenes must all be at least one."
+}
+if ($TestScenes -lt 100) {
+    Write-Warning "The independent test split has fewer than 100 scenes and will not pass the RTX Neural research coverage gate."
+}
 
 $TrainingDir = $PSScriptRoot
 $SceneGenerator = Join-Path $TrainingDir "generate_pulse_rt_scene.py"
@@ -32,15 +41,20 @@ $Workspace = Join-Path $env:TEMP ("pulse-rt-pilot-" + [guid]::NewGuid().ToString
 New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
 
 $Scenes = @()
-$TrainStyles = @("studio", "warm", "cool", "industrial", "neon", "studio")
-for ($i = 1; $i -le 6; $i++) {
-    $Scenes += [pscustomobject]@{ Split = "train"; SceneId = "pulse-proc-train-$i"; Seed = 1100 + $i; Style = $TrainStyles[$i - 1] }
+$TrainStyles = @("studio", "warm", "cool", "industrial", "neon")
+$ValStyles = @("warm", "cool", "studio", "neon", "industrial")
+$TestStyles = @("industrial", "neon", "cool", "warm", "studio")
+for ($i = 1; $i -le $TrainScenes; $i++) {
+    $style = $TrainStyles[($i - 1) % $TrainStyles.Count]
+    $Scenes += [pscustomobject]@{ Split = "train"; SceneId = "pulse-proc-train-$i"; Seed = 1100 + $i; Style = $style }
 }
-$ValStyles = @("warm", "cool")
-$TestStyles = @("industrial", "neon")
-for ($i = 1; $i -le 2; $i++) {
-    $Scenes += [pscustomobject]@{ Split = "validation"; SceneId = "pulse-proc-validation-$i"; Seed = 2200 + $i; Style = $ValStyles[$i - 1] }
-    $Scenes += [pscustomobject]@{ Split = "test"; SceneId = "pulse-proc-test-$i"; Seed = 3300 + $i; Style = $TestStyles[$i - 1] }
+for ($i = 1; $i -le $ValidationScenes; $i++) {
+    $style = $ValStyles[($i - 1) % $ValStyles.Count]
+    $Scenes += [pscustomobject]@{ Split = "validation"; SceneId = "pulse-proc-validation-$i"; Seed = 2200 + $i; Style = $style }
+}
+for ($i = 1; $i -le $TestScenes; $i++) {
+    $style = $TestStyles[($i - 1) % $TestStyles.Count]
+    $Scenes += [pscustomobject]@{ Split = "test"; SceneId = "pulse-proc-test-$i"; Seed = 3300 + $i; Style = $style }
 }
 
 try {
