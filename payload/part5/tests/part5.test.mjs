@@ -58,3 +58,12 @@ test('Part 5 installer is idempotent', async () => {
     assert.equal(html.split('js/ai/pulse-ai-lab.js').length - 1, 1);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('AI Lab displays native device capability fields without fabricating training progress', async () => {
+  const aiLab = await readFile(new URL('../pulse-ai-lab.js', import.meta.url), 'utf8');
+  for (const field of ['Android API', 'Версия Android', 'Архитектура ABI', 'RAM всего', 'RAM свободно', 'Частота дисплея']) {
+    assert.ok(aiLab.includes(field), 'missing device field: ' + field);
+  }
+  assert.ok(aiLab.includes("TRAINING_BACKEND = 'UNAVAILABLE'"));
+  assert.ok(aiLab.includes("trainButton.disabled = true"));
+});

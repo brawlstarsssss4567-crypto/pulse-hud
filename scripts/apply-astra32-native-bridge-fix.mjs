@@ -40,8 +40,8 @@ await writeLines("www/js/device/native-bridge.js", [
 // Resolve the bridge independently of the exact imports used by the Astra/Part 1–3 source.
 await replaceRegex("www/js/native-controls.js", /^/, "import { resolveNativePlugin, getNativeBridgeStatus } from './device/native-bridge.js';\n");
 await replaceRegex("www/js/native-controls.js",
-  /const capacitor = globalThis\.Capacitor;\s*(?:const|let) native = [\s\S]*?;/,
-  "const capacitor = globalThis.Capacitor;\nlet native = resolveNativePlugin('PulseTelemetry', capacitor);\nconst nativeBridgeStatus = getNativeBridgeStatus('PulseTelemetry', capacitor);\nconst refreshNativeBridge = () => { native = resolveNativePlugin('PulseTelemetry', globalThis.Capacitor); return native; };\nwindow.addEventListener('focus', refreshNativeBridge);\nwindow.addEventListener('pageshow', refreshNativeBridge);"
+  /const capacitor = globalThis\.Capacitor;\s*const isAndroidNative = [^\n]*;\s*const native = [^\n]*;\s*const deviceBridge = new DeviceBridge\(native\);/,
+  "const capacitor = globalThis.Capacitor;\nconst platform = capacitor?.getPlatform?.() || capacitor?.platform || 'web';\nconst isAndroidNative = platform === 'android' || capacitor?.isNativePlatform?.() === true;\nlet native = resolveNativePlugin('PulseTelemetry', capacitor);\nconst nativeBridgeStatus = getNativeBridgeStatus('PulseTelemetry', capacitor);\nlet deviceBridge = new DeviceBridge(native);\nconst refreshNativeBridge = () => { const latest = resolveNativePlugin('PulseTelemetry', globalThis.Capacitor); if (latest && latest !== native) { native = latest; deviceBridge = new DeviceBridge(native); } return native; };\nwindow.addEventListener('focus', refreshNativeBridge);\nwindow.addEventListener('pageshow', refreshNativeBridge);"
 );
 await replaceOnce("www/js/native-controls.js",
   "  window.PulseGraphicsNative = Object.freeze({\n    getCapabilities: () => native.getGraphicsCapabilities(),\n    getState: () => native.getGraphicsState(),\n    setMode: options => native.setGraphicsMode(options),\n    getModelState: () => native.getGraphicsModelState(),\n    loadModel: () => native.loadGraphicsModel(),\n    unloadModel: () => native.unloadGraphicsModel()\n  });",
@@ -104,26 +104,11 @@ await replaceOnce("www/js/native-controls.js",
     "}"
   ].join("\n")
 );
-await replaceOnce("www/js/device/telemetry.js",
-  "/** Collects only metrics the current platform actually exposes. Missing values stay null. */",
-  "import { resolveNativePlugin, getNativeBridgeStatus } from './native-bridge.js';\n\n/** Collects only metrics the current platform actually exposes. Missing values stay null. */"
-);
-await replaceOnce("www/js/device/telemetry.js", "  #telemetryConsent = false;\n", "  #telemetryConsent = false;\n  #bridgeStatus;\n");
-await replaceOnce("www/js/device/telemetry.js",
-  "    const capacitor = globalThis.Capacitor;\n    // Capacitor 3+ uses registerPlugin(); the legacy Capacitor.Plugins registry is deprecated.\n    this.#native = typeof capacitor?.registerPlugin === 'function'\n      ? capacitor.registerPlugin('PulseTelemetry')\n      : null;",
-  "    const capacitor = globalThis.Capacitor;\n    this.#native = resolveNativePlugin('PulseTelemetry', capacitor);\n    this.#bridgeStatus = getNativeBridgeStatus('PulseTelemetry', capacitor);"
-);
-await replaceOnce("www/js/device/telemetry.js",
-  "      telemetryConsentGranted: consent,\n      native: null,",
-  "      telemetryConsentGranted: consent,\n      nativeBridge: { ...this.#bridgeStatus },\n      native: null,"
-);
-await replaceOnce("www/js/device/telemetry.js",
-  "if (!this.#native?.requestOverlayPermission) return { supported: false, granted: false };",
-  "if (!this.#native?.requestOverlayPermission) return { supported: false, granted: false, reason: this.#bridgeStatus.reason, platform: this.#bridgeStatus.platform };"
-);
-await replaceOnce("www/js/device/telemetry.js",
-  "if (!this.#native?.startOverlay) return { started: false, supported: false };",
-  "if (!this.#native?.startOverlay) return { started: false, supported: false, reason: this.#bridgeStatus.reason, platform: this.#bridgeStatus.platform };"
+await replaceRegex("www/js/device/telemetry.js", /^/, "import { resolveNativePlugin, getNativeBridgeStatus } from './native-bridge.js';\n");
+await replaceOnce("www/js/device/telemetry.js", "  #native;\n", "  #native;\n  #bridgeStatus;\n");
+await replaceRegex("www/js/device/telemetry.js",
+  /this\.#native = isAndroidNative && typeof capacitor\?\.registerPlugin === 'function'\s*\?\s*capacitor\.registerPlugin\('PulseTelemetry'\)\s*:\s*null;/,
+  "this.#native = resolveNativePlugin('PulseTelemetry', globalThis.Capacitor);\n    this.#bridgeStatus = getNativeBridgeStatus('PulseTelemetry', globalThis.Capacitor);"
 );
 await replaceOnce("www/js/app.js",
   "    if (native?.memoryTotalBytes > 0) {\n      const total = native.memoryTotalBytes; const available = native.memoryAvailableBytes; const used = Math.max(0, total - available);",

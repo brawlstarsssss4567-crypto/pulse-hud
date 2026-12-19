@@ -238,18 +238,6 @@ jobs:
           grep -q 'TRAINING_BACKEND = .UNAVAILABLE.' pulsehud_work/www/js/ai/pulse-ai-lab.js
           grep -q 'pulseAiLabOpen' pulsehud_work/www/js/ai/pulse-ai-lab.js
 
-      - name: Diagnose assembled Android plugin bridge
-        working-directory: pulsehud_work
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo '--- native-controls imports and plugin binding ---'
-          grep -nE '^(import |const |let )|PulseTelemetry|registerPlugin|native =' www/js/native-controls.js | head -160 || true
-          echo '--- telemetry imports and plugin binding ---'
-          grep -nE '^(import |const |let )|PulseTelemetry|registerPlugin|#native|native =' www/js/device/telemetry.js | head -160 || true
-          echo '--- Activity plugin registration ---'
-          grep -nE 'PulseTelemetry|registerPlugin' native/android/MainActivity.java native/android/PulseTelemetryPlugin.java | head -100 || true
-
       - name: Apply Astra 3.2 native bridge, Device Profile and permission recovery
         working-directory: pulsehud_work
         shell: bash
