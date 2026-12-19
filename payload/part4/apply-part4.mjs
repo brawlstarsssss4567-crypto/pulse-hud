@@ -23,7 +23,7 @@ const replaceOnce = (content, search, replacement, label) => {
   return content.slice(0, first) + replacement + content.slice(first + search.length);
 };
 
-for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java']) {
+for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java']) {
   await write('native/android/' + name, await readPayload(name));
 }
 
@@ -84,9 +84,35 @@ await write('native/android/PulseTelemetryPlugin.java', plugin);
 let installer = await read('scripts/install-native.mjs');
 installer = replaceOnce(installer,
   "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java'",
-  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java'",
+  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java'",
   'native installer copies Graphics Engine classes');
 await write('scripts/install-native.mjs', installer);
+
+const gradleGroovy = 'android/app/build.gradle';
+const gradleKts = 'android/app/build.gradle.kts';
+let gradlePath = gradleGroovy;
+let gradle;
+try { gradle = await read(gradleGroovy); }
+catch (error) {
+  if (!error || error.code !== 'ENOENT') throw error;
+  gradlePath = gradleKts;
+  gradle = await read(gradleKts);
+}
+if (!gradle.includes('com.microsoft.onnxruntime:onnxruntime-android')) {
+  const dependency = gradlePath.endsWith('.kts')
+    ? '    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")'
+    : "    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'";
+  gradle = replaceOnce(gradle, 'dependencies {', 'dependencies {\n' + dependency,
+    'add ONNX Runtime Android dependency');
+  await write(gradlePath, gradle);
+}
+try {
+  await cp(path.join(sourceRoot, 'models'), path.join(root, 'android/app/src/main/assets/pulse-models'), {
+    recursive: true, force: true
+  });
+} catch (error) {
+  if (!error || error.code !== 'ENOENT') throw error;
+}
 
 let controls = await read('www/js/native-controls.js');
 controls = replaceOnce(controls, 'let gamingModeDirty = false;',
