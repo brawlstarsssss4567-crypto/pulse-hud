@@ -41,8 +41,11 @@ struct RendererCapabilities {
     bool rendererIntegrated = false;
     bool computeBackend = false;
     bool vulkan = false;
+    bool vulkan12OrNewer = false;
     bool rayQuery = false;
     bool accelerationStructures = false;
+    bool bufferDeviceAddress = false;
+    bool accelerationStructureBuild = false;
     bool framePacing = false;
 };
 
@@ -121,8 +124,9 @@ inline Availability evaluateFeature(Feature feature,
         case Feature::ScreenSpaceContactShadows:
             return inputs.hasDepth && inputs.hasNormals ? Availability::Experimental : Availability::MissingInputs;
         case Feature::HardwareRayQuery:
-            if (!caps.vulkan || !caps.rayQuery || !caps.accelerationStructures)
-                return Availability::Unavailable;
+            if (!caps.vulkan || !caps.vulkan12OrNewer || !caps.rayQuery
+                || !caps.accelerationStructures || !caps.bufferDeviceAddress
+                || !caps.accelerationStructureBuild) return Availability::Unavailable;
             return inputs.hasDepth && inputs.hasNormals
                 ? Availability::Experimental : Availability::MissingInputs;
         default:

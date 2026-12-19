@@ -61,7 +61,9 @@
       return data.depth && data.normals ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
     }
     if (feature === 'hardware_ray_tracing') {
-      if (!caps.vulkan || !caps.rayQuery || !caps.accelerationStructures) return 'UNAVAILABLE';
+      if (!caps.vulkan || !caps.vulkan12OrNewer || !caps.rayQuery
+        || !caps.accelerationStructures || !caps.bufferDeviceAddress
+        || !caps.accelerationStructureBuild) return 'UNAVAILABLE';
       return data.depth && data.normals ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
     }
     return 'UNAVAILABLE';

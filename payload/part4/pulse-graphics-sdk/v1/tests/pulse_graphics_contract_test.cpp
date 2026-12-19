@@ -43,8 +43,11 @@ int main() {
     caps.rendererIntegrated = true;
     caps.computeBackend = true;
     caps.vulkan = true;
+    caps.vulkan12OrNewer = true;
     caps.rayQuery = true;
     caps.accelerationStructures = true;
+    caps.bufferDeviceAddress = true;
+    caps.accelerationStructureBuild = true;
     caps.framePacing = true;
     assert(evaluateFeature(Feature::FrameInterpolation, caps, inputs) == Availability::Experimental);
     inputs.hasReverseMotionVectors = false;
@@ -117,6 +120,18 @@ int main() {
     RendererCapabilities noVulkan = caps;
     noVulkan.vulkan = false;
     assert(evaluateFeature(Feature::HardwareRayQuery, noVulkan, inputs)
+        == Availability::Unavailable);
+    RendererCapabilities noVulkan12 = caps;
+    noVulkan12.vulkan12OrNewer = false;
+    assert(evaluateFeature(Feature::HardwareRayQuery, noVulkan12, inputs)
+        == Availability::Unavailable);
+    RendererCapabilities noBda = caps;
+    noBda.bufferDeviceAddress = false;
+    assert(evaluateFeature(Feature::HardwareRayQuery, noBda, inputs)
+        == Availability::Unavailable);
+    RendererCapabilities noBuild = caps;
+    noBuild.accelerationStructureBuild = false;
+    assert(evaluateFeature(Feature::HardwareRayQuery, noBuild, inputs)
         == Availability::Unavailable);
 
     std::cout << "pulse_graphics_contract_test: PASS\n";

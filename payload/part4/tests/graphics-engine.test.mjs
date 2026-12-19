@@ -161,8 +161,9 @@ test('runtime feature gating requires reverse motion, pacing, normals and accele
   await import('../www/js/graphics/pulse-graphics-sdk.js');
   const sdk = globalThis.PulseGraphicsSDK;
   const caps = {
-    rendererIntegrated: false, computeBackend: true, vulkan: true,
-    rayQuery: true, accelerationStructures: true, framePacing: true
+    rendererIntegrated: false, computeBackend: true, vulkan: true, vulkan12OrNewer: true,
+    rayQuery: true, accelerationStructures: true, bufferDeviceAddress: true,
+    accelerationStructureBuild: true, framePacing: true
   };
   const full = {
     color: true, depth: true, normals: true, motionVectors: true,
@@ -184,6 +185,15 @@ test('runtime feature gating requires reverse motion, pacing, normals and accele
   assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, { ...full, normals: false }), 'MISSING_RENDER_INPUTS');
   assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'EXPERIMENTAL');
   caps.accelerationStructures = false;
+  assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'UNAVAILABLE');
+  caps.accelerationStructures = true;
+  caps.bufferDeviceAddress = false;
+  assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'UNAVAILABLE');
+  caps.bufferDeviceAddress = true;
+  caps.accelerationStructureBuild = false;
+  assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'UNAVAILABLE');
+  caps.accelerationStructureBuild = true;
+  caps.vulkan12OrNewer = false;
   assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'UNAVAILABLE');
 });
 

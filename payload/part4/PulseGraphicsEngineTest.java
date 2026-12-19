@@ -3,8 +3,9 @@ public final class PulseGraphicsEngineTest {
     private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
     private static PulseGraphicsEngine.RendererCapabilities renderer() {
         PulseGraphicsEngine.RendererCapabilities c = new PulseGraphicsEngine.RendererCapabilities();
-        c.rendererIntegrated=true; c.computeBackend=true; c.vulkan=true; c.rayQuery=true;
-        c.accelerationStructures=true; c.framePacing=true; return c;
+        c.rendererIntegrated=true; c.computeBackend=true; c.vulkan=true; c.vulkan12OrNewer=true;
+        c.rayQuery=true; c.accelerationStructures=true; c.bufferDeviceAddress=true;
+        c.accelerationStructureBuild=true; c.framePacing=true; return c;
     }
     private static PulseGraphicsEngine.FrameInputs fullInputs() {
         PulseGraphicsEngine.FrameInputs i = new PulseGraphicsEngine.FrameInputs();
@@ -59,8 +60,20 @@ public final class PulseGraphicsEngineTest {
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SCREEN_SPACE_CONTACT_SHADOWS,caps,inputs)),"shadow input ready");
         caps.accelerationStructures=false;
         check(PulseGraphicsEngine.STATUS_UNSUPPORTED.equals(
-            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT requirements");
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT acceleration structures");
         caps.accelerationStructures=true;
+        caps.bufferDeviceAddress=false;
+        check(PulseGraphicsEngine.STATUS_UNSUPPORTED.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT buffer device address");
+        caps.bufferDeviceAddress=true;
+        caps.accelerationStructureBuild=false;
+        check(PulseGraphicsEngine.STATUS_UNSUPPORTED.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT build support");
+        caps.accelerationStructureBuild=true;
+        caps.vulkan12OrNewer=false;
+        check(PulseGraphicsEngine.STATUS_UNSUPPORTED.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT Vulkan 1.2");
+        caps.vulkan12OrNewer=true;
         inputs.hasDepth=false;
         check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT requires depth");

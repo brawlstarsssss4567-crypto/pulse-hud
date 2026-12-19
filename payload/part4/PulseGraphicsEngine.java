@@ -23,7 +23,9 @@ public final class PulseGraphicsEngine {
     public static final String STATUS_MISSING_INPUTS = "MISSING_RENDER_INPUTS", STATUS_UNSUPPORTED = "UNAVAILABLE";
 
     public static final class RendererCapabilities {
-        public boolean rendererIntegrated, computeBackend, vulkan, rayQuery, accelerationStructures, framePacing;
+        public boolean rendererIntegrated, computeBackend, vulkan, vulkan12OrNewer;
+        public boolean rayQuery, accelerationStructures, bufferDeviceAddress, accelerationStructureBuild;
+        public boolean framePacing;
     }
     public static final class FrameInputs {
         public boolean hasColor, hasDepth, hasNormals, hasMotionVectors, hasReverseMotionVectors;
@@ -62,7 +64,8 @@ public final class PulseGraphicsEngine {
             || SCREEN_SPACE_REFLECTIONS.equals(feature))
             return inputs.hasDepth && inputs.hasNormals ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
         if (HARDWARE_RAY_TRACING.equals(feature)) {
-            if (!caps.vulkan || !caps.rayQuery || !caps.accelerationStructures) return STATUS_UNSUPPORTED;
+            if (!caps.vulkan || !caps.vulkan12OrNewer || !caps.rayQuery || !caps.accelerationStructures
+                || !caps.bufferDeviceAddress || !caps.accelerationStructureBuild) return STATUS_UNSUPPORTED;
             return inputs.hasDepth && inputs.hasNormals ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
         }
         return STATUS_UNSUPPORTED;
