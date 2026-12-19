@@ -13,6 +13,16 @@ async function replaceRegex(file, pattern, after) {
   if (!pattern.test(source)) throw new Error("Regex patch anchor not found in " + file);
   await writeFile(path, source.replace(pattern, after), "utf8");
 }
+async function replaceRegexIfPresent(file, pattern, after, label) {
+  const path = root + "/" + file;
+  const source = await readFile(path, "utf8");
+  if (!pattern.test(source)) {
+    console.log("Optional patch skipped because upstream code changed: " + label);
+    return false;
+  }
+  await writeFile(path, source.replace(pattern, after), "utf8");
+  return true;
+}
 async function writeLines(file, lines) {
   const path = root + "/" + file;
   await mkdir(dirname(path), { recursive: true });
@@ -39,9 +49,10 @@ await writeLines("www/js/device/native-bridge.js", [
 ]);
 // Resolve the bridge independently of the exact imports used by the Astra/Part 1–3 source.
 // Replace the stale development badge shown in the previous recording.
-await replaceRegex("www/index.html",
+await replaceRegexIfPresent("www/index.html",
   /PULSEHUD\s*BLACK\s*HOLE\s*·\s*UPDATE\s*2\/4\s*·\s*DEV/i,
-  "PULSE HUD BLACK HOLE · UPDATE 5/5 · INTERNAL"
+  "PULSE HUD BLACK HOLE · UPDATE 5/5 · INTERNAL",
+  "legacy development badge refresh"
 );
 await replaceRegex("www/js/native-controls.js", /^/, "import { resolveNativePlugin, getNativeBridgeStatus } from './device/native-bridge.js';\n");
 await replaceRegex("www/js/native-controls.js",
