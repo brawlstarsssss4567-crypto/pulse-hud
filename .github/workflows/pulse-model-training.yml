@@ -253,6 +253,15 @@ jobs:
             "${DEVICE_ARGS[@]}" "${AMP_ARGS[@]}" "${RESUME_ARGS[@]}" \
             --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0; immutable revisions and dataset-card source-split provenance recorded."
 
+      - name: Save resumable full-GPU checkpoint
+        if: always() && env.PROFILE == 'full_gpu'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /tmp/pulse-model-artifacts/best.pt
+            /tmp/pulse-model-artifacts/last_training_state.pt
+          key: pulse-x2-fullgpu-${{ github.ref }}-${{ github.run_id }}
+
       - name: Evaluate held-out paired LUCID x2 images
         shell: bash
         run: |
