@@ -158,6 +158,10 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(reflections.includes('linearDepth') && reflections.includes('viewNormal'));
   assert.ok(reflections.includes('texelFetch(linearDepth, samplePixel, 0)')
     && !reflections.includes('texture(linearDepth,'), 'SSR depth taps must preserve surface boundaries');
+  assert.ok(reflections.includes('texelFetch(viewNormal, samplePixel, 0)')
+    && reflections.includes('dot(candidateNormalRaw / candidateNormalLength, -rayDirection)')
+    && reflections.includes('facingConfidence'),
+    'SSR must reject back-facing hit surfaces and fade grazing-angle confidence');
   assert.ok(sharpen.includes('contrast-adaptive'));
   assert.ok(sharpen.includes('imageSize(sharpenedColor)') && sharpen.includes('resourcesMatch'),
     'sharpening must validate input/output extents');
