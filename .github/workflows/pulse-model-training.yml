@@ -81,6 +81,9 @@ on:
       - "payload/part4/training/recursive_learning.py"
       - "payload/part4/training/active_learning_sampler.py"
       - "payload/part4/training/record_sr_benchmark.py"
+      - "payload/part4/training/neural_denoiser.py"
+      - "payload/part4/training/audit_rt_denoise_dataset.py"
+      - "payload/part4/training/train_pulse_neural_denoiser.py"
       - "payload/part4/training/test_*.py"
       - ".github/workflows/pulse-model-training.yml"
 
