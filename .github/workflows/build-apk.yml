@@ -135,6 +135,9 @@ jobs:
           node payload/part4/apply-part4.mjs pulsehud_work
           test -f pulsehud_work/native/android/PulseGraphicsEngine.java
           test -f pulsehud_work/native/android/PulseGraphicsAndroidCapabilities.java
+          grep -q 'getGraphicsModelState(PluginCall call)' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'loadGraphicsModel(PluginCall call)' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'unloadGraphicsModel(PluginCall call)' pulsehud_work/native/android/PulseTelemetryPlugin.java
           grep -q 'getGraphicsCapabilities' pulsehud_work/native/android/PulseTelemetryPlugin.java
           grep -q 'setGraphicsMode' pulsehud_work/native/android/PulseTelemetryPlugin.java
           grep -q 'pulseGraphicsOpen' pulsehud_work/www/js/graphics/pulse-graphics-lab.js
@@ -340,26 +343,14 @@ jobs:
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
           printf '%s\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
-          grep -q 'PulseTelemetryPlugin' /tmp/pulse-classes.txt
-          grep -q 'PulseOverlayService' /tmp/pulse-classes.txt
-          grep -q 'getPermissionState' /tmp/pulse-classes.txt
-          grep -q 'getDeviceProfile' /tmp/pulse-classes.txt
-          grep -q 'getDeviceBridgeState' /tmp/pulse-classes.txt
-          grep -q 'getOverlayState' /tmp/pulse-classes.txt
-          grep -q 'executeDeviceAction' /tmp/pulse-classes.txt
-          grep -q 'STOP_OVERLAY' /tmp/pulse-classes.txt
-          grep -q 'isWindowAttached' /tmp/pulse-classes.txt
-          grep -q 'PulseGamingEngine' /tmp/pulse-classes.txt
-          grep -q 'PulseUsageEventState' /tmp/pulse-classes.txt
-          grep -q 'setGamingMode' /tmp/pulse-classes.txt
-          grep -q 'KEY_USAGE_QUERY_AT' /tmp/pulse-classes.txt
-          grep -q 'PulseGraphicsEngine' /tmp/pulse-classes.txt
-          grep -q 'PulseGraphicsAndroidCapabilities' /tmp/pulse-classes.txt
-          grep -q 'PulseGraphicsInferenceRuntime' /tmp/pulse-classes.txt
-          grep -q 'loadGraphicsModel' /tmp/pulse-classes.txt
-          grep -q 'unloadGraphicsModel' /tmp/pulse-classes.txt
-          grep -q 'getGraphicsCapabilities' /tmp/pulse-classes.txt
-          grep -q 'setGraphicsMode' /tmp/pulse-classes.txt
+          for symbol in 'PulseTelemetryPlugin' 'PulseOverlayService' 'getPermissionState' 'getDeviceProfile' 'getDeviceBridgeState' 'getOverlayState' 'executeDeviceAction' 'STOP_OVERLAY' 'isWindowAttached' 'PulseGamingEngine' 'PulseUsageEventState' 'setGamingMode' 'KEY_USAGE_QUERY_AT' 'PulseGraphicsEngine' 'PulseGraphicsAndroidCapabilities' 'PulseGraphicsInferenceRuntime' 'loadGraphicsModel' 'unloadGraphicsModel' 'getGraphicsCapabilities' 'setGraphicsMode'; do
+            if grep -Fq "$symbol" /tmp/pulse-classes.txt; then
+              echo "[DEX OK] $symbol"
+            else
+              echo "[DEX MISSING] $symbol"
+              exit 1
+            fi
+          done
 
           echo 'Integrated Parts 1–4 Android package verified. No APK artifact is published or uploaded.'
 
