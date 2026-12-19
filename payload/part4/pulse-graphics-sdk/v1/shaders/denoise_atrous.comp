@@ -1,0 +1,124 @@
+#version 450
+// Edge-aware 5x5 à-trous denoising pass for noisy linear-HDR lighting.
+// Dispatch multiple passes with stepSize 1, 2, 4, ... using ping-pong images.
+// Guide inputs: positive linear view depth, signed view-space normals, and RGB albedo.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(binding = 0) uniform sampler2D noisyColor;
+layout(binding = 1) uniform sampler2D linearDepth;
+layout(binding = 2) uniform sampler2D viewNormals;
+layout(binding = 3) uniform sampler2D diffuseAlbedo;
+layout(rgba16f, binding = 4) writeonly uniform image2D cleanColor;
+
+layout(push_constant) uniform Params {
+    ivec2 imageSize;
+    float depthSigma;
+    float normalPower;
+    float albedoSigma;
+    int stepSize;
+} params;
+
+bool finite1(float value) {
+    return !isnan(value) && !isinf(value);
+}
+
+bool finite3(vec3 value) {
+    return !any(isnan(value)) && !any(isinf(value));
+}
+
+bool finite4(vec4 value) {
+    return !any(isnan(value)) && !any(isinf(value));
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 outputExtent = imageSize(cleanColor);
+    if (any(lessThanEqual(outputExtent, ivec2(0)))
+        || any(greaterThanEqual(pixel, outputExtent))) {
+        return;
+    }
+
+    vec4 centerColor = texelFetch(noisyColor, pixel, 0);
+    if (!finite4(centerColor)) {
+        centerColor = vec4(0.0);
+    }
+
+    ivec2 colorExtent = textureSize(noisyColor, 0);
+    ivec2 depthExtent = textureSize(linearDepth, 0);
+    ivec2 normalExtent = textureSize(viewNormals, 0);
+    ivec2 albedoExtent = textureSize(diffuseAlbedo, 0);
+    bool resourcesMatch =
+        all(equal(params.imageSize, outputExtent))
+        && all(equal(colorExtent, outputExtent))
+        && all(equal(depthExtent, outputExtent))
+        && all(equal(normalExtent, outputExtent))
+        && all(equal(albedoExtent, outputExtent));
+    if (!resourcesMatch) {
+        imageStore(cleanColor, pixel, centerColor);
+        return;
+    }
+
+    float centerDepth = texelFetch(linearDepth, pixel, 0).r;
+    vec3 centerNormalRaw = texelFetch(viewNormals, pixel, 0).xyz;
+    vec3 centerAlbedo = texelFetch(diffuseAlbedo, pixel, 0).rgb;
+    float centerNormalLength2 = dot(centerNormalRaw, centerNormalRaw);
+    if (!finite1(centerDepth) || centerDepth <= 0.0
+        || !finite3(centerNormalRaw) || !finite1(centerNormalLength2)
+        || centerNormalLength2 < 1e-8 || !finite3(centerAlbedo)) {
+        imageStore(cleanColor, pixel, centerColor);
+        return;
+    }
+
+    vec3 centerNormal = centerNormalRaw * inversesqrt(centerNormalLength2);
+    float depthSigma = finite1(params.depthSigma)
+        ? clamp(params.depthSigma, 1e-5, 1e6) : 0.01;
+    float normalPower = finite1(params.normalPower)
+        ? clamp(params.normalPower, 1.0, 128.0) : 32.0;
+    float albedoSigma = finite1(params.albedoSigma)
+        ? clamp(params.albedoSigma, 1e-5, 4.0) : 0.1;
+    int stepDistance = clamp(params.stepSize, 1, 16);
+
+    // Separable binomial coefficients [1, 4, 6, 4, 1] form the 5x5 spatial kernel.
+    const float kernel[5] = float[5](1.0, 4.0, 6.0, 4.0, 1.0);
+    vec3 colorSum = vec3(0.0);
+    float weightSum = 0.0;
+
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) {
+            ivec2 offset = ivec2(x, y) * stepDistance;
+            ivec2 samplePixel = clamp(pixel + offset, ivec2(0), outputExtent - 1);
+
+            vec4 sampleColor = texelFetch(noisyColor, samplePixel, 0);
+            float sampleDepth = texelFetch(linearDepth, samplePixel, 0).r;
+            vec3 sampleNormalRaw = texelFetch(viewNormals, samplePixel, 0).xyz;
+            vec3 sampleAlbedo = texelFetch(diffuseAlbedo, samplePixel, 0).rgb;
+            float sampleNormalLength2 = dot(sampleNormalRaw, sampleNormalRaw);
+
+            if (!finite4(sampleColor) || !finite1(sampleDepth) || sampleDepth <= 0.0
+                || !finite3(sampleNormalRaw) || !finite1(sampleNormalLength2)
+                || sampleNormalLength2 < 1e-8 || !finite3(sampleAlbedo)) {
+                continue;
+            }
+
+            vec3 sampleNormal = sampleNormalRaw * inversesqrt(sampleNormalLength2);
+            float spatialWeight = kernel[x + 2] * kernel[y + 2];
+            float depthWeight = exp(-abs(sampleDepth - centerDepth) / depthSigma);
+            float normalAgreement = clamp(dot(centerNormal, sampleNormal), 0.0, 1.0);
+            float normalWeight = pow(normalAgreement, normalPower);
+            float albedoWeight = exp(-length(sampleAlbedo - centerAlbedo) / albedoSigma);
+            float weight = spatialWeight * depthWeight * normalWeight * albedoWeight;
+            if (!finite1(weight) || weight <= 1e-8) {
+                continue;
+            }
+
+            colorSum += sampleColor.rgb * weight;
+            weightSum += weight;
+        }
+    }
+
+    vec3 result = weightSum > 1e-8 ? colorSum / weightSum : centerColor.rgb;
+    if (!finite3(result)) {
+        result = centerColor.rgb;
+    }
+    imageStore(cleanColor, pixel, vec4(result, centerColor.a));
+}
