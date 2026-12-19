@@ -62,7 +62,7 @@ def _load_manifest(path: Path) -> dict[str, Any]:
     return payload
 
 
-def _validate_tile(path: Path, tile_size: int, radiance_peak: float) -> None:
+def _validate_tile(path: Path, tile_size: int, radiance_peak: float) -> float:
     try:
         with np.load(path, allow_pickle=False) as archive:
             if set(archive.files) != set(REQUIRED_ARRAYS):
@@ -83,6 +83,21 @@ def _validate_tile(path: Path, tile_size: int, radiance_peak: float) -> None:
                 value = arrays[name]
                 if float(value.min()) < 0.0 or float(value.max()) > radiance_peak:
                     raise RuntimeError(f"{path.name}:{name} must be in [0, radiance_peak].")
+            # A denoising pair with identical noisy/reference radiance can silently
+            # train an identity mapping. Reject it before the data enters a run.
+            pair_delta_mae = float(
+                np.mean(
+                    np.abs(
+                        arrays["noisy_color"].astype(np.float64)
+                        - arrays["clean_color"].astype(np.float64)
+                    )
+                )
+            )
+            if not math.isfinite(pair_delta_mae) or pair_delta_mae <= 1e-8:
+                raise RuntimeError(
+                    f"{path.name}: noisy_color and clean_color are identical or "
+                    "too close to provide denoising supervision."
+                )
             albedo = arrays["diffuse_albedo"]
             if float(albedo.min()) < 0.0 or float(albedo.max()) > 1.0:
                 raise RuntimeError(f"{path.name}:diffuse_albedo must be normalized to [0,1].")
@@ -93,6 +108,7 @@ def _validate_tile(path: Path, tile_size: int, radiance_peak: float) -> None:
             normal_lengths = np.linalg.norm(normals, axis=2)
             if float(normal_lengths.min()) < 0.25 or float(normal_lengths.max()) > 1.75:
                 raise RuntimeError(f"{path.name}:view_normals must be valid non-zero signed normals.")
+            return pair_delta_mae
     except (OSError, ValueError, KeyError) as error:
         raise RuntimeError(f"Cannot read valid NPZ tile {path}: {error}") from error
 
@@ -113,6 +129,7 @@ def audit_rt_denoise_dataset(data_root: Path) -> dict[str, Any]:
     split_counts = {split: 0 for split in SPLITS}
     split_scenes = {split: 0 for split in SPLITS}
     render_engines: set[str] = set()
+    pair_delta_values: list[float] = []
 
     for scene in manifest["scenes"]:
         if not isinstance(scene, dict):
@@ -188,7 +205,7 @@ def audit_rt_denoise_dataset(data_root: Path) -> dict[str, Any]:
             if actual_hash in tile_hashes:
                 raise RuntimeError(f"Duplicate tile content detected: {relative}")
             tile_hashes.add(actual_hash)
-            _validate_tile(tile_path, tile_size, radiance_peak)
+            pair_delta_values.append(_validate_tile(tile_path, tile_size, radiance_peak))
             split_counts[split] += 1
 
     if any(split_counts[split] < 1 for split in SPLITS):
@@ -220,6 +237,8 @@ def audit_rt_denoise_dataset(data_root: Path) -> dict[str, Any]:
         "source_group_count": len(group_splits),
         "source_group_split_leakage": 0,
         "tile_duplicates": 0,
+        "noisy_clean_pair_delta_mae_min": min(pair_delta_values),
+        "noisy_clean_pair_delta_mae_mean": sum(pair_delta_values) / len(pair_delta_values),
         "render_engines": sorted(render_engines),
         "independent_test_available": True,
     }
