@@ -106,7 +106,7 @@ jobs:
             --fps 30 \
             --max-frames 160
 
-      - name: Run a one-epoch CPU training and held-out video evaluation
+      - name: Run a five-epoch CPU training and motion-aware held-out video evaluation
         working-directory: payload/part4/training
         run: |
           python train_pulse_framegen.py \

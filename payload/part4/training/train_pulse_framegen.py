@@ -23,6 +23,9 @@ from frame_interpolation_model import PULSEFrameInterpolationNet
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 MIN_UNIQUE_FRAMES_PER_SPLIT = 16
+MOTION_MASK_THRESHOLD = 0.02
+MIN_MOTION_PIXEL_FRACTION = 0.005
+MIN_VALIDATION_GAIN_DB = 0.05
 
 
 class VideoFrameTriplets(Dataset):
@@ -119,20 +122,31 @@ def psnr_from_mse(value: float) -> float:
 
 def candidate_improves_quality(metrics: dict[str, float], current_best_psnr_db: float) -> bool:
     """Promote a trained checkpoint only when multiple held-out criteria improve."""
-    values = (
-        float(metrics.get("pulse_psnr_db", float("nan"))),
-        float(metrics.get("mean_ssim_gain", float("nan"))),
-        float(metrics.get("p10_triplet_gain_db", float("nan"))),
-        float(metrics.get("triplet_regression_fraction", float("nan"))),
-        float(current_best_psnr_db),
-    )
+    try:
+        values = (
+            float(metrics.get("pulse_psnr_db", float("nan"))),
+            float(metrics.get("psnr_gain_db", float("nan"))),
+            float(metrics.get("mean_ssim_gain", float("nan"))),
+            float(metrics.get("p10_triplet_gain_db", float("nan"))),
+            float(metrics.get("triplet_regression_fraction", float("nan"))),
+            float(metrics.get("motion_pixel_fraction", float("nan"))),
+            float(metrics.get("motion_region_psnr_gain_db", float("nan"))),
+            float(metrics.get("p10_motion_region_gain_db", float("nan"))),
+            float(current_best_psnr_db),
+        )
+    except (TypeError, ValueError):
+        return False
     if not all(math.isfinite(value) for value in values):
         return False
     return (
-        values[0] > values[4]
-        and values[1] >= 0.0
-        and values[2] >= -0.50
-        and 0.0 <= values[3] <= 0.25
+        values[0] > values[8]
+        and values[1] >= MIN_VALIDATION_GAIN_DB
+        and values[2] >= 0.0
+        and values[3] >= -0.50
+        and 0.0 <= values[4] <= 0.25
+        and values[5] >= MIN_MOTION_PIXEL_FRACTION
+        and values[6] >= MIN_VALIDATION_GAIN_DB
+        and values[7] >= -0.50
     )
 
 
@@ -204,6 +218,12 @@ def validate(
     pulse_ssim_total = 0.0
     blend_ssim_total = 0.0
     per_triplet_gain: list[float] = []
+    motion_model_squared_error = 0.0
+    motion_blend_squared_error = 0.0
+    motion_pixels_total = 0
+    all_pixels_total = 0
+    per_triplet_motion_gain: list[float] = []
+    endpoint_delta_total = 0.0
 
     for frame0, target, frame2 in loader:
         frame0 = frame0.to(device, non_blocking=device.type == "cuda")
@@ -211,10 +231,36 @@ def validate(
         frame2 = frame2.to(device, non_blocking=device.type == "cuda")
         prediction = model(frame0, frame2).clamp(0.0, 1.0)
         blend = ((frame0 + frame2) * 0.5).clamp(0.0, 1.0)
+        endpoint_delta = (frame0 - frame2).abs().mean(dim=1)
+        motion_mask = endpoint_delta > MOTION_MASK_THRESHOLD
+        prediction_error = (prediction - target).square().mean(dim=1)
+        blend_error = (blend - target).square().mean(dim=1)
+        endpoint_delta_total += float(endpoint_delta.sum().item())
+        motion_pixels = int(motion_mask.sum().item())
+        motion_pixels_total += motion_pixels
+        all_pixels_total += int(motion_mask.numel())
+
         for index in range(target.shape[0]):
             model_mse = F.mse_loss(prediction[index:index + 1], target[index:index + 1]).item()
             blend_mse = F.mse_loss(blend[index:index + 1], target[index:index + 1]).item()
             per_triplet_gain.append(psnr_from_mse(model_mse) - psnr_from_mse(blend_mse))
+            sample_mask = motion_mask[index]
+            sample_motion_pixels = int(sample_mask.sum().item())
+            if sample_motion_pixels:
+                sample_model_mse = float(
+                    (prediction_error[index] * sample_mask).sum().item() / sample_motion_pixels
+                )
+                sample_blend_mse = float(
+                    (blend_error[index] * sample_mask).sum().item() / sample_motion_pixels
+                )
+                per_triplet_motion_gain.append(
+                    psnr_from_mse(sample_model_mse) - psnr_from_mse(sample_blend_mse)
+                )
+
+        if motion_pixels:
+            motion_model_squared_error += float((prediction_error * motion_mask).sum().item())
+            motion_blend_squared_error += float((blend_error * motion_mask).sum().item())
+
         pixels = target.numel()
         pulse_squared_error += F.mse_loss(prediction, target).item() * pixels
         blend_squared_error += F.mse_loss(blend, target).item() * pixels
@@ -226,6 +272,16 @@ def validate(
         raise RuntimeError("Validation video-triplet dataset is empty.")
     model_mse = pulse_squared_error / (sample_count * loader.dataset.patch_size ** 2 * 3)
     blend_mse = blend_squared_error / (sample_count * loader.dataset.patch_size ** 2 * 3)
+    motion_model_mse = (
+        motion_model_squared_error / motion_pixels_total if motion_pixels_total else None
+    )
+    motion_blend_mse = (
+        motion_blend_squared_error / motion_pixels_total if motion_pixels_total else None
+    )
+    motion_region_gain = (
+        psnr_from_mse(motion_model_mse) - psnr_from_mse(motion_blend_mse)
+        if motion_model_mse is not None and motion_blend_mse is not None else None
+    )
     return {
         "triplets_evaluated": float(sample_count),
         "pulse_psnr_db": psnr_from_mse(model_mse),
@@ -236,6 +292,13 @@ def validate(
         "mean_ssim_gain": (pulse_ssim_total - blend_ssim_total) / sample_count,
         "p10_triplet_gain_db": percentile(per_triplet_gain, 0.10),
         "triplet_regression_fraction": sum(value < -0.25 for value in per_triplet_gain) / len(per_triplet_gain),
+        "mean_endpoint_frame_delta": endpoint_delta_total / max(1, all_pixels_total),
+        "motion_mask_threshold": MOTION_MASK_THRESHOLD,
+        "motion_pixel_fraction": motion_pixels_total / max(1, all_pixels_total),
+        "motion_region_psnr_gain_db": motion_region_gain,
+        "p10_motion_region_gain_db": (
+            percentile(per_triplet_motion_gain, 0.10) if per_triplet_motion_gain else None
+        ),
     }
 
 
@@ -413,9 +476,18 @@ def main() -> None:
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
                 prediction = model(frame0, frame2)
+                motion_mask = (
+                    (frame0 - frame2).abs().mean(dim=1, keepdim=True)
+                    > MOTION_MASK_THRESHOLD
+                ).to(dtype=prediction.dtype)
+                pixel_weights = 1.0 + 3.0 * motion_mask
+                absolute_error = (prediction - target).abs()
+                squared_error = (prediction - target).square()
+                weighted_l1 = (absolute_error * pixel_weights).mean()
+                weighted_mse = (squared_error * pixel_weights).mean()
                 loss = (
-                    F.l1_loss(prediction, target)
-                    + 6.0 * F.mse_loss(prediction, target)
+                    weighted_l1
+                    + 6.0 * weighted_mse
                     + 0.04 * edge_loss(prediction, target)
                 )
             scaler.scale(loss).backward()

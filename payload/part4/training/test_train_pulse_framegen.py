@@ -27,9 +27,13 @@ class FrameGenerationDatasetTests(unittest.TestCase):
     def test_candidate_gate_requires_psnr_ssim_and_scene_robustness(self) -> None:
         good = {
             "pulse_psnr_db": 53.5,
+            "psnr_gain_db": 0.06,
             "mean_ssim_gain": 0.001,
             "p10_triplet_gain_db": -0.1,
             "triplet_regression_fraction": 0.05,
+            "motion_pixel_fraction": 0.02,
+            "motion_region_psnr_gain_db": 0.08,
+            "p10_motion_region_gain_db": -0.2,
         }
         self.assertTrue(candidate_improves_quality(good, 53.2))
         bad_ssim = dict(good, mean_ssim_gain=-0.0001)
@@ -40,6 +44,12 @@ class FrameGenerationDatasetTests(unittest.TestCase):
         self.assertFalse(candidate_improves_quality(too_many_regressions, 53.2))
         no_psnr_gain = dict(good, pulse_psnr_db=53.2)
         self.assertFalse(candidate_improves_quality(no_psnr_gain, 53.2))
+        low_mean_gain = dict(good, psnr_gain_db=0.049)
+        self.assertFalse(candidate_improves_quality(low_mean_gain, 53.2))
+        no_motion = dict(good, motion_pixel_fraction=0.001)
+        self.assertFalse(candidate_improves_quality(no_motion, 53.2))
+        motion_quality_regression = dict(good, motion_region_psnr_gain_db=-0.1)
+        self.assertFalse(candidate_improves_quality(motion_quality_regression, 53.2))
 
     def create_split(self, root: Path, split: str, source_id: str, offset: int) -> str:
         clip = root / split / source_id
