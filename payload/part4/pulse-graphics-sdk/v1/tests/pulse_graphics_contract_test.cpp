@@ -50,6 +50,9 @@ int main() {
     caps.accelerationStructureBuild = true;
     caps.framePacing = true;
     assert(evaluateFeature(Feature::FrameInterpolation, caps, inputs) == Availability::Experimental);
+    FeatureInputs noFrameHistory = inputs;
+    noFrameHistory.hasHistory = false;
+    assert(evaluateFeature(Feature::FrameInterpolation, caps, noFrameHistory) == Availability::MissingInputs);
     inputs.hasReverseMotionVectors = false;
     assert(evaluateFeature(Feature::FrameInterpolation, caps, inputs) == Availability::MissingInputs);
     inputs.hasReverseMotionVectors = true;

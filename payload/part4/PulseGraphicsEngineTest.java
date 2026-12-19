@@ -35,7 +35,10 @@ public final class PulseGraphicsEngineTest {
         inputs.hasHistory=true; inputs.hasReverseMotionVectors=false;
         check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.FRAME_GENERATION,caps,inputs)),"reverse motion");
-        inputs.hasReverseMotionVectors=true; caps.framePacing=false;
+        inputs.hasReverseMotionVectors=true; inputs.hasHistory=false;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.FRAME_GENERATION,caps,inputs)),"frame generation history");
+        inputs.hasHistory=true; caps.framePacing=false;
         check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.FRAME_GENERATION,caps,inputs)),"frame pacing");
         caps.framePacing=true;
