@@ -162,6 +162,7 @@ def audit_lucid_ingestion(data_root: Path) -> dict[str, Any] | None:
     return {
         "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
         "train_samples": len(train_samples),
+        "train_sample_unit": training.get("sample_unit"),
         "validation_samples": len(val_samples),
         "train_license": training["license"],
         "validation_license": validation["license"],
