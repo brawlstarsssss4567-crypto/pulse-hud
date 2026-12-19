@@ -21,7 +21,7 @@ The SDK validates ABI version, dimensions, format declarations, frame identifier
 | PULSE Lighting — composite | bounded indirect contribution to linear HDR color |
 | Reflections | approximate screen-space ray-march prototype requiring view normals |
 | Hardware ray tracing | Vulkan ray-query contact-shadow kernel; requires a renderer-owned TLAS and runtime extension/feature probes |
-| Neural model inference | signed model manifest, provider selection, memory-budget and thermal policy contracts; no trained weights or production inference provider is included |
+| Neural model inference | ONNX Runtime Android NNAPI/XNNPACK/CPU adapter, signed model loader and fixed x2 tensor ABI; no trained weights or active renderer dispatch is included |
 
 No proprietary NVIDIA code, model weights, binary blobs, trademarks or assets are copied. DLSS-style and RTX-style describe product goals only; PULSE is an independent implementation.
 
@@ -39,8 +39,8 @@ The integration directories are versioned boundary examples. A real engine plugi
 
 ## Second-stage runtime and ray-query contracts
 
-- The runtime contract validates model ABI, dimensions, tensor/model size, precision, SHA-256 metadata and an externally verified package signature before provider selection. The SDK does not implement signature cryptography itself; a trusted native package verifier must set the verified state.
+- The Android ONNX Runtime adapter enumerates NNAPI, XNNPACK and CPU and exposes a fixed x2 tile session. The native loader verifies a P-256 ECDSA-signed manifest, SHA-256 model digest, size and fixed tensor ABI before inference.
 - Android inference is wired to ONNX Runtime's actual NNAPI, XNNPACK and CPU execution providers. NNAPI is Android's unified interface to CPU, GPU and neural accelerators, not a guarantee of dedicated NPU dispatch; unsupported nodes may use CPU fallback.
 - Severe/critical thermal states block neural dispatch. The resource budget preserves a configurable safety reserve and rejects allocations that would exceed it.
 - The hardware ray-query shader is a Vulkan ray-query compute kernel for direct-light visibility. It requires a renderer-built top-level acceleration structure, valid view-space depth/normals, Vulkan ray-query and acceleration-structure support, buffer device address and build support. It is not a full path tracer or complete GI implementation.
-- ONNX Runtime Android and native provider enumeration are now connected. No trained PULSE model weights are currently bundled. The signed package loader refuses inference until an ONNX model, signed manifest and matching public key are present.
+- ONNX Runtime Android 1.18.0 is selected to preserve the app's Android API 22 baseline. Native provider enumeration and the signed model loader are connected. No trained PULSE model weights are currently bundled. The loader refuses inference until an ONNX model, signed manifest and matching public key are present.
