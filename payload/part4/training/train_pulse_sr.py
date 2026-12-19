@@ -561,11 +561,19 @@ def main() -> None:
                 f"({saved_active_config}); requested {train_sampler.config}."
             )
         saved_sampler_state = saved.get("active_learning_sampler_state")
-        if saved_sampler_state is not None:
+        if saved_sampler_state is not None and not dataset_extended:
             try:
                 train_sampler.load_state_dict(saved_sampler_state)
             except (TypeError, ValueError) as error:
                 parser.error(f"Cannot restore active-learning sampler: {error}")
+        elif saved_sampler_state is not None and dataset_extended:
+            # Appended shards can change sorted tile indices. Keep the model and
+            # optimizer resume chain, but re-learn tile priorities on the new corpus.
+            print(
+                "Dataset extension detected: resetting active-learning tile scores "
+                "because the appended corpus may have changed sample indices.",
+                flush=True,
+            )
         model.load_state_dict(saved["model_state_dict"], strict=True)
         # Legacy checkpoints used mixed synthetic degradations; changing the
         # degradation distribution mid-run would make the resumed schedule incomparable.
@@ -847,7 +855,6 @@ def main() -> None:
         "gradient_checkpointing": args.gradient_checkpointing,
         "ema_decay": args.ema_decay,
         "active_learning_config": train_sampler.config,
-        "active_learning_sampler_state": train_sampler.state_dict(),
         "active_learning_last_epoch": dict(train_sampler.last_epoch_stats),
         "best_validation_model": best_model_source,
     }
