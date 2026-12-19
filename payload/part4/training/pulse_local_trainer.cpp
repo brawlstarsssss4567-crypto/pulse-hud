@@ -222,6 +222,228 @@ void openRunFolder() {
     std::wstring target = g_lastRunDir.empty() ? appRoot() : g_lastRunDir;
     ShellExecuteW(g_main, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
+
+std::wstring envPath(const wchar_t* name) {
+    DWORD needed = GetEnvironmentVariableW(name, nullptr, 0);
+    if (!needed) return {};
+    std::wstring value(needed, L'\0');
+    GetEnvironmentVariableW(name, value.data(), needed);
+    if (!value.empty() && value.back() == L'\0') value.pop_back();
+    return value;
+}
+bool isImageFile(const fs::path& path) {
+    std::wstring ext = path.extension().wstring();
+    std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
+    return ext == L".jpg" || ext == L".jpeg" || ext == L".png" ||
+        ext == L".bmp" || ext == L".tif" || ext == L".tiff" || ext == L".gif";
+}
+bool isValidationFolderName(const std::wstring& name) {
+    std::wstring lower = name;
+    std::transform(lower.begin(), lower.end(), lower.begin(), towlower);
+    return lower == L"val" || lower == L"valid" || lower == L"validation" ||
+        lower == L"test" || lower == L"testing" || lower == L"benchmark" ||
+        lower == L"x2" || lower == L"x4" || lower == L"validation_set";
+}
+std::wstring defaultLibraryPath() {
+    std::vector<fs::path> candidates;
+    candidates.emplace_back(L"D:\\PULSE\\lucid-dataset");
+    std::wstring profile = envPath(L"USERPROFILE");
+    if (!profile.empty()) candidates.emplace_back(fs::path(profile) / L"PULSE" / L"lucid-dataset");
+    std::wstring local = envPath(L"LOCALAPPDATA");
+    if (!local.empty()) candidates.emplace_back(fs::path(local) / L"PULSE" / L"datasets" / L"lucid");
+    for (const auto& candidate : candidates) {
+        std::error_code ec;
+        if (fs::is_directory(candidate / L"train", ec) || fs::is_directory(candidate, ec))
+            return candidate.wstring();
+    }
+    return {};
+}
+std::wstring chooseFolderDialog(HWND owner, const std::wstring& initial) {
+    BROWSEINFOW bi{};
+    bi.hwndOwner = owner;
+    bi.lpszTitle = L"Выбери папку с локальной базой изображений PULSE";
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_EDITBOX;
+    PIDLIST_ABSOLUTE pid = SHBrowseForFolderW(&bi);
+    if (!pid) return {};
+    std::vector<wchar_t> path(32768, L'\0');
+    std::wstring result;
+    if (SHGetPathFromIDListW(pid, path.data())) result = path.data();
+    CoTaskMemFree(pid);
+    (void)initial;
+    return result;
+}
+void updateLibraryCounts() {
+    if (g_libraryInfo) {
+        std::wstring label = L"Найдено изображений: " + std::to_wstring(g_libraryFiles.size()) +
+            L"  ·  Страница " + std::to_wstring(g_libraryFiles.empty() ? 0 : g_libraryPage + 1) +
+            L" из " + std::to_wstring(g_libraryFiles.empty() ? 0 :
+                (g_libraryFiles.size() + LIBRARY_PAGE_SIZE - 1) / LIBRARY_PAGE_SIZE);
+        SetWindowTextW(g_libraryInfo, label.c_str());
+    }
+    if (g_librarySelected) {
+        std::wstring label = L"Выбрано на странице: " + std::to_wstring(
+            g_libraryList ? ListView_GetSelectedCount(g_libraryList) : 0) +
+            L"  ·  Добавлено к обучению: " + std::to_wstring(g_selected.size());
+        SetWindowTextW(g_librarySelected, label.c_str());
+    }
+    if (g_libraryList) {
+        size_t pages = (g_libraryFiles.size() + LIBRARY_PAGE_SIZE - 1) / LIBRARY_PAGE_SIZE;
+        EnableWindow(GetDlgItem(g_main, ID_LIBRARY_PREV), g_libraryPage > 0);
+        EnableWindow(GetDlgItem(g_main, ID_LIBRARY_NEXT), pages > 0 && g_libraryPage + 1 < pages);
+    }
+}
+void populateLibraryPage() {
+    if (!g_libraryList) return;
+    ListView_DeleteAllItems(g_libraryList);
+    if (g_libraryImages) {
+        ImageList_Destroy(g_libraryImages);
+        g_libraryImages = nullptr;
+    }
+    g_libraryImages = ImageList_Create(112, 78, ILC_COLOR32 | ILC_MASK, 32, 8);
+    ListView_SetImageList(g_libraryList, g_libraryImages, LVSIL_NORMAL);
+    size_t start = g_libraryPage * LIBRARY_PAGE_SIZE;
+    size_t end = std::min(g_libraryFiles.size(), start + LIBRARY_PAGE_SIZE);
+    for (size_t index = start; index < end; ++index) {
+        Bitmap source(g_libraryFiles[index].c_str());
+        HBITMAP thumbHandle = nullptr;
+        Bitmap thumb(112, 78, PixelFormat32bppARGB);
+        Graphics graphics(&thumb);
+        graphics.Clear(Color(255, 24, 30, 39));
+        graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+        if (source.GetLastStatus() == Ok && source.GetWidth() > 0 && source.GetHeight() > 0) {
+            REAL scale = std::min(108.0f / source.GetWidth(), 74.0f / source.GetHeight());
+            REAL dw = std::max(1.0f, source.GetWidth() * scale);
+            REAL dh = std::max(1.0f, source.GetHeight() * scale);
+            REAL dx = (112.0f - dw) / 2.0f;
+            REAL dy = (78.0f - dh) / 2.0f;
+            graphics.DrawImage(&source, RectF(dx, dy, dw, dh));
+        }
+        thumb.GetHBITMAP(Color(255, 24, 30, 39), &thumbHandle);
+        int imageIndex = thumbHandle ? ImageList_Add(g_libraryImages, thumbHandle, nullptr) : -1;
+        if (thumbHandle) DeleteObject(thumbHandle);
+
+        fs::path filePath(g_libraryFiles[index]);
+        std::wstring label = filePath.filename().wstring();
+        if (label.size() > 30) label = label.substr(0, 27) + L"...";
+        LVITEMW item{};
+        item.mask = LVIF_TEXT | LVIF_IMAGE | LVIF_PARAM;
+        item.iItem = static_cast<int>(index - start);
+        item.iImage = imageIndex;
+        item.lParam = static_cast<LPARAM>(index);
+        item.pszText = label.data();
+        ListView_InsertItem(g_libraryList, &item);
+    }
+    updateLibraryCounts();
+}
+void scanLibrary() {
+    if (g_libraryScanning.load()) return;
+    std::wstring selectedRoot = controlText(g_libraryFolder);
+    if (selectedRoot.empty()) selectedRoot = defaultLibraryPath();
+    if (selectedRoot.empty()) {
+        MessageBoxW(g_main,
+            L"Сначала укажи папку с локальной базой. Например, D:\\PULSE\\lucid-dataset. Если внутри есть папка train, будет показано только её содержимое.",
+            L"PULSE Image Library", MB_ICONINFORMATION);
+        return;
+    }
+    fs::path root(selectedRoot);
+    std::error_code ec;
+    if (!fs::is_directory(root, ec)) {
+        MessageBoxW(g_main, L"Указанная папка не существует или недоступна.", L"PULSE Image Library", MB_ICONWARNING);
+        return;
+    }
+    if (isValidationFolderName(root.filename().wstring())) {
+        MessageBoxW(g_main, L"Папки validation / val / test / benchmark не используются для обучения. Выбери корень датасета или папку train.",
+            L"PULSE Image Library", MB_ICONWARNING);
+        return;
+    }
+    if (fs::is_directory(root / L"train", ec)) root /= L"train";
+    g_libraryRoot = root.wstring();
+    SetWindowTextW(g_libraryFolder, g_libraryRoot.c_str());
+    if (g_libraryList) ListView_DeleteAllItems(g_libraryList);
+    g_libraryFiles.clear();
+    g_libraryPage = 0;
+    g_libraryScanning = true;
+    g_libraryCancel = false;
+    SetWindowTextW(g_libraryStatus, L"Сканирование папки…");
+    appendLog(L"Сканирование локальной библиотеки изображений: " + g_libraryRoot);
+    if (g_libraryWorker.joinable()) g_libraryWorker.join();
+    g_libraryWorker = std::thread([](std::wstring folder) {
+        auto* found = new std::vector<std::wstring>();
+        std::error_code ec2;
+        fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec2), end;
+        for (; it != end && found->size() < LIBRARY_SCAN_LIMIT && !g_libraryCancel.load(); it.increment(ec2)) {
+            if (ec2) { ec2.clear(); continue; }
+            if (it->is_symlink(ec2)) {
+                if (it->is_directory(ec2)) it.disable_recursion_pending();
+                continue;
+            }
+            if (it->is_directory(ec2) && isValidationFolderName(it->path().filename().wstring())) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            if (!it->is_regular_file(ec2) || !isImageFile(it->path())) continue;
+            found->push_back(it->path().wstring());
+        }
+        std::sort(found->begin(), found->end());
+        if (!g_main || !PostMessageW(g_main, WM_APP_LIBRARY_DONE, 0, reinterpret_cast<LPARAM>(found))) {
+            delete found;
+        }
+    }, g_libraryRoot);
+}
+void setActivePage(TrainerPage page) {
+    g_activePage = page;
+    const int trainingIds[] = {
+        ID_DATA_TITLE, ID_CHOOSE, ID_COUNT, ID_DATA_HINT, ID_TRAIN_TITLE,
+        ID_EPOCH_LABEL, ID_EPOCHS, ID_PATCH_LABEL, ID_PATCHES, ID_START, ID_STOP,
+        ID_PROGRESS, ID_LOG_TITLE, ID_LOG, ID_STATUS_TITLE, ID_STATUS_VALUE,
+        ID_STATUS_HINT, ID_OPEN_FOLDER, ID_SYNC_TITLE, ID_SYNC_HINT, ID_TOKEN_LABEL,
+        ID_TOKEN, ID_SAVE_TOKEN, ID_TOKEN_HELP, ID_UPLOAD, ID_TOKEN_STATUS
+    };
+    const int libraryIds[] = {
+        ID_LIBRARY_TITLE, ID_LIBRARY_HINT, ID_LIBRARY_FOLDER, ID_LIBRARY_BROWSE,
+        ID_LIBRARY_SCAN, ID_LIBRARY_LIST, ID_LIBRARY_PREV, ID_LIBRARY_NEXT,
+        ID_LIBRARY_ADD, ID_LIBRARY_INFO, ID_LIBRARY_SELECTED, ID_LIBRARY_STATUS
+    };
+    for (int id : trainingIds) ShowWindow(GetDlgItem(g_main, id),
+        page == TrainerPage::Training ? SW_SHOW : SW_HIDE);
+    for (int id : libraryIds) ShowWindow(GetDlgItem(g_main, id),
+        page == TrainerPage::Library ? SW_SHOW : SW_HIDE);
+    InvalidateRect(g_main, nullptr, TRUE);
+}
+void chooseLibraryFolder() {
+    std::wstring folder = chooseFolderDialog(g_main, g_libraryRoot);
+    if (folder.empty()) return;
+    SetWindowTextW(g_libraryFolder, folder.c_str());
+    scanLibrary();
+}
+void addLibrarySelectionToTraining() {
+    if (!g_libraryList) return;
+    int item = -1;
+    int added = 0;
+    while ((item = ListView_GetNextItem(g_libraryList, item, LVNI_SELECTED)) != -1) {
+        LVITEMW info{};
+        info.mask = LVIF_PARAM;
+        info.iItem = item;
+        if (!ListView_GetItem(g_libraryList, &info)) continue;
+        size_t index = static_cast<size_t>(info.lParam);
+        if (index >= g_libraryFiles.size()) continue;
+        const auto& path = g_libraryFiles[index];
+        if (std::find(g_selected.begin(), g_selected.end(), path) == g_selected.end()) {
+            g_selected.push_back(path);
+            ++added;
+        }
+    }
+    updateLibraryCounts();
+    if (added > 0) {
+        appendLog(L"Из библиотеки добавлено к обучению: " + std::to_wstring(added));
+        setActivePage(TrainerPage::Training);
+        SetWindowTextW(g_count, (L"Выбрано изображений для обучения: " +
+            std::to_wstring(g_selected.size())).c_str());
+    } else {
+        MessageBoxW(g_main, L"Выдели одно или несколько изображений в галерее.", L"PULSE Image Library", MB_ICONINFORMATION);
+    }
+}
+
 HWND makeUiControl(HWND parent, DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style,
     int id, HFONT font) {
     HWND h = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style,
