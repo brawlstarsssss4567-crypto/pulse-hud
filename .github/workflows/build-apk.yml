@@ -3,8 +3,16 @@ name: PULSE Black Hole — Internal Four-Part Update Verification
 on:
   workflow_dispatch:
     inputs:
-      training_artifact_run_id:
-        description: Successful PULSE x2 training run ID; leave blank for source-only verification
+      training_mode:
+        description: Build normally or run full PULSE x2 GPU training before internal Android verification
+        required: true
+        default: source_only
+        type: choice
+        options:
+          - source_only
+          - full_gpu
+      gpu_runner_label:
+        description: Configured GPU larger-runner name or self-hosted runner label (required for full_gpu)
         required: false
         default: ""
         type: string
@@ -25,8 +33,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  train-pulse-x2:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.training_mode == 'full_gpu' }}
+    uses: ./.github/workflows/pulse-model-training.yml
+    with:
+      profile: full_gpu
+      gpu_runner_label: ${{ inputs.gpu_runner_label }}
+    secrets: inherit
+
   verify:
     name: Internal tests and Android package verification
+    needs: [train-pulse-x2]
+    if: ${{ always() && (needs.train-pulse-x2.result == 'success' || needs.train-pulse-x2.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -135,16 +153,14 @@ jobs:
           test -f pulsehud_work/tests/gaming-engine.test.mjs
 
       - name: Download signed PULSE x2 model package
-        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.training_artifact_run_id != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.training_mode == 'full_gpu' }}
         uses: actions/download-artifact@v4
         with:
-          name: pulse-graphics-x2-${{ github.event.inputs.training_artifact_run_id }}
+          name: pulse-graphics-x2-${{ github.run_id }}
           path: /tmp/pulse-training-artifact
-          run-id: ${{ github.event.inputs.training_artifact_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify and stage signed PULSE x2 package for Android
-        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.training_artifact_run_id != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.training_mode == 'full_gpu' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -420,7 +436,7 @@ jobs:
             fi
           done
 
-          if [ -n "${{ github.event.inputs.training_artifact_run_id }}" ]; then
+          if [ "${{ inputs.training_mode }}" = "full_gpu" ]; then
             unzip -p "$APK" assets/pulse-models/manifest.json > /tmp/pulse-model-manifest.json
             unzip -p "$APK" assets/pulse-models/model.onnx > /tmp/pulse-model.onnx
             unzip -p "$APK" assets/pulse-models/manifest.sig > /tmp/pulse-model-manifest.sig.b64
