@@ -31,3 +31,20 @@ No ADB serial, IMEI, account data, location, installed-app inventory, screenshot
 
 ## Limitations
 This is a preflight snapshot, not a graphics benchmark. Android feature declarations do not prove Vulkan device creation, required extensions, compute pipelines, acceleration-structure build or a working PULSE render graph. Those require the native Vulkan reference renderer and runtime probes. The collector does not install apps, change permissions, start overlays, alter GPU clocks or run a stress test.
+
+## Windows 11 / NVIDIA workstation preflight
+
+For a development PC such as the PULSE test laptop (RTX 3050 Laptop GPU, 4 GB VRAM), run this read-only host diagnostic from the repository root in PowerShell:
+
+    py payload/part4/device-lab/pulse_workstation_preflight.py --output pulse-workstation-report.json
+
+If the `py` launcher is unavailable, use `python`. The report checks:
+- NVIDIA driver visibility and GPU-reported memory via `nvidia-smi`.
+- PyTorch installation, CUDA build, CUDA availability, GPU name, VRAM and compute capability (when PyTorch is installed).
+- Vulkan loader/tool visibility via `vulkaninfo --summary`.
+- ADB availability and the count of connected/authorized devices, without recording device serials.
+- Free disk space on the current working volume.
+
+This script does not install or update drivers/packages, change system settings, run a stress test, or scan personal files. Review the JSON before sharing it. Missing optional tools are reported as unavailable rather than treated as fatal.
+
+For the 4 GB VRAM laptop, begin with a small training pilot (batch size 1–2, 128px patches, AMP only after CUDA is confirmed) and monitor GPU memory/temperature. Do not start the 146-shard full corpus download on the 512 GB SSD: the documented corpus alone is approximately 158 GB before cache and working-space overhead. Keep the raw dataset and checkpoints outside Git.
