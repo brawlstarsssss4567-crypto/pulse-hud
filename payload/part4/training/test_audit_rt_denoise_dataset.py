@@ -20,7 +20,8 @@ def digest(path: Path) -> str:
 
 class RTDenoiseDatasetAuditTests(unittest.TestCase):
     def write_tile(
-        self, root: Path, relative: str, *, bad_shape: bool = False, level: float = 0.30
+        self, root: Path, relative: str, *, bad_shape: bool = False, level: float = 0.30,
+        identical_pair: bool = False,
     ) -> str:
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -28,7 +29,11 @@ class RTDenoiseDatasetAuditTests(unittest.TestCase):
         np.savez_compressed(
             path,
             noisy_color=np.full((size, size, 3), level, dtype=np.float32),
-            clean_color=np.full((64, 64, 3), min(level + 0.05, 0.95), dtype=np.float32),
+            clean_color=np.full(
+                (64, 64, 3),
+                level if identical_pair else min(level + 0.05, 0.95),
+                dtype=np.float32,
+            ),
             linear_depth=np.full((64, 64, 1), min(level + 0.20, 0.95), dtype=np.float32),
             view_normals=np.broadcast_to(
                 np.array([0.0, 0.0, 1.0], dtype=np.float32), (64, 64, 3)
@@ -95,6 +100,20 @@ class RTDenoiseDatasetAuditTests(unittest.TestCase):
             self.assertEqual(result["source_group_split_leakage"], 0)
             self.assertTrue(result["independent_test_available"])
             self.assertEqual(result["radiance_peak"], 16.0)
+            self.assertGreater(result["noisy_clean_pair_delta_mae_min"], 1e-8)
+            self.assertGreater(result["noisy_clean_pair_delta_mae_mean"], 1e-8)
+
+    def test_rejects_identical_noisy_and_clean_radiance_pairs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            scenes = self.make_dataset(root)
+            relative = scenes[0]["tiles"][0]["file"]
+            scenes[0]["tiles"][0]["sha256"] = self.write_tile(
+                root, relative, level=0.30, identical_pair=True
+            )
+            self.write_manifest(root, scenes)
+            with self.assertRaisesRegex(RuntimeError, "identical or too close"):
+                audit_rt_denoise_dataset(root)
 
     def test_rejects_source_group_leakage_between_splits(self):
         with tempfile.TemporaryDirectory() as temp:
