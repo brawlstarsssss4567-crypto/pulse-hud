@@ -1,8 +1,10 @@
-"""Original compact PULSE x2 RGB reconstruction network."""
+"""PULSE x2 v2 reconstruction network: residual trunk + sub-pixel upsampling."""
 import torch
 from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
+
+MODEL_ARCHITECTURE_VERSION = 2
 
 
 class ResidualBlock(nn.Module):
@@ -10,27 +12,35 @@ class ResidualBlock(nn.Module):
         super().__init__()
         self.layers = nn.Sequential(
             nn.Conv2d(channels, channels, 3, padding=1),
-            nn.ReLU(inplace=True),
+            nn.ReLU(inplace=False),
             nn.Conv2d(channels, channels, 3, padding=1),
         )
 
     def forward(self, value: torch.Tensor) -> torch.Tensor:
-        return value + 0.2 * self.layers(value)
+        return value + 0.1 * self.layers(value)
 
 
 class PULSEReconstructionNet(nn.Module):
-    """Fixed ABI: NCHW RGB 64x64 in, NCHW RGB 128x128 out.
+    """NCHW RGB x2 model with a bicubic base and learned high-frequency residual.
 
-    The bicubic image is a stable base; the learned residual restores details.
-    Zero-initializing the residual head makes an untrained model exactly equal
-    to the bicubic baseline, so random initialization cannot damage the image.
+    The low-resolution trunk learns context before a sub-pixel (PixelShuffle)
+    upsampling stage. A zero-initialized output head guarantees that a fresh
+    checkpoint is exactly the bicubic baseline until training changes it.
     """
 
-    def __init__(self, channels: int = 48, blocks: int = 6) -> None:
+    def __init__(self, channels: int = 48, blocks: int = 12) -> None:
         super().__init__()
+        if channels < 8 or blocks < 1:
+            raise ValueError("channels must be >= 8 and blocks must be positive")
         self.stem = nn.Conv2d(3, channels, 3, padding=1)
         self.body = nn.Sequential(*(ResidualBlock(channels) for _ in range(blocks)))
         self.body_tail = nn.Conv2d(channels, channels, 3, padding=1)
+        self.upsample = nn.Sequential(
+            nn.Conv2d(channels, channels * 4, 3, padding=1),
+            nn.PixelShuffle(2),
+            nn.LeakyReLU(negative_slope=0.1, inplace=False),
+        )
+        self.refine = nn.Conv2d(channels, channels, 3, padding=1)
         self.output = nn.Conv2d(channels, 3, 3, padding=1)
         self.gradient_checkpointing = False
         nn.init.zeros_(self.output.weight)
@@ -41,6 +51,11 @@ class PULSEReconstructionNet(nn.Module):
         self.gradient_checkpointing = bool(enabled)
 
     def forward(self, low_resolution: torch.Tensor) -> torch.Tensor:
+        if low_resolution.ndim != 4 or low_resolution.shape[1] != 3:
+            raise ValueError("Expected NCHW RGB input.")
+        if low_resolution.shape[-2] < 1 or low_resolution.shape[-1] < 1:
+            raise ValueError("Input image dimensions must be positive.")
+
         base = F.interpolate(
             low_resolution,
             scale_factor=2.0,
@@ -53,7 +68,8 @@ class PULSEReconstructionNet(nn.Module):
                 features = checkpoint(block, features, use_reentrant=False)
         else:
             features = self.body(features)
-        features = self.body_tail(features)
-        features = F.interpolate(features, size=base.shape[-2:], mode="bilinear", align_corners=False)
-        residual = 0.1 * torch.tanh(self.output(features))
+        features = features + self.body_tail(features)
+        features = self.upsample(features)
+        features = F.leaky_relu(self.refine(features), negative_slope=0.1)
+        residual = 0.1 * self.output(features)
         return torch.clamp(base + residual, 0.0, 1.0)

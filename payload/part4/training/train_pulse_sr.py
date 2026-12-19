@@ -19,7 +19,7 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
 from audit_dataset import audit_dataset
-from model import PULSEReconstructionNet
+from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
@@ -410,6 +410,12 @@ def main() -> None:
         saved = torch.load(args.resume, map_location="cpu", weights_only=False)
         if saved.get("schema_version") != 1:
             parser.error("Resume checkpoint uses an unsupported state schema.")
+        saved_architecture_version = int(saved.get("model_architecture_version", 1))
+        if saved_architecture_version != MODEL_ARCHITECTURE_VERSION:
+            parser.error(
+                f"Resume checkpoint uses model architecture v{saved_architecture_version}; "
+                f"current code uses v{MODEL_ARCHITECTURE_VERSION}. Start with --fresh to train v2."
+            )
         saved_effective_batch = saved.get("effective_batch_size")
         requested_effective_batch = args.batch_size * args.gradient_accumulation_steps
         if saved_effective_batch is not None and int(saved_effective_batch) != requested_effective_batch:
@@ -580,6 +586,7 @@ def main() -> None:
 
         resume_state = {
             "schema_version": 1,
+            "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
             "batch_size": args.batch_size,
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
@@ -608,6 +615,7 @@ def main() -> None:
         atomic_torch_save(resume_state, args.output / "last_training_state.pt")
         metadata = {
             "architecture": "PULSEReconstructionNet-x2",
+            "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
             "dataset_provenance": args.dataset_provenance.strip(),
             "dataset_audit": "dataset_audit.json",
             "dataset_audit_sha256": audit_hash,

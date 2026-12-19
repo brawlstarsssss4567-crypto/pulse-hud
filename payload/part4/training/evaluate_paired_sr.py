@@ -162,7 +162,7 @@ def evaluate(
     import torch
     from torch.nn import functional as F
 
-    from model import PULSEReconstructionNet
+    from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
 
     if len(provenance.strip()) < 12:
         raise RuntimeError("Evaluation provenance must identify the benchmark and its licence.")
@@ -223,6 +223,7 @@ def evaluate(
     report = {
         "schema_version": 1,
         "model": "PULSEReconstructionNet-x2",
+        "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
         "checkpoint_sha256": sha256_file(checkpoint),
         "dataset_provenance": provenance.strip(),
         "device": str(device),

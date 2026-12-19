@@ -7,6 +7,7 @@ from typing import Any
 
 MIN_BENCHMARK_IMAGES = 100
 MIN_GAIN_DB = 0.05
+MIN_ABSOLUTE_PSNR_DB = 35.0
 MIN_SSIM_GAIN = 0.0
 MIN_TRAIN_IMAGES = 1_000_000
 MIN_P10_IMAGE_GAIN_DB = -0.50
@@ -103,6 +104,8 @@ def assess_quality_gate(
     result = {
         "images": images,
         "gain_db": gain,
+        "absolute_psnr_db": pulse,
+        "minimum_absolute_psnr_db": MIN_ABSOLUTE_PSNR_DB,
         "ssim_gain": ssim_gain,
         "p10_image_gain_db": p10_image_gain,
         "p10_image_ssim_gain": p10_image_ssim_gain,
@@ -126,6 +129,8 @@ def assess_quality_gate(
         return {"status": "INSUFFICIENT_TRAINING_SCALE", **result}
     if images < min_images or validation_unique < min_images or images != validation_unique:
         return {"status": "INSUFFICIENT_VALIDATION_COVERAGE", **result}
+    if pulse < MIN_ABSOLUTE_PSNR_DB:
+        return {"status": "BELOW_TARGET_PSNR", **result}
 
     scene_quality_ok = (
         p10_image_gain >= MIN_P10_IMAGE_GAIN_DB

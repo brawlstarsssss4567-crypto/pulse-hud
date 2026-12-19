@@ -12,8 +12,8 @@ class QualityGateTests(unittest.TestCase):
             "tile_size": 64,
             "checkpoint_sha256": "a" * 64,
             "images_evaluated": 136,
-            "pulse_global_psnr_db": 31.2,
-            "bicubic_global_psnr_db": 31.0,
+            "pulse_global_psnr_db": 35.2,
+            "bicubic_global_psnr_db": 35.0,
             "pulse_mean_ssim": 0.91,
             "bicubic_mean_ssim": 0.90,
             "p10_image_gain_db": -0.05,
@@ -41,6 +41,20 @@ class QualityGateTests(unittest.TestCase):
         self.assertAlmostEqual(result["gain_db"], 0.2)
         self.assertAlmostEqual(result["ssim_gain"], 0.01)
         self.assertEqual(result["train_images"], MIN_TRAIN_IMAGES)
+
+    def test_blocks_absolute_psnr_below_35_db_target(self):
+        metrics = self.metrics()
+        metrics["pulse_global_psnr_db"] = 34.999
+        metrics["bicubic_global_psnr_db"] = 34.8
+        self.assertEqual(
+            assess_quality_gate(metrics, "a" * 64, self.training())["status"],
+            "BELOW_TARGET_PSNR",
+        )
+
+    def test_reports_absolute_psnr_target(self):
+        result = assess_quality_gate(self.metrics(), "a" * 64, self.training())
+        self.assertEqual(result["absolute_psnr_db"], 35.2)
+        self.assertEqual(result["minimum_absolute_psnr_db"], 35.0)
 
     def test_blocks_small_training_pilot(self):
         training = self.training()

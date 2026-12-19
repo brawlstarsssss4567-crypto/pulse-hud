@@ -8,11 +8,23 @@ except ImportError:
     F = None
 
 if torch is not None:
-    from model import PULSEReconstructionNet
+    from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
 
 
 @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
 class PULSEReconstructionModelTests(unittest.TestCase):
+    def test_v2_architecture_has_deeper_residual_trunk_and_subpixel_upsampling(self):
+        model = PULSEReconstructionNet()
+        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 2)
+        self.assertEqual(len(model.body), 12)
+        self.assertIsInstance(model.upsample[1], torch.nn.PixelShuffle)
+
+    def test_rejects_invalid_architecture_dimensions(self):
+        with self.assertRaisesRegex(ValueError, "channels"):
+            PULSEReconstructionNet(channels=4)
+        with self.assertRaisesRegex(ValueError, "blocks"):
+            PULSEReconstructionNet(blocks=0)
+
     def test_zero_initialized_residual_matches_bicubic_baseline(self):
         torch.manual_seed(7)
         model = PULSEReconstructionNet().eval()
