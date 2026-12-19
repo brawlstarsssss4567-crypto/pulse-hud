@@ -15,6 +15,8 @@ test('ONNX Runtime Android dependency and native signed-model runner are wired',
   assert.ok(native.includes('options.addXnnpack'));
   assert.ok(native.includes('SHA256withECDSA'));
   assert.ok(native.includes('SHA-256'));
+  assert.ok(native.includes('trainingSampleUnit'));
+  assert.ok(native.includes('datasetAuditSha256'));
   assert.ok(native.includes('runX2Tile'));
   assert.ok(native.includes('runX2TileInto'));
   assert.ok(native.includes('inputBuffer = ByteBuffer.allocateDirect'));
