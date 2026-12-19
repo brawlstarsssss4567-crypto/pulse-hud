@@ -66,7 +66,11 @@ class ActiveLearningReplaySampler(Sampler[int]):
 
     @property
     def replay_enabled(self) -> bool:
-        return self.current_epoch > self.warmup_epochs and self.replay_fraction > 0.0
+        return (
+            self.current_epoch > self.warmup_epochs
+            and self.replay_fraction > 0.0
+            and bool(self.observed.any())
+        )
 
     @property
     def replay_count(self) -> int:
