@@ -127,6 +127,8 @@ def sha256_file(path: Path) -> str:
 def audit_video_sources(data: Path, provenance: str) -> dict[str, Any]:
     report = audit_dataset(data, provenance)
     groups = report.get("source_groups")
+    if groups is None:
+        raise RuntimeError("Source-group manifest is required for leakage-safe frame interpolation training.")
     if not isinstance(groups, dict) or groups.get("source_group_overlap") != 0:
         raise RuntimeError("Frame interpolation requires a verified whole-source-video train/val split.")
     return report

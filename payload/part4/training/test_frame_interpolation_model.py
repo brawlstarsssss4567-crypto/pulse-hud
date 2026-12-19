@@ -3,11 +3,16 @@ from __future__ import annotations
 
 import unittest
 
-import torch
+try:
+    import torch
+except ImportError:
+    torch = None
 
-from frame_interpolation_model import PULSEFrameInterpolationNet
+if torch is not None:
+    from frame_interpolation_model import PULSEFrameInterpolationNet
 
 
+@unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
 class FrameInterpolationModelTests(unittest.TestCase):
     def test_zero_initialized_model_matches_linear_blend(self) -> None:
         torch.manual_seed(7)

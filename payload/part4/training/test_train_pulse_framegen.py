@@ -9,9 +9,17 @@ from pathlib import Path
 
 from PIL import Image
 
-from train_pulse_framegen import VideoFrameTriplets, audit_video_sources
+try:
+    import torch
+    import numpy  # noqa: F401
+except ImportError:
+    torch = None
+
+if torch is not None:
+    from train_pulse_framegen import VideoFrameTriplets, audit_video_sources
 
 
+@unittest.skipIf(torch is None, "PyTorch/NumPy are installed only in the model-training workflow")
 class FrameGenerationDatasetTests(unittest.TestCase):
     def create_split(self, root: Path, split: str, source_id: str, offset: int) -> str:
         clip = root / split / source_id
