@@ -90,5 +90,8 @@ void main() {
     bool occluded = rayQueryGetIntersectionTypeEXT(query, true)
         != gl_RayQueryCommittedIntersectionNoneEXT;
     float visibility = occluded ? 0.0 : 1.0;
-    imageStore(shadowVisibility, pixel, vec4(vec3(visibility * intensity), visibility));
+    // Intensity controls shadow strength, not the brightness of already-lit pixels.
+    // Unoccluded surfaces stay at 1.0; occluded surfaces move toward 1.0-intensity.
+    float shadowFactor = 1.0 - (1.0 - visibility) * intensity;
+    imageStore(shadowVisibility, pixel, vec4(vec3(shadowFactor), visibility));
 }
