@@ -625,7 +625,9 @@ def main() -> None:
                 l1 = F.l1_loss(prediction_fp32, target_fp32)
                 mse = F.mse_loss(prediction_fp32, target_fp32)
                 edges = edge_loss(prediction_fp32, target_fp32)
-                loss = combine_training_losses(\n                    l1, mse, edges, args.loss_profile, args.mse_weight, args.edge_weight\n                )
+                loss = combine_training_losses(
+                    l1, mse, edges, args.loss_profile, args.mse_weight, args.edge_weight
+                )
             # Keep each sample equally weighted, including a short final batch.
             scaler.scale(loss * (batch_samples / window_samples)).backward()
             if should_optimizer_step:
