@@ -179,13 +179,17 @@ def render_pass_set(
     return output_folder
 
 
-def convert_world_normals_to_view_space(camera: Any, normals: np.ndarray) -> np.ndarray:
-    """Convert Cycles world-space normals into the camera's local view basis."""
+def _world_to_view_rotation(camera: Any) -> np.ndarray:
     rotation = camera.matrix_world.to_quaternion().inverted().to_matrix()
-    world_to_view = np.asarray(
+    return np.asarray(
         [[float(rotation[row][column]) for column in range(3)] for row in range(3)],
         dtype=np.float32,
     )
+
+
+def convert_world_normals_to_view_space(camera: Any, normals: np.ndarray) -> np.ndarray:
+    """Convert Cycles world-space normals into the camera's local view basis."""
+    world_to_view = _world_to_view_rotation(camera)
     view = normals.reshape(-1, 3) @ world_to_view.T
     lengths = np.linalg.norm(view, axis=1, keepdims=True)
     invalid = lengths[:, 0] < 1e-8
@@ -194,6 +198,18 @@ def convert_world_normals_to_view_space(camera: Any, normals: np.ndarray) -> np.
     # Background pixels have no surface normal; use the neutral forward guide.
     view[invalid] = np.array([0.0, 0.0, 1.0], dtype=np.float32)
     return view.reshape(normals.shape).astype(np.float32, copy=False)
+
+
+def convert_world_positions_to_view_depth(
+    camera: Any, positions: np.ndarray, depth_far: float
+) -> np.ndarray:
+    """Convert world-space surface positions into positive camera-space Z depth."""
+    world_to_view = _world_to_view_rotation(camera)
+    view_positions = positions.reshape(-1, 3) @ world_to_view.T
+    depth = -view_positions[:, 2].reshape(positions.shape[0], positions.shape[1], 1)
+    has_surface = np.linalg.norm(positions, axis=2, keepdims=True) > 1e-8
+    depth = np.where(has_surface, np.maximum(depth, 0.0), depth_far)
+    return (np.clip(depth, 0.0, depth_far) / depth_far).astype(np.float32, copy=False)
 
 
 def read_and_prepare_passes(
@@ -209,7 +225,7 @@ def read_and_prepare_passes(
         bpy, scene, raw_root, "noisy", args.noisy_spp, args.seed,
         [
             ("noisy_color", "Image", "RGB"),
-            ("linear_depth", "Depth", "BW"),
+            ("world_positions", "Position", "RGB"),
             ("world_normals", "Normal", "RGB"),
             ("diffuse_albedo", "DiffCol", "RGB"),
         ],
@@ -220,15 +236,14 @@ def read_and_prepare_passes(
     )
 
     noisy = read_blender_exr(bpy, find_output(noisy_dir / "noisy_color", "noisy_color_"), 3)
-    depth = read_blender_exr(
-        bpy, find_output(noisy_dir / "linear_depth", "linear_depth_"), 1,
-        allow_nonfinite=True,
+    world_positions = read_blender_exr(
+        bpy, find_output(noisy_dir / "world_positions", "world_positions_"), 3
     )
     world_normals = read_blender_exr(bpy, find_output(noisy_dir / "world_normals", "world_normals_"), 3)
     albedo = read_blender_exr(bpy, find_output(noisy_dir / "diffuse_albedo", "diffuse_albedo_"), 3)
     clean = read_blender_exr(bpy, find_output(clean_dir / "clean_color", "clean_color_"), 3)
 
-    arrays = (noisy, depth, world_normals, albedo, clean)
+    arrays = (noisy, world_positions, world_normals, albedo, clean)
     shapes = {array.shape for array in arrays}
     if len(shapes) != 1:
         raise RuntimeError(f"Render pass dimensions do not match: {[array.shape for array in arrays]}")
@@ -247,10 +262,7 @@ def read_and_prepare_passes(
     if any(not np.isfinite(array).all() for array in (noisy, clean, normals, albedo)):
         raise RuntimeError("A color, normal or albedo render pass contains non-finite values.")
 
-    depth = np.nan_to_num(depth, nan=args.depth_far, posinf=args.depth_far, neginf=0.0)
-    if not np.isfinite(depth).all():
-        raise RuntimeError("Depth pass could not be sanitized to finite values.")
-    depth = np.clip(depth, 0.0, args.depth_far) / args.depth_far
+    depth = convert_world_positions_to_view_depth(camera, world_positions, args.depth_far)
     normals = convert_world_normals_to_view_space(camera, world_normals)
     albedo = np.clip(albedo, 0.0, 1.0)
     return (
@@ -362,7 +374,7 @@ def main() -> None:
 
     view_layer = bpy.context.view_layer
     view_layer.use_pass_combined = True
-    view_layer.use_pass_z = True
+    view_layer.use_pass_position = True
     view_layer.use_pass_normal = True
     view_layer.use_pass_diffuse_color = True
 
