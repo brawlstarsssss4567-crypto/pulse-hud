@@ -19,25 +19,27 @@ def digest(path: Path) -> str:
 
 
 class RTDenoiseDatasetAuditTests(unittest.TestCase):
-    def write_tile(self, root: Path, relative: str, *, bad_shape: bool = False) -> str:
+    def write_tile(
+        self, root: Path, relative: str, *, bad_shape: bool = False, level: float = 0.30
+    ) -> str:
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         size = 32 if bad_shape else 64
         np.savez_compressed(
             path,
-            noisy_color=np.full((size, size, 3), 0.30, dtype=np.float32),
-            clean_color=np.full((64, 64, 3), 0.35, dtype=np.float32),
-            linear_depth=np.full((64, 64, 1), 0.50, dtype=np.float32),
+            noisy_color=np.full((size, size, 3), level, dtype=np.float32),
+            clean_color=np.full((64, 64, 3), min(level + 0.05, 0.95), dtype=np.float32),
+            linear_depth=np.full((64, 64, 1), min(level + 0.20, 0.95), dtype=np.float32),
             view_normals=np.broadcast_to(
                 np.array([0.0, 0.0, 1.0], dtype=np.float32), (64, 64, 3)
             ).copy(),
-            diffuse_albedo=np.full((64, 64, 3), 0.5, dtype=np.float32),
+            diffuse_albedo=np.full((64, 64, 3), min(level + 0.30, 0.95), dtype=np.float32),
         )
         return digest(path)
 
     def make_scene(self, root: Path, scene_id: str, split: str, offset: int) -> dict:
         relative = f"{split}/{scene_id}/tile-0001.npz"
-        tile_hash = self.write_tile(root, relative)
+        tile_hash = self.write_tile(root, relative, level=0.25 + 0.05 * offset)
         return {
             "scene_id": scene_id,
             "source_group_id": f"source-{scene_id}",
