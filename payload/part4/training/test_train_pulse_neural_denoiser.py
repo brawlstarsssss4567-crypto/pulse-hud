@@ -73,7 +73,7 @@ class RTDenoiseTileDatasetTests(unittest.TestCase):
                 RTDenoiseTileDataset(root, "test-hidden", 1.0)
             with self.assertRaises(ValueError):
                 RTDenoiseTileDataset(root, "train", 0.0)
-            with self.assertRaises(RuntimeError):
+            with self.assertRaisesRegex(ValueError, "split must be train"):
                 RTDenoiseTileDataset(root, "missing-split", 1.0)
 
 
