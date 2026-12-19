@@ -61,8 +61,21 @@ inline bool validModelManifest(const ModelManifest& model) {
         || model.maxTensorBytes > kMaxModelBytes || model.inputWidth == 0
         || model.inputHeight == 0 || model.inputWidth > kMaxTensorDimension
         || model.inputHeight > kMaxTensorDimension || model.inputChannels == 0
-        || model.inputChannels > 4 || model.precision == Precision::Unknown || model.sha256.size() != 64)
+        || model.inputChannels > 4 || model.sha256.size() != 64)
         return false;
+
+    // Reject unsupported enum values and manifests whose declared tensor budget
+    // cannot even hold the input tensor for the selected precision.
+    std::uint64_t bytesPerElement = 0;
+    switch (model.precision) {
+        case Precision::Int8: bytesPerElement = 1; break;
+        case Precision::Float16: bytesPerElement = 2; break;
+        case Precision::Float32: bytesPerElement = 4; break;
+        default: return false;
+    }
+    const std::uint64_t requiredInputBytes = static_cast<std::uint64_t>(model.inputWidth)
+        * model.inputHeight * model.inputChannels * bytesPerElement;
+    if (requiredInputBytes == 0 || requiredInputBytes > model.maxTensorBytes) return false;
     for (char c : model.modelId) {
         const bool allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
             || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
