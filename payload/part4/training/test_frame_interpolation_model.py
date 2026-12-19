@@ -73,8 +73,8 @@ class FrameInterpolationModelTests(unittest.TestCase):
         frame0 = torch.rand(1, 3, 35, 39)
         frame2 = torch.rand(1, 3, 35, 39)
         _, motion = model.forward_with_motion(frame0, frame2)
-        self.assertLessEqual(float(motion["flow_to_frame0"].abs().max()), 12.0)
-        self.assertLessEqual(float(motion["flow_to_frame2"].abs().max()), 12.0)
+        self.assertLessEqual(float(motion["flow_to_frame0"].abs().max().detach()), 12.0)
+        self.assertLessEqual(float(motion["flow_to_frame2"].abs().max().detach()), 12.0)
 
     def test_rejects_mismatched_frames(self) -> None:
         model = PULSEFrameInterpolationNet()
