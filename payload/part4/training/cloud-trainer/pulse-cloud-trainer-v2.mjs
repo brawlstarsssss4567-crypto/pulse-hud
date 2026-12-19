@@ -41,6 +41,13 @@ function resetPrepared() {
   $("copyReportBtn").disabled = true;
   if ($("statReady")) $("statReady").textContent = "—";
 }
+function cleanupPreviews() {
+  const keep = new Set(state.currentRows.map(item => item.key));
+  for (const key of state.selected.keys()) keep.add(key);
+  for (const [key, url] of state.previewUrls) {
+    if (!keep.has(key)) { URL.revokeObjectURL(url); state.previewUrls.delete(key); }
+  }
+}
 function makePreview(item) {
   if (!state.previewUrls.has(item.key)) state.previewUrls.set(item.key, URL.createObjectURL(item.blob));
   return state.previewUrls.get(item.key);
@@ -280,6 +287,7 @@ async function loadSamples() {
       }
     }
     state.currentRows = state.currentRows.slice(-96);
+    cleanupPreviews();
     setProgress(100, "Получено " + accepted + " новых изображений");
     $("galleryCount").textContent = state.currentRows.length + " изображений · " + formatBytes(state.loader.stats.sessionBytes) + " сетевых данных";
     $("statSize").textContent = formatBytes(state.loader.stats.sessionBytes);
