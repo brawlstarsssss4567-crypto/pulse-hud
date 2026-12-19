@@ -182,12 +182,17 @@ def restore_training_scheduler(
         raise ValueError("A resumed training run cannot reduce its previous epoch target.")
 
     if target_epochs == saved_planned_epochs:
+        current_lrs = [float(group["lr"]) for group in optimizer.param_groups]
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
             optimizer,
             T_max=int(saved_state.get("T_max", target_epochs)),
             eta_min=float(saved_state.get("eta_min", base_learning_rate * 0.10)),
         )
         scheduler.load_state_dict(saved_state)
+        # Scheduler construction performs an initial step. Restore the exact
+        # optimizer LR from its checkpoint so a normal resume does not jump.
+        for group, learning_rate in zip(optimizer.param_groups, current_lrs):
+            group["lr"] = learning_rate
         return scheduler, False
 
     completed_epochs = int(saved_state.get("last_epoch", 0))
