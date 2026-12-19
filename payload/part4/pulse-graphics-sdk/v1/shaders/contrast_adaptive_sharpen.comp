@@ -1,5 +1,5 @@
 #version 450
-// PULSE Reconstruction detail pass. Run after spatial/temporal reconstruction.
+// PULSE Reconstruction contrast-adaptive sharpening detail pass; run after reconstruction.
 layout(local_size_x=8,local_size_y=8,local_size_z=1) in;
 layout(binding=0) uniform sampler2D reconstructedColor;
 layout(rgba16f,binding=1) writeonly uniform image2D sharpenedColor;

@@ -20,6 +20,7 @@ void main(){
     vec3 center=reconstructViewPosition(uv,depth),n=normalize(texelFetch(viewNormal,p,0).xyz);
     int count=int(clamp(params.settings.y,4.0,24.0));
     float radiusUv=clamp(params.settings.x,0.0005,0.25),aspect=max(params.settings.z,0.1);
+    float maxViewDistance=max(centerDepth*radiusUv*4.0,0.1);
     float rotation=fract(sin(dot(vec2(p),vec2(12.9898,78.233)))*43758.5453)*6.2831853;
     vec3 sum=vec3(0);float total=0.0;
     for(int i=0;i<24;++i){
@@ -32,10 +33,10 @@ void main(){
         vec3 sn=normalize(texture(viewNormal,sampleUv).xyz);
         vec3 sp=reconstructViewPosition(sampleUv,sampleDepth),delta=sp-center;
         float d=length(delta);
-        if(d<0.0001||d>max(radiusUv*4000.0,0.1))continue;
+        if(d<0.0001||d>maxViewDistance)continue;
         vec3 dir=delta/d;
         float geometry=max(dot(n,dir),0.0)*max(dot(sn,-dir),0.0);
-        float range=1.0-smoothstep(0.0,max(radiusUv*4000.0,0.1),abs(depth-sampleDepth));
+        float range=1.0-smoothstep(0.0,maxViewDistance,abs(depth-sampleDepth));
         float w=geometry*range/max(d*d,0.01);
         sum+=texture(sceneColor,sampleUv).rgb*w;total+=w;
     }
