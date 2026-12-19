@@ -2,20 +2,6 @@ name: PULSE Black Hole — Internal Four-Part Update Verification
 
 on:
   workflow_dispatch:
-    inputs:
-      training_mode:
-        description: Build normally or run full PULSE x2 GPU training before internal Android verification
-        required: true
-        default: source_only
-        type: choice
-        options:
-          - source_only
-          - full_gpu
-      gpu_runner_label:
-        description: Configured GPU larger-runner name or self-hosted runner label (required for full_gpu)
-        required: false
-        default: ""
-        type: string
   push:
     branches: [pulse-black-hole-foundation]
     paths:
@@ -34,11 +20,11 @@ concurrency:
 
 jobs:
   train-pulse-x2:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.training_mode == 'full_gpu' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.PULSE_GPU_RUNNER_LABEL != '' }}
     uses: ./.github/workflows/pulse-model-training.yml
     with:
       profile: full_gpu
-      gpu_runner_label: ${{ inputs.gpu_runner_label }}
+      gpu_runner_label: ${{ vars.PULSE_GPU_RUNNER_LABEL }}
     secrets: inherit
 
   verify:
@@ -53,6 +39,12 @@ jobs:
     steps:
       - name: Checkout coordinated update branch
         uses: actions/checkout@v4
+
+      - name: Explain source-only verification when no GPU runner is configured
+        if: ${{ github.event_name == 'workflow_dispatch' && vars.PULSE_GPU_RUNNER_LABEL == '' }}
+        shell: bash
+        run: |
+          echo "::notice::PULSE_GPU_RUNNER_LABEL is not configured. This run verifies the source and APK without training or bundling PULSE x2. Configure a real GPU runner label and rerun to start full training."
 
       - name: Restore audited Astra 3.2 migration baseline
         shell: bash
@@ -153,14 +145,14 @@ jobs:
           test -f pulsehud_work/tests/gaming-engine.test.mjs
 
       - name: Download signed PULSE x2 model package
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.training_mode == 'full_gpu' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && vars.PULSE_GPU_RUNNER_LABEL != '' }}
         uses: actions/download-artifact@v4
         with:
           name: pulse-graphics-x2-${{ github.run_id }}
           path: /tmp/pulse-training-artifact
 
       - name: Verify and stage signed PULSE x2 package for Android
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.training_mode == 'full_gpu' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && vars.PULSE_GPU_RUNNER_LABEL != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -436,7 +428,7 @@ jobs:
             fi
           done
 
-          if [ "${{ inputs.training_mode }}" = "full_gpu" ]; then
+          if [ -n "${{ vars.PULSE_GPU_RUNNER_LABEL }}" ]; then
             unzip -p "$APK" assets/pulse-models/manifest.json > /tmp/pulse-model-manifest.json
             unzip -p "$APK" assets/pulse-models/model.onnx > /tmp/pulse-model.onnx
             unzip -p "$APK" assets/pulse-models/manifest.sig > /tmp/pulse-model-manifest.sig.b64
