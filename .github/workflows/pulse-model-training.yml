@@ -231,7 +231,7 @@ jobs:
             --private-key "$key"
           rm -f "$key"
           test -s "$MODEL_ARTIFACTS/model/manifest.sig"
-          test -s "$MODEL_ARTIFACTS/model/public-key.pem"
+          test -s "$MODEL_ARTIFACTS/model/keys/pulse-reconstruction-public.der"
 
       - name: Upload training artifacts only, never raw dataset or APK
         if: always()
