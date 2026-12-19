@@ -35,6 +35,57 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         self.assertIsNotNone(model.output.weight.grad)
         self.assertGreater(float(model.output.weight.grad.abs().sum()), 0.0)
 
+    def test_resume_can_extend_epoch_target_with_a_new_cosine_phase(self):
+        from train_pulse_sr import restore_training_scheduler
+
+        model = torch.nn.Linear(2, 2)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4)
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=20, eta_min=2e-5
+        )
+        for _ in range(20):
+            optimizer.step()
+            scheduler.step()
+        previous_lr = optimizer.param_groups[0]["lr"]
+        restored, extended = restore_training_scheduler(
+            optimizer, scheduler.state_dict(), 20, 40, 2e-4
+        )
+        self.assertTrue(extended)
+        self.assertEqual(restored.T_max, 20)
+        self.assertEqual(restored.last_epoch, 0)
+        self.assertGreater(optimizer.param_groups[0]["lr"], previous_lr)
+        restart_lr = optimizer.param_groups[0]["lr"]
+        optimizer.step()
+        restored.step()
+        self.assertLess(optimizer.param_groups[0]["lr"], restart_lr)
+
+    def test_resume_same_epoch_target_restores_existing_schedule(self):
+        from train_pulse_sr import restore_training_scheduler
+
+        model = torch.nn.Linear(2, 2)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4)
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=20, eta_min=2e-5
+        )
+        for _ in range(7):
+            optimizer.step()
+            scheduler.step()
+        state = scheduler.state_dict()
+        restored, extended = restore_training_scheduler(optimizer, state, 20, 20, 2e-4)
+        self.assertFalse(extended)
+        self.assertEqual(restored.state_dict(), state)
+
+    def test_resume_rejects_reducing_epoch_target(self):
+        from train_pulse_sr import restore_training_scheduler
+
+        model = torch.nn.Linear(2, 2)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4)
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=40, eta_min=2e-5
+        )
+        with self.assertRaisesRegex(ValueError, "cannot reduce"):
+            restore_training_scheduler(optimizer, scheduler.state_dict(), 40, 20, 2e-4)
+
 
 if __name__ == "__main__":
     unittest.main()
