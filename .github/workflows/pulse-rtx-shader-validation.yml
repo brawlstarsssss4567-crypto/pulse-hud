@@ -1,0 +1,43 @@
+name: PULSE RTX shader validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - pulse-black-hole-foundation
+    paths:
+      - "payload/part4/pulse-graphics-sdk/v1/shaders/denoise.comp"
+      - "payload/part4/pulse-graphics-sdk/v1/shaders/denoise_atrous.comp"
+      - ".github/workflows/pulse-rtx-shader-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  compile-denoisers:
+    name: Compile and validate PULSE denoising compute shaders
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PULSE branch
+        uses: actions/checkout@v4
+
+      - name: Install GLSL and SPIR-V validators
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes glslang-tools spirv-tools
+
+      - name: Compile depth-only and guided à-trous denoisers
+        shell: bash
+        run: |
+          set -euo pipefail
+          shader_dir="payload/part4/pulse-graphics-sdk/v1/shaders"
+          for shader in denoise.comp denoise_atrous.comp; do
+            input="$shader_dir/$shader"
+            output="$RUNNER_TEMP/${shader}.spv"
+            test -s "$input"
+            glslangValidator -V --target-env vulkan1.1 -S comp "$input" -o "$output"
+            spirv-val --target-env vulkan1.1 "$output"
+            echo "Validated $shader"
+          done
