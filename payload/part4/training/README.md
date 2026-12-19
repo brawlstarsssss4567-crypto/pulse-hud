@@ -147,3 +147,8 @@ The SR trainer now performs prioritized replay without sacrificing coverage:
 The defaults are configurable with --active-learning-replay-fraction, --active-learning-warmup-epochs, --active-learning-ema-decay, and --active-learning-difficulty-power. Set replay fraction to 0 to disable extra replay while retaining normal shuffled full-coverage training.
 
 This is a training-schedule improvement, not a guaranteed PSNR increase. Its value must be measured on the fixed independent benchmark, with 35.0 dB still required by the production gate.
+
+
+### FrameGen active-learning integration
+
+FrameGen uses the same sampler over source-isolated frame triplets. The base pass covers every triplet once; after warm-up, an additional replay pool is weighted by per-triplet motion-weighted reconstruction MSE. The replay therefore focuses on difficult moving content without dropping any training triplet. Per-triplet error EMA, observed masks and sampler configuration are saved in the FrameGen resume checkpoint. The validation loader remains sequential and is never used to assign training priorities.
