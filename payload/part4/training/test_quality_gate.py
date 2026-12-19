@@ -44,10 +44,10 @@ class QualityGateTests(unittest.TestCase):
         training["train_images_used"] = 128
         training["train_images_audited"] = 128
         training["epochs"] = 1
-        self.assertEqual(
-            assess_quality_gate(self.metrics(), "a" * 64, training)["status"],
-            "INSUFFICIENT_TRAINING_SCALE",
-        )
+        result = assess_quality_gate(self.metrics(), "a" * 64, training)
+        self.assertEqual(result["status"], "INSUFFICIENT_TRAINING_SCALE")
+        self.assertAlmostEqual(result["gain_db"], 0.2)
+        self.assertAlmostEqual(result["ssim_gain"], 0.01)
 
     def test_blocks_duplicate_inflated_file_count(self):
         training = self.training()
