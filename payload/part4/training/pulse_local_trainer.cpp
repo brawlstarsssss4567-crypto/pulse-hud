@@ -470,42 +470,61 @@ void drawTrainerBackground(HDC hdc, int width, int height) {
     Graphics graphics(hdc);
     graphics.SetSmoothingMode(SmoothingModeAntiAlias);
     graphics.SetCompositingQuality(CompositingQualityHighQuality);
-    SolidBrush background(Color(255, 11, 14, 19));
+    SolidBrush background(Color(255, 10, 13, 18));
     graphics.FillRectangle(&background, 0, 0, width, height);
 
-    // Low-contrast ambient glow keeps the interface dark without reducing readability.
-    SolidBrush ambient(Color(12, 234, 91, 48));
-    graphics.FillEllipse(&ambient, width - 260, -30, 240, 240);
-    roundedRect(graphics, RectF(20, 106, static_cast<REAL>(width - 40), static_cast<REAL>(height - 126)),
-        18.0f, Color(255, 17, 22, 29));
+    // Restrained orange ambient light; all content remains on a neutral dark surface.
+    SolidBrush ambient(Color(20, 230, 91, 48));
+    graphics.FillEllipse(&ambient, width - 260, -65, 250, 210);
+    Pen headerLine(Color(255, 48, 57, 68), 1.0f);
+    graphics.DrawLine(&headerLine, 24, 112, width - 24, 112);
+    Pen accent(Color(255, 238, 100, 54), 3.0f);
+    graphics.DrawLine(&accent, 24, 110, 178, 110);
 
-    int rightW = 318;
-    int gap = 18;
-    int leftW = width - 48 - rightW - gap;
-    int rightX = 24 + leftW + gap;
-    int logY = 480;
-    int logH = std::max(160, height - 504);
-    roundedRect(graphics, RectF(24, 112, static_cast<REAL>(leftW), 142), 14.0f, Color(255, 24, 30, 39));
-    roundedRect(graphics, RectF(24, 268, static_cast<REAL>(leftW), 198), 14.0f, Color(255, 24, 30, 39));
-    roundedRect(graphics, RectF(24, static_cast<REAL>(logY), static_cast<REAL>(leftW), static_cast<REAL>(logH)),
-        14.0f, Color(255, 24, 30, 39));
-    roundedRect(graphics, RectF(static_cast<REAL>(rightX), 112, static_cast<REAL>(rightW), 190), 14.0f, Color(255, 24, 30, 39));
-    roundedRect(graphics, RectF(static_cast<REAL>(rightX), 314, static_cast<REAL>(rightW),
-        static_cast<REAL>(std::max(300, height - 338))), 14.0f, Color(255, 24, 30, 39));
+    const int margin = 24;
+    const int rightW = 340;
+    const int gap = 18;
+    const int leftW = std::max(540, width - margin * 2 - rightW - gap);
+    const int rightX = margin + leftW + gap;
+    const REAL left = static_cast<REAL>(margin);
+    const REAL right = static_cast<REAL>(rightX);
+    const REAL leftWidth = static_cast<REAL>(leftW);
+    const REAL rightWidth = static_cast<REAL>(rightW);
+    const Color card(255, 22, 28, 36);
 
-    // Accent strokes.
-    Pen accent(Color(255, 242, 111, 58), 3.0f);
-    graphics.DrawLine(&accent, 24, 93, std::min(width - 24, 540), 93);
-    Pen subtle(Color(255, 47, 57, 70), 1.0f);
-    graphics.DrawLine(&subtle, 24, 101, width - 24, 101);
+    if (g_activePage == TrainerPage::Training) {
+        roundedRect(graphics, RectF(left, 122, leftWidth, 126), 14.0f, card);
+        roundedRect(graphics, RectF(left, 260, leftWidth, 158), 14.0f, card);
+        roundedRect(graphics, RectF(left, 430, leftWidth, static_cast<REAL>(std::max(190, height - 454))),
+            14.0f, card);
+        roundedRect(graphics, RectF(right, 122, rightWidth, 174), 14.0f, card);
+        roundedRect(graphics, RectF(right, 308, rightWidth, static_cast<REAL>(std::max(380, height - 332))),
+            14.0f, card);
+    } else {
+        roundedRect(graphics, RectF(left, 122, leftWidth, static_cast<REAL>(std::max(580, height - 146))),
+            14.0f, card);
+        roundedRect(graphics, RectF(right, 122, rightWidth, static_cast<REAL>(std::max(580, height - 146))),
+            14.0f, card);
+    }
 
-    // Small orbital mark.
-    Pen orbit(Color(255, 236, 104, 55), 2.4f);
-    graphics.DrawEllipse(&orbit, width - 82, 28, 34, 34);
-    Pen orbit2(Color(180, 236, 104, 55), 1.3f);
-    graphics.DrawEllipse(&orbit2, width - 91, 36, 52, 18);
+    // Brand orbit mark.
+    Pen orbit(Color(255, 236, 104, 55), 2.2f);
+    graphics.DrawEllipse(&orbit, width - 76, 30, 30, 30);
+    Pen orbit2(Color(180, 236, 104, 55), 1.2f);
+    graphics.DrawEllipse(&orbit2, width - 84, 37, 46, 16);
     SolidBrush core(Color(255, 246, 119, 62));
-    graphics.FillEllipse(&core, width - 70, 40, 10, 10);
+    graphics.FillEllipse(&core, width - 65, 40, 8, 8);
+
+    if (g_activePage == TrainerPage::Training && g_progressValue > 0) {
+        int barX = margin + 18 + 385;
+        int barY = 404;
+        int barW = std::max(80, leftW - 421);
+        roundedRect(graphics, RectF(static_cast<REAL>(barX), static_cast<REAL>(barY),
+            static_cast<REAL>(barW), 6.0f), 3.0f, Color(255, 43, 52, 63));
+        roundedRect(graphics, RectF(static_cast<REAL>(barX), static_cast<REAL>(barY),
+            std::max(4.0f, static_cast<REAL>(barW) * g_progressValue / 100.0f), 6.0f),
+            3.0f, Color(255, 240, 104, 54));
+    }
 }
 void layoutTrainerControls(HWND hwnd) {
     RECT rc{};
@@ -514,49 +533,67 @@ void layoutTrainerControls(HWND hwnd) {
     int h = rc.bottom - rc.top;
     g_clientWidth = w;
     g_clientHeight = h;
-    const int margin = 24, rightW = 318, gap = 18;
+    const int margin = 24, rightW = 340, gap = 18;
     int leftW = std::max(540, w - margin * 2 - rightW - gap);
     int rightX = margin + leftW + gap;
     auto place = [](HWND control, int x, int y, int width, int height) {
         if (control) MoveWindow(control, x, y, std::max(1, width), std::max(1, height), TRUE);
     };
 
-    place(GetDlgItem(hwnd, ID_BRAND), 26, 18, 620, 42);
-    place(GetDlgItem(hwnd, ID_SUBTITLE), 28, 60, 700, 26);
+    place(GetDlgItem(hwnd, ID_BRAND), 26, 14, 640, 42);
+    place(GetDlgItem(hwnd, ID_SUBTITLE), 28, 55, 760, 23);
+    place(g_tabTrain, 24, 78, 150, 30);
+    place(g_tabLibrary, 184, 78, 194, 30);
 
-    place(GetDlgItem(hwnd, ID_DATA_TITLE), margin + 18, 124, leftW - 36, 28);
-    place(g_choose, margin + 18, 171, 210, 42);
-    place(g_count, margin + 246, 168, leftW - 266, 28);
-    place(GetDlgItem(hwnd, ID_DATA_HINT), margin + 246, 198, leftW - 266, 42);
+    // Training page — fixed card rhythm, controls never overlap.
+    place(GetDlgItem(hwnd, ID_DATA_TITLE), margin + 18, 132, leftW - 36, 28);
+    place(g_choose, margin + 18, 174, 206, 40);
+    place(g_count, margin + 246, 174, leftW - 266, 28);
+    place(GetDlgItem(hwnd, ID_DATA_HINT), margin + 246, 204, leftW - 266, 31);
 
-    place(GetDlgItem(hwnd, ID_TRAIN_TITLE), margin + 18, 280, leftW - 36, 28);
-    place(GetDlgItem(hwnd, ID_EPOCH_LABEL), margin + 18, 322, 58, 30);
-    place(g_epochEdit, margin + 78, 322, 70, 34);
-    place(GetDlgItem(hwnd, ID_PATCH_LABEL), margin + 178, 322, 176, 30);
-    place(g_patchEdit, margin + 360, 322, 70, 34);
-    place(g_start, margin + 18, 370, 210, 42);
-    place(g_stop, margin + 240, 370, 128, 42);
-    place(g_progressText, margin + 386, 373, leftW - 408, 34);
+    place(GetDlgItem(hwnd, ID_TRAIN_TITLE), margin + 18, 270, leftW - 36, 28);
+    place(GetDlgItem(hwnd, ID_EPOCH_LABEL), margin + 18, 318, 58, 30);
+    place(g_epochEdit, margin + 78, 316, 72, 36);
+    place(GetDlgItem(hwnd, ID_PATCH_LABEL), margin + 176, 318, 176, 30);
+    place(g_patchEdit, margin + 360, 316, 72, 36);
+    place(g_start, margin + 18, 366, 210, 42);
+    place(g_stop, margin + 242, 366, 128, 42);
+    place(g_progressText, margin + 388, 371, leftW - 410, 28);
 
-    int logY = 480;
-    int logH = std::max(160, h - 504);
+    int logY = 430;
+    int logH = std::max(190, h - 454);
     place(GetDlgItem(hwnd, ID_LOG_TITLE), margin + 18, logY + 10, leftW - 36, 28);
-    place(g_log, margin + 18, logY + 44, leftW - 36, logH - 60);
+    place(g_log, margin + 18, logY + 43, leftW - 36, logH - 58);
 
-    place(GetDlgItem(hwnd, ID_STATUS_TITLE), rightX + 18, 124, rightW - 36, 28);
-    place(g_statusValue, rightX + 18, 160, rightW - 36, 28);
-    place(GetDlgItem(hwnd, ID_STATUS_HINT), rightX + 18, 191, rightW - 36, 48);
-    place(GetDlgItem(hwnd, ID_OPEN_FOLDER), rightX + 18, 248, rightW - 36, 38);
+    place(GetDlgItem(hwnd, ID_STATUS_TITLE), rightX + 18, 136, rightW - 36, 28);
+    place(g_statusValue, rightX + 18, 174, rightW - 36, 28);
+    place(GetDlgItem(hwnd, ID_STATUS_HINT), rightX + 18, 207, rightW - 36, 42);
+    place(GetDlgItem(hwnd, ID_OPEN_FOLDER), rightX + 18, 254, rightW - 36, 32);
 
-    int syncH = std::max(300, h - 338);
-    place(GetDlgItem(hwnd, ID_SYNC_TITLE), rightX + 18, 326, rightW - 36, 28);
-    place(GetDlgItem(hwnd, ID_SYNC_HINT), rightX + 18, 360, rightW - 36, 47);
-    place(GetDlgItem(hwnd, ID_TOKEN_LABEL), rightX + 18, 414, rightW - 36, 24);
+    int syncH = std::max(380, h - 332);
+    place(GetDlgItem(hwnd, ID_SYNC_TITLE), rightX + 18, 322, rightW - 36, 28);
+    place(GetDlgItem(hwnd, ID_SYNC_HINT), rightX + 18, 356, rightW - 36, 50);
+    place(GetDlgItem(hwnd, ID_TOKEN_LABEL), rightX + 18, 414, rightW - 36, 22);
     place(g_tokenEdit, rightX + 18, 442, rightW - 36, 36);
-    place(GetDlgItem(hwnd, ID_SAVE_TOKEN), rightX + 18, 490, rightW - 36, 38);
-    place(GetDlgItem(hwnd, ID_TOKEN_HELP), rightX + 18, 536, rightW - 36, 34);
-    place(g_upload, rightX + 18, 580, rightW - 36, 56);
-    place(g_tokenStatus, rightX + 18, 644, rightW - 36, std::max(24, syncH - 340));
+    place(GetDlgItem(hwnd, ID_SAVE_TOKEN), rightX + 18, 490, rightW - 36, 36);
+    place(GetDlgItem(hwnd, ID_TOKEN_HELP), rightX + 18, 534, rightW - 36, 32);
+    place(g_upload, rightX + 18, 576, rightW - 36, 42);
+    place(g_tokenStatus, rightX + 18, 626, rightW - 36, std::max(32, syncH - 330));
+
+    // Image library page.
+    place(GetDlgItem(hwnd, ID_LIBRARY_TITLE), margin + 18, 136, leftW - 36, 30);
+    place(GetDlgItem(hwnd, ID_LIBRARY_HINT), margin + 18, 169, leftW - 36, 28);
+    place(g_libraryFolder, margin + 18, 211, leftW - 330, 34);
+    place(GetDlgItem(hwnd, ID_LIBRARY_BROWSE), margin + leftW - 302, 209, 136, 38);
+    place(GetDlgItem(hwnd, ID_LIBRARY_SCAN), margin + leftW - 154, 209, 136, 38);
+    place(g_libraryList, margin + 18, 258, leftW - 36, std::max(300, h - 354));
+    place(GetDlgItem(hwnd, ID_LIBRARY_PREV), margin + 18, h - 82, 124, 36);
+    place(GetDlgItem(hwnd, ID_LIBRARY_NEXT), margin + 152, h - 82, 124, 36);
+
+    place(GetDlgItem(hwnd, ID_LIBRARY_INFO), rightX + 18, 146, rightW - 36, 58);
+    place(GetDlgItem(hwnd, ID_LIBRARY_SELECTED), rightX + 18, 220, rightW - 36, 58);
+    place(GetDlgItem(hwnd, ID_LIBRARY_ADD), rightX + 18, 296, rightW - 36, 48);
+    place(g_libraryStatus, rightX + 18, 366, rightW - 36, std::max(180, h - 520));
 }
 void drawOwnerButton(const DRAWITEMSTRUCT* item) {
     if (!item || !item->hwndItem) return;
