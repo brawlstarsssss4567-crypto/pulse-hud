@@ -25,6 +25,25 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "blocks"):
             PULSEReconstructionNet(blocks=0)
 
+    def test_benchmark_degradation_profile_matches_pillow_without_random_noise(self):
+        from train_pulse_sr import make_low_resolution, pillow_bicubic_downsample_x2
+
+        target = torch.rand(2, 3, 128, 128)
+        torch.manual_seed(7)
+        first = make_low_resolution(target, training=True)
+        torch.manual_seed(991)
+        second = make_low_resolution(target, training=True)
+        expected = pillow_bicubic_downsample_x2(target)
+        torch.testing.assert_close(first, expected, rtol=0.0, atol=0.0)
+        torch.testing.assert_close(second, expected, rtol=0.0, atol=0.0)
+
+    def test_mixed_degradation_profile_is_opt_in(self):
+        from train_pulse_sr import make_low_resolution
+
+        target = torch.rand(1, 3, 128, 128)
+        with self.assertRaisesRegex(ValueError, "degradation_profile"):
+            make_low_resolution(target, training=True, degradation_profile="unknown")
+
     def test_training_bicubic_downsample_matches_pillow_lucid_filter(self):
         import numpy as np
         from PIL import Image

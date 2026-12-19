@@ -138,17 +138,26 @@ def pillow_bicubic_downsample_x2(source: torch.Tensor) -> torch.Tensor:
     return _resize_axis_pillow_bicubic_x2(horizontal, axis=2)
 
 
-def make_low_resolution(target: torch.Tensor, training: bool) -> torch.Tensor:
-    """Create aligned x2 inputs with bounded rendering degradation diversity."""
+def make_low_resolution(
+    target: torch.Tensor,
+    training: bool,
+    degradation_profile: str = "benchmark",
+) -> torch.Tensor:
+    """Create aligned x2 inputs using the benchmark-matched or mixed renderer profile."""
+    if degradation_profile not in {"benchmark", "mixed"}:
+        raise ValueError("degradation_profile must be 'benchmark' or 'mixed'.")
+
     source = target
     mode = "bicubic"
-    if training:
+    use_mixed_augmentations = training and degradation_profile == "mixed"
+    if use_mixed_augmentations:
         mode = random.choices(("bicubic", "bilinear", "area"), weights=(0.80, 0.15, 0.05), k=1)[0]
         if random.random() < 0.10:
             channels = target.shape[1]
             kernel = target.new_tensor([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16.0
             kernel = kernel.view(1, 1, 3, 3).expand(channels, 1, 3, 3).contiguous()
             source = F.conv2d(target, kernel, padding=1, groups=channels)
+
     if mode == "bicubic":
         low = pillow_bicubic_downsample_x2(source)
     elif mode == "area":
@@ -161,7 +170,8 @@ def make_low_resolution(target: torch.Tensor, training: bool) -> torch.Tensor:
             align_corners=False,
             antialias=True,
         )
-    if training:
+
+    if use_mixed_augmentations:
         if random.random() < 0.20:
             levels = random.choice((63.0, 127.0, 255.0))
             low = torch.round(low * levels) / levels
@@ -346,6 +356,12 @@ def main() -> None:
     parser.add_argument("--mse-weight", type=float, default=8.0, help="PSNR-aligned MSE loss weight.")
     parser.add_argument("--edge-weight", type=float, default=0.04)
     parser.add_argument(
+        "--degradation-profile",
+        choices=("benchmark", "mixed"),
+        default="benchmark",
+        help="Use exact Pillow bicubic pairs for PSNR tuning, or mixed synthetic rendering degradations.",
+    )
+    parser.add_argument(
         "--ema-decay",
         type=float,
         default=0.995,
@@ -493,6 +509,14 @@ def main() -> None:
                     "with unchanged validation images can be resumed."
                 )
         model.load_state_dict(saved["model_state_dict"], strict=True)
+        # Legacy checkpoints used mixed synthetic degradations; changing the
+        # degradation distribution mid-run would make the resumed schedule incomparable.
+        saved_degradation_profile = saved.get("degradation_profile", "mixed")
+        if saved_degradation_profile != args.degradation_profile:
+            parser.error(
+                "Resume must preserve degradation profile "
+                f"({saved_degradation_profile}); requested {args.degradation_profile}. Use --fresh to restart."
+            )
         saved_ema_decay = saved.get("ema_decay")
         if saved_ema_decay is not None and abs(float(saved_ema_decay) - args.ema_decay) > 1e-12:
             parser.error(
@@ -564,7 +588,7 @@ def main() -> None:
             )
             if (step - 1) % args.gradient_accumulation_steps == 0:
                 optimizer.zero_grad(set_to_none=True)
-            low = make_low_resolution(target, training=True)
+            low = make_low_resolution(target, training=True, degradation_profile=args.degradation_profile)
             autocast_context = torch.cuda.amp.autocast(enabled=use_amp, dtype=torch.float16) if use_amp else nullcontext()
             with autocast_context:
                 prediction = model(low)
@@ -644,6 +668,7 @@ def main() -> None:
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
             "gradient_checkpointing": args.gradient_checkpointing,
+            "degradation_profile": args.degradation_profile,
             "ema_decay": args.ema_decay,
             "ema_model_state_dict": {key: value.detach().cpu() for key, value in ema_model.state_dict().items()},
             "best_validation_model": best_model_source,
@@ -690,6 +715,7 @@ def main() -> None:
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
             "gradient_checkpointing": args.gradient_checkpointing,
+            "degradation_profile": args.degradation_profile,
             "ema_decay": args.ema_decay,
             "best_validation_model": best_model_source,
         }
