@@ -38,6 +38,11 @@ await writeLines("www/js/device/native-bridge.js", [
   "}"
 ]);
 // Resolve the bridge independently of the exact imports used by the Astra/Part 1–3 source.
+// Replace the stale development badge shown in the previous recording.
+await replaceRegex("www/index.html",
+  /PULSEHUD\s*BLACK\s*HOLE\s*·\s*UPDATE\s*2\/4\s*·\s*DEV/i,
+  "PULSE HUD BLACK HOLE · UPDATE 5/5 · INTERNAL"
+);
 await replaceRegex("www/js/native-controls.js", /^/, "import { resolveNativePlugin, getNativeBridgeStatus } from './device/native-bridge.js';\n");
 await replaceRegex("www/js/native-controls.js",
   /const capacitor = globalThis\.Capacitor;\s*const isAndroidNative = [^\n]*;\s*const native = [^\n]*;\s*const deviceBridge = new DeviceBridge\(native\);/,

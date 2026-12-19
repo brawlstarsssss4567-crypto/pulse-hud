@@ -1,4 +1,4 @@
-name: PULSE Black Hole — Internal Four-Part Update Verification
+name: PULSE Black Hole — Internal Five-Part Update Verification
 
 on:
   workflow_dispatch:
@@ -459,6 +459,7 @@ jobs:
 
           unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
           unzip -p "$APK" assets/public/css/app.css > /tmp/pulse-app.css
+          unzip -p "$APK" assets/public/css/pulse-black-hole-refresh.css > /tmp/pulse-black-hole-refresh.css
           unzip -p "$APK" assets/public/js/core/capability-registry.js > /tmp/pulse-capability-registry.js
           unzip -p "$APK" assets/public/js/device/device-profile.js > /tmp/pulse-device-profile.js
           unzip -p "$APK" assets/public/js/core/device-bridge.js > /tmp/pulse-device-bridge.js
@@ -472,6 +473,9 @@ jobs:
           grep -q 'PULSE CAPABILITY REGISTRY' /tmp/pulse-index.html
           grep -q 'deviceBridgeCapabilities' /tmp/pulse-index.html
           grep -q 'status-estimated' /tmp/pulse-app.css
+          grep -q 'pulse-black-hole-refresh.css' /tmp/pulse-index.html
+          grep -q -- '--pulse-cyan' /tmp/pulse-black-hole-refresh.css
+          grep -q 'prefers-reduced-motion' /tmp/pulse-black-hole-refresh.css
           grep -q 'normalizeDeviceProfile' /tmp/pulse-device-profile.js
           grep -q 'normalizeDeviceBridgeSnapshot' /tmp/pulse-device-bridge.js
           grep -q 'DeviceBridge' /tmp/pulse-native-controls.js
@@ -482,8 +486,14 @@ jobs:
           grep -q 'selectInferenceBackend' /tmp/pulse-graphics-runtime.js
           grep -q 'bridge.loadModel' /tmp/pulse-graphics-lab.js
           grep -q 'bridge.unloadModel' /tmp/pulse-graphics-lab.js
-          grep -q 'loadModel: () => native.loadGraphicsModel()' /tmp/pulse-native-controls.js
-          grep -q 'unloadModel: () => native.unloadGraphicsModel()' /tmp/pulse-native-controls.js
+          grep -q 'getGraphicsNative' /tmp/pulse-native-controls.js
+          grep -q "graphicsCall('getGraphicsCapabilities')" /tmp/pulse-native-controls.js
+          grep -q "graphicsCall('loadGraphicsModel')" /tmp/pulse-native-controls.js
+          grep -q "graphicsCall('unloadGraphicsModel')" /tmp/pulse-native-controls.js
+          grep -q 'Android API' /tmp/pulse-ai-lab.js
+          grep -q 'Версия Android' /tmp/pulse-ai-lab.js
+          grep -q 'RAM всего' /tmp/pulse-ai-lab.js
+          grep -q 'Частота дисплея' /tmp/pulse-ai-lab.js
           grep -q 'pulseGraphicsModelLoad' /tmp/pulse-graphics-lab.js
           grep -q 'PULSE GRAPHICS LAB' /tmp/pulse-graphics-lab.js
           grep -q 'pulseGraphicsOpen' /tmp/pulse-graphics-lab.js
