@@ -1,11 +1,9 @@
 # PULSE coordinated update CI
 
-This branch is an internal verification line. The workflow at
-`.github/workflows/build-apk.yml` reconstructs the audited Astra baseline,
-applies Parts 1–4, validates Vulkan/SPIR-V, training syntax and C++/JavaScript
-contracts, then builds a debug APK only inside the CI runner and verifies
-packaged assets/DEX. It does not publish an artifact. Physical-device checks
-remain a separate release gate.
+Internal branch-only verification for Parts 1–4. CI reconstructs the audited
+Astra baseline, applies the update patches, compiles all Vulkan/SPIR-V shaders,
+runs C++/JavaScript/model-pipeline checks, builds an internal Android debug APK
+and checks its packaged assets and DEX. No APK is uploaded or published.
+Physical-device tests remain a release gate.
 
-Latest validation scope: verify the ONNX Runtime dependency is installed after
-Capacitor creates and syncs the Android project.
+Current fix under verification: Vulkan ray-query shader parameter validation.
