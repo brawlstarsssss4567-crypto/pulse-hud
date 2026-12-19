@@ -113,6 +113,62 @@ def audit_source_groups(data_root: Path) -> dict[str, Any] | None:
     }
 
 
+
+def audit_lucid_ingestion(data_root: Path) -> dict[str, Any] | None:
+    manifest_path = data_root / "lucid_ingestion.json"
+    if not manifest_path.is_file():
+        return None
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Cannot read LUCID ingestion manifest: {error}") from error
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise RuntimeError("Unsupported LUCID ingestion manifest schema.")
+    training, validation = payload.get("training"), payload.get("validation")
+    if not isinstance(training, dict) or not isinstance(validation, dict):
+        raise RuntimeError("LUCID ingestion manifest must contain training and validation records.")
+    if training.get("repo_id") != "Phips/lucid-cc0-v2" or validation.get("repo_id") != "Phips/lucid-val-512":
+        raise RuntimeError("LUCID ingestion manifest references an unexpected dataset repository.")
+    for label, item in (("training", training), ("validation", validation)):
+        if str(item.get("license", "")).lower() != "cc0-1.0":
+            raise RuntimeError(f"LUCID {label} dataset is not declared CC0-1.0.")
+        if not isinstance(item.get("revision"), str) or not re.fullmatch(r"[0-9a-f]{40,64}", item["revision"], re.IGNORECASE):
+            raise RuntimeError(f"LUCID {label} dataset revision is not immutable.")
+    split_policy = payload.get("split_policy")
+    if not isinstance(split_policy, dict) or split_policy.get("status") != "UPSTREAM_DATASET_CARD_ASSERTION":
+        raise RuntimeError("LUCID source-disjoint split provenance is missing or unrecognized.")
+
+    def check_samples(label: str, values: Any, folder: Path) -> set[str]:
+        if not isinstance(values, list) or not values or any(not isinstance(value, str) for value in values):
+            raise RuntimeError(f"LUCID {label} sample list must be non-empty text paths.")
+        if len(values) != len(set(values)):
+            raise RuntimeError(f"LUCID {label} sample list contains duplicate keys.")
+        expected = set(values)
+        actual = {path.relative_to(folder).as_posix() for path in folder.rglob("*")
+                  if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS}
+        if expected != actual:
+            raise RuntimeError(f"LUCID {label} files do not match the ingestion manifest.")
+        return expected
+
+    train_samples = check_samples("training", training.get("samples"), data_root / "train")
+    val_samples = check_samples("validation", validation.get("samples"), data_root / "val")
+    x2_samples = check_samples("x2 benchmark", validation.get("samples"), data_root / "benchmark" / "x2")
+    if val_samples != x2_samples:
+        raise RuntimeError("LUCID validation HR and x2 samples do not match.")
+    for key in val_samples:
+        with Image.open(data_root / "val" / key) as hr, Image.open(data_root / "benchmark" / "x2" / key) as lr:
+            if (hr.width, hr.height) != (lr.width * 2, lr.height * 2):
+                raise RuntimeError(f"LUCID validation pair {key!r} is not exact x2.")
+    return {
+        "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        "train_samples": len(train_samples),
+        "validation_samples": len(val_samples),
+        "train_license": training["license"],
+        "validation_license": validation["license"],
+        "upstream_source_disjoint_status": split_policy["status"],
+        "source_disjoint_independently_verified": False,
+    }
+
 def audit_dataset(data_root: Path, provenance: str) -> dict[str, Any]:
     if len(provenance.strip()) < 12:
         raise RuntimeError("Dataset provenance must describe source and training/distribution rights.")
@@ -135,6 +191,9 @@ def audit_dataset(data_root: Path, provenance: str) -> dict[str, Any]:
     groups = audit_source_groups(data_root)
     if groups is not None:
         report["source_groups"] = groups
+    lucid = audit_lucid_ingestion(data_root)
+    if lucid is not None:
+        report["lucid_ingestion"] = lucid
     return report
 
 

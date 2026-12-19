@@ -4,3 +4,4 @@ Pillow>=10.0
 onnx>=1.16
 onnxruntime>=1.18
 cryptography>=42.0
+huggingface_hub>=0.24

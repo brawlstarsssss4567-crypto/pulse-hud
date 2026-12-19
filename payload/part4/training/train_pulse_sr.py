@@ -21,7 +21,9 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
 class HighResolutionPatches(Dataset):
-    def __init__(self, folder: Path, training: bool) -> None:
+    def __init__(self, folder: Path, training: bool, max_images: int = 0) -> None:
+        if max_images < 0:
+            raise ValueError("max_images cannot be negative")
         self.files = sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_EXTENSIONS)
         self.training = training
         if not self.files:
@@ -34,6 +36,8 @@ class HighResolutionPatches(Dataset):
                         self.valid_files.append(path)
             except Exception:
                 continue
+        if max_images:
+            self.valid_files = self.valid_files[:max_images]
         if not self.valid_files:
             raise RuntimeError(f"No readable images at least 128x128 pixels in {folder}")
 
@@ -74,9 +78,25 @@ def edge_loss(prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
 
 
 def make_low_resolution(target: torch.Tensor, training: bool) -> torch.Tensor:
-    low = F.interpolate(target, size=(64, 64), mode="bicubic", align_corners=False, antialias=True)
+    """Create aligned x2 inputs with mild game/render-pipeline degradation diversity."""
+    source = target
+    mode = "bicubic"
     if training:
-        low = low + torch.randn_like(low) * 0.002
+        mode = random.choices(("bicubic", "bilinear", "area"), weights=(0.70, 0.20, 0.10), k=1)[0]
+        if random.random() < 0.20:
+            channels = target.shape[1]
+            kernel = target.new_tensor([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16.0
+            kernel = kernel.view(1, 1, 3, 3).expand(channels, 1, 3, 3).contiguous()
+            source = F.conv2d(target, kernel, padding=1, groups=channels)
+    if mode == "area":
+        low = F.interpolate(source, size=(64, 64), mode=mode)
+    else:
+        low = F.interpolate(source, size=(64, 64), mode=mode, align_corners=False, antialias=True)
+    if training:
+        if random.random() < 0.35:
+            levels = random.choice((63.0, 127.0, 255.0))
+            low = torch.round(low * levels) / levels
+        low = low + torch.randn_like(low) * random.uniform(0.001, 0.008)
     return torch.clamp(low, 0.0, 1.0)
 
 
@@ -93,18 +113,20 @@ def choose_device(name: str) -> torch.device:
 @torch.no_grad()
 def validate(model: nn.Module, loader: DataLoader, device: torch.device) -> tuple[float, float]:
     model.eval()
-    total_loss, total_psnr, batches = 0.0, 0.0, 0
+    absolute_error, squared_error, element_count = 0.0, 0.0, 0
     for target in loader:
         target = target.to(device, non_blocking=True)
-        low = make_low_resolution(target, training=False)
-        prediction = model(low)
-        mse = F.mse_loss(prediction, target).clamp_min(1e-10)
-        total_loss += float(F.l1_loss(prediction, target).item())
-        total_psnr += float((-10.0 * torch.log10(mse)).item())
-        batches += 1
-    if not batches:
+        prediction = model(make_low_resolution(target, training=False))
+        difference = prediction - target
+        absolute_error += float(difference.abs().sum().item())
+        squared_error += float(difference.square().sum().item())
+        element_count += target.numel()
+    if not element_count:
         raise RuntimeError("Validation dataset is empty.")
-    return total_loss / batches, total_psnr / batches
+    mean_l1 = absolute_error / element_count
+    mean_mse = max(squared_error / element_count, 1e-12)
+    psnr = -10.0 * float(torch.log10(torch.tensor(mean_mse)).item())
+    return mean_l1, psnr
 
 
 def main() -> None:
@@ -114,13 +136,19 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=40)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--learning-rate", type=float, default=2e-4)
+    parser.add_argument("--max-train-images", type=int, default=0,
+                        help="Optional pilot cap; 0 uses every audited training image.")
+    parser.add_argument("--max-validation-images", type=int, default=0,
+                        help="Optional pilot cap; 0 uses every validation image.")
+    parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--dataset-provenance", required=True,
                         help="Describe the source and licence/ownership of the training images.")
     parser.add_argument("--seed", type=int, default=20261219)
     args = parser.parse_args()
-    if args.epochs < 1 or args.batch_size < 1 or args.learning_rate <= 0:
-        parser.error("epochs, batch-size and learning-rate must be positive")
+    if (args.epochs < 1 or args.batch_size < 1 or args.learning_rate <= 0
+            or args.max_train_images < 0 or args.max_validation_images < 0 or args.num_workers < 0):
+        parser.error("epochs/batch-size/learning-rate must be positive; image caps and workers cannot be negative")
     if len(args.dataset_provenance.strip()) < 12:
         parser.error("dataset-provenance must identify the source and usage rights")
 
@@ -133,10 +161,10 @@ def main() -> None:
     (args.output / "dataset_audit.json").write_text(
         json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    train_data = HighResolutionPatches(args.data / "train", training=True)
-    val_data = HighResolutionPatches(args.data / "val", training=False)
-    train_loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True, num_workers=0)
-    val_loader = DataLoader(val_data, batch_size=args.batch_size, shuffle=False, num_workers=0)
+    train_data = HighResolutionPatches(args.data / "train", training=True, max_images=args.max_train_images)
+    val_data = HighResolutionPatches(args.data / "val", training=False, max_images=args.max_validation_images)
+    train_loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True, num_workers=args.num_workers)
+    val_loader = DataLoader(val_data, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers)
 
     model = PULSEReconstructionNet().to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-5)
@@ -145,7 +173,7 @@ def main() -> None:
 
     for epoch in range(1, args.epochs + 1):
         model.train()
-        train_total, batches = 0.0, 0
+        train_total, samples_seen = 0.0, 0
         for target in train_loader:
             target = target.to(device, non_blocking=True)
             low = make_low_resolution(target, training=True)
@@ -155,10 +183,11 @@ def main() -> None:
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
-            train_total += float(loss.detach().item())
-            batches += 1
+            batch_samples = int(target.shape[0])
+            train_total += float(loss.detach().item()) * batch_samples
+            samples_seen += batch_samples
         val_l1, val_psnr = validate(model, val_loader, device)
-        row = {"epoch": epoch, "train_loss": train_total / max(1, batches),
+        row = {"epoch": epoch, "train_loss": train_total / max(1, samples_seen),
                "validation_l1": val_l1, "validation_psnr_db": val_psnr}
         history.append(row)
         print(json.dumps(row, ensure_ascii=False))
@@ -171,8 +200,10 @@ def main() -> None:
         "architecture": "PULSEReconstructionNet-x2",
         "dataset_provenance": args.dataset_provenance.strip(),
         "dataset_audit": "dataset_audit.json",
-        "train_images": audit["train_images"],
-        "validation_images": audit["validation_images"],
+        "train_images_audited": audit["train_images"],
+        "validation_images_audited": audit["validation_images"],
+        "train_images_used": len(train_data),
+        "validation_images_used": len(val_data),
         "seed": args.seed,
         "epochs": args.epochs,
         "best_validation_psnr_db": best_psnr,

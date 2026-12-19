@@ -1,69 +1,48 @@
 # PULSE Reconstruction training
 
-This directory contains a reproducible training pipeline for the original PULSE x2 RGB reconstruction model. It does not contain pretrained weights. The current network is a compact single-image super-resolution model, not a complete DLSS replacement.
+This directory contains a reproducible training pipeline for the original PULSE x2 RGB reconstruction model. It does not contain pretrained weights until a real training run has completed. The current network is a compact single-image super-resolution model, not a complete DLSS replacement.
 
 ## Data sources and rights
 
-See DATA_SOURCES.md for the reviewed source shortlist, licence notes, and recommended roles. The preferred first real-image benchmark is LUCID val-512 (held-out CC0 paired evaluation); the large-scale training candidate is LUCID CC0 v2, which requires a source-aware WebDataset ingestion step. Blender Open Movies are CC BY 3.0 and require attribution. Preserve source manifests, hashes, dataset cards and notices with every run.
+See DATA_SOURCES.md for the reviewed source shortlist and licence notes. The default pipeline uses Phips/lucid-cc0-v2 (CC0-1.0) for training and Phips/lucid-val-512 (CC0-1.0) for paired, held-out evaluation. The downloader reads dataset cards, requires CC0 metadata, pins both datasets to immutable Hub revisions, records downloaded shard hashes, and keeps raw media outside Git.
 
-Keep raw media outside the repository. Do not use any source unless its licence and provenance permit model training and the intended distribution of derived weights.
+The LUCID validation card reports source-level separation from its training stages. The audit records this as an upstream dataset-card assertion; it does not pretend to independently reconstruct original-photo IDs. Exact byte-level train/validation overlap and HR/x2 pairing are checked locally.
 
-## Prepare video frames
-
-Install ffmpeg separately and download the two open movies named in open_movie_sources.example.json. The Big Buck Bunny source entry points to the official 4K ZIP; extract the MP4 from the ZIP before running. Sintel is held out for validation. The sample filenames are checked against the official Blender download indexes and the attribution is recorded. Tears of Steel is excluded from the pilot because the production notes call out actors' portrait and privacy rights.
-
-Run a bounded pilot first:
-
-    python prepare_video_frames.py \
-      --videos /absolute/path/to/open-movies \
-      --source-manifest open_movie_sources.example.json \
-      --output /absolute/path/to/pulse-video-dataset \
-      --validation-source sintel \
-      --fps 0.5 \
-      --max-frames 120
-
-The tool rejects unknown/unregistered sources, ambiguous duplicate filenames, duplicate source-video content, unconfirmed commercial/training permissions and an existing output directory. It extracts frames into train/source-id and val/source-id folders, and writes dataset_sources.json plus ATTRIBUTION.txt. Whole films remain in one split to prevent adjacent-frame leakage.
-
-Video-derived frames are still-frame SISR samples for the current model. They do not train optical flow, temporal reconstruction, motion vectors or frame generation.
-
-## Train
+## Prepare a bounded pilot dataset
 
     python3 -m venv .venv
     . .venv/bin/activate
     pip install -r requirements.txt
-    python train_pulse_sr.py \
-      --data /absolute/path/to/pulse-video-dataset \
-      --output artifacts \
-      --epochs 40 \
-      --batch-size 8 \
-      --dataset-provenance "Blender Open Movies CC BY 3.0; source manifest and attribution retained; training rights reviewed."
+    python prepare_lucid_dataset.py --output /absolute/path/to/pulse-lucid --train-shards 1 --max-train-images 2048
 
-The trainer generates paired 64x64 LR inputs from 128x128 HR patches. It writes the best checkpoint and validation history. PSNR is a measured value for that dataset/checkpoint, not a universal quality claim.
+The downloader checks CC0-1.0 on both dataset cards, pins exact revisions, verifies matching validation HR/x2 keys and exact 2:1 dimensions, and writes lucid_ingestion.json plus ATTRIBUTION.txt.
+
+For all images in selected training shards, pass --max-train-images 0. To select the full 146-shard LUCID v2 corpus, pass --train-shards 146 --max-train-images 0; this requires roughly 158 GB plus cache and working space. Do not attempt the full corpus on a small CI runner.
+
+## Train PULSE x2
+
+    python train_pulse_sr.py --data /absolute/path/to/pulse-lucid --output artifacts --epochs 40 --batch-size 8 --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0; Phips/lucid-val-512 CC0-1.0; immutable revisions and source provenance retained."
+
+The trainer generates 64x64 LR inputs from 128x128 HR patches. Training degradation augmentation mixes bicubic, bilinear and area downsampling with mild blur, quantization and noise. Validation remains deterministic bicubic. Image caps are available for pilots; zero means use the complete audited split. Metrics are weighted by pixel/sample count rather than averaging batch averages.
 
 ## Independent paired evaluation
 
-Use a held-out benchmark with matching HR and x2 LR files. LUCID val-512 provides 136 whole-scene, source-disjoint validation tiles with matching 512x512 GT and 256x256 x2 inputs. The evaluator reports PULSE and bicubic baseline PSNR, plus per-image deltas:
+    python evaluate_paired_sr.py --checkpoint artifacts/best.pt --hr-dir /absolute/path/to/pulse-lucid/val --lr-dir /absolute/path/to/pulse-lucid/benchmark/x2 --dataset-provenance "Phips/lucid-val-512; CC0-1.0; immutable validation revision recorded in lucid_ingestion.json." --output artifacts/lucid_val_metrics.json
 
-    python evaluate_paired_sr.py \
-      --checkpoint artifacts/best.pt \
-      --hr-dir /absolute/path/to/lucid-val-512/gt \
-      --lr-dir /absolute/path/to/lucid-val-512/x2 \
-      --dataset-provenance "LUCID val-512; CC0 1.0; held-out UHD-IQA validation/test scenes." \
-      --output artifacts/lucid_val_metrics.json
-
-The evaluator requires matching relative filenames and exact x2 dimensions. It does not accept a benchmark split as training data. The current exported network is x2 only; x4 benchmark inputs must not be reported as supported.
+The evaluator requires matching relative filenames and exact x2 dimensions. It reports PULSE and bicubic PSNR globally and per image. The current exported network is x2 only; x4 inputs must not be reported as supported.
 
 ## Export and sign
 
-    python export_model.py --checkpoint artifacts/best.pt --metrics artifacts/training_metrics.json --output ../models --version 1.0.0
-    python sign_model.py --model-dir ../models --generate-key
+    python export_model.py --checkpoint artifacts/best.pt --metrics artifacts/training_metrics.json --output artifacts/model --version 0.1.0
+    python sign_model.py --model-dir artifacts/model --generate-key
 
-Keep the private signing key outside the repository and Android assets. Export runs ONNX validation and CPU ONNX Runtime parity checks; sign the manifest before packaging.
+Keep the private signing key outside the repository and Android assets. Export runs ONNX validation and CPU ONNX Runtime parity checks. The signing key must be retained securely by the project owner; never upload it as a workflow artifact or commit it to Git.
 
 ## Model limits and release gate
 
 - Architecture: six residual blocks, bicubic base plus learned detail residual.
 - ABI: NCHW RGB float32, 64x64 input, 128x128 output, x2.
-- Current degradation is synthetic bicubic with small noise; it does not yet model game-specific TAA, motion blur, sharpening, compression or renderer jitter.
+- Training data are natural-image tiles. They do not by themselves establish game-specific reconstruction quality.
 - This is spatial super-resolution only. It does not implement full DLSS, temporal reconstruction, optical flow, frame generation, Vulkan rendering or ray tracing.
-- Do not claim successful training until an actual checkpoint, source audit, independent benchmark metrics, ONNX parity and a signed model package exist and have been tested on target Android devices.
+- The ONNX Runtime Java runner can execute a 64x64 tile. It is not automatically connected to arbitrary third-party game renderers.
+- Do not claim successful production training until a real checkpoint, dataset audit, independent benchmark metrics, ONNX parity, signed model package and target-device performance/thermal tests all exist.

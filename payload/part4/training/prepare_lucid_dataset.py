@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Download pinned CC0 LUCID shards and prepare paired x2 training/evaluation folders."""
+from __future__ import annotations
+import argparse, hashlib, json, re, tarfile, tempfile
+from pathlib import Path, PurePosixPath
+from typing import Any, Callable
+from PIL import Image
+
+TRAIN_REPO="Phips/lucid-cc0-v2"
+VAL_REPO="Phips/lucid-val-512"
+EXTS={".png",".jpg",".jpeg",".webp",".bmp"}
+REVISION_RE=re.compile(r"^[0-9a-f]{40,64}$",re.I)
+
+def sha256_file(path:Path)->str:
+    h=hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b""): h.update(chunk)
+    return h.hexdigest()
+
+def card_license(info:Any)->str|None:
+    card=getattr(info,"card_data",None)
+    value=card.get("license") if isinstance(card,dict) else getattr(card,"license",None)
+    return str(value).strip().lower() if value else None
+
+def extract_images(archive:Path,destination:Path,prefix:str|None=None,limit:int=0)->list[str]:
+    written=[]; seen=set()
+    with tarfile.open(archive,"r:*") as tar:
+        for member in tar:
+            if not member.isfile(): continue
+            path=PurePosixPath(member.name.replace("\\","/"))
+            if path.is_absolute() or not path.parts or any(p in ("",".","..") for p in path.parts):
+                raise RuntimeError(f"Unsafe TAR member path: {member.name!r}")
+            parts=list(path.parts)
+            if prefix and parts and parts[0].lower()==prefix.lower(): parts=parts[1:]
+            if not parts or Path(parts[-1]).suffix.lower() not in EXTS: continue
+            key=PurePosixPath(*parts).as_posix()
+            if key in seen: raise RuntimeError(f"Duplicate TAR image key: {key}")
+            seen.add(key); source=tar.extractfile(member)
+            if source is None: continue
+            try:
+                with Image.open(source) as opened:
+                    image=opened.convert("RGB")
+                    if image.width<128 or image.height<128: continue
+                    target=destination/key; target.parent.mkdir(parents=True,exist_ok=True)
+                    image.save(target,format="PNG",optimize=True); written.append(key)
+            except Exception:
+                continue
+            if limit and len(written)>=limit: break
+    return written
+
+def get_archive(download:Callable[...,str],repo:str,name:str,revision:str,cache_dir:Path|None)->Path:
+    args={"repo_id":repo,"filename":name,"repo_type":"dataset","revision":revision}
+    if cache_dir is not None: args["cache_dir"]=str(cache_dir)
+    return Path(download(**args))
+
+def prepare_lucid_dataset(output:Path,train_shards:int=1,max_train_images:int=2048,
+                          cache_dir:Path|None=None,api:Any|None=None,
+                          download:Callable[...,str]|None=None)->dict[str,Any]:
+    if train_shards<1 or max_train_images<0: raise RuntimeError("train_shards must be positive; max_train_images cannot be negative (0 means unlimited).")
+    if output.exists(): raise RuntimeError(f"Output directory already exists: {output}")
+    if api is None or download is None:
+        from huggingface_hub import HfApi,hf_hub_download
+        api=api or HfApi(); download=download or hf_hub_download
+    ti=api.dataset_info(TRAIN_REPO,revision="main"); vi=api.dataset_info(VAL_REPO,revision="main")
+    tr=str(getattr(ti,"sha","")); vr=str(getattr(vi,"sha",""))
+    if not REVISION_RE.fullmatch(tr) or not REVISION_RE.fullmatch(vr): raise RuntimeError("Hub did not return immutable dataset revisions.")
+    tl,vl=card_license(ti),card_license(vi)
+    if tl!="cc0-1.0" or vl!="cc0-1.0": raise RuntimeError(f"Expected CC0-1.0 on both dataset cards; train={tl!r}, validation={vl!r}.")
+    tfiles=api.list_repo_files(TRAIN_REPO,repo_type="dataset",revision=tr)
+    train_archives=sorted(n for n in tfiles if re.fullmatch(r"shard-\d+\.tar",Path(n).name,re.I))
+    if not train_archives: raise RuntimeError("No LUCID training shard-*.tar archives found.")
+    selected=train_archives[:train_shards]
+    vfiles=api.list_repo_files(VAL_REPO,repo_type="dataset",revision=vr)
+    gt=sorted(n for n in vfiles if n.startswith("gt/") and n.endswith(".tar"))
+    x2=sorted(n for n in vfiles if n.startswith("x2/") and n.endswith(".tar"))
+    if not gt or not x2 or [Path(n).name for n in gt]!=[Path(n).name for n in x2]:
+        raise RuntimeError("LUCID val-512 must expose matching gt/ and x2/ TAR shards.")
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="pulse-lucid-",dir=output.parent) as temp:
+        root=Path(temp)/"dataset"; train_keys=[]; train_report=[]
+        for name in selected:
+            remaining=max_train_images-len(train_keys) if max_train_images else 0
+            if max_train_images and remaining<=0: break
+            archive=get_archive(download,TRAIN_REPO,name,tr,cache_dir); shard=Path(name).stem
+            keys=extract_images(archive,root/"train"/shard,limit=remaining)
+            if not keys: raise RuntimeError(f"No usable images in {TRAIN_REPO}/{name}.")
+            train_keys.extend(f"{shard}/{k}" for k in keys)
+            train_report.append({"file":name,"sha256":sha256_file(archive)})
+            if max_train_images and len(train_keys)>=max_train_images: break
+        val_keys=[]; gt_report=[]; x2_report=[]
+        for gn,xn in zip(gt,x2):
+            shard=Path(gn).stem
+            ga=get_archive(download,VAL_REPO,gn,vr,cache_dir)
+            xa=get_archive(download,VAL_REPO,xn,vr,cache_dir)
+            gkeys=extract_images(ga,root/"val"/shard,"gt")
+            xkeys=extract_images(xa,root/"benchmark"/"x2"/shard,"x2")
+            if set(gkeys)!=set(xkeys): raise RuntimeError(f"HR/LR keys mismatch in validation shard {shard}.")
+            for key in gkeys:
+                with Image.open(root/"val"/shard/key) as hi, Image.open(root/"benchmark"/"x2"/shard/key) as lo:
+                    if (hi.width,hi.height)!=(lo.width*2,lo.height*2):
+                        raise RuntimeError(f"Validation pair {shard}/{key} is not exact x2.")
+            val_keys.extend(f"{shard}/{k}" for k in gkeys)
+            gt_report.append({"file":gn,"sha256":sha256_file(ga)})
+            x2_report.append({"file":xn,"sha256":sha256_file(xa)})
+        if not train_keys or not val_keys: raise RuntimeError("Prepared LUCID dataset is empty.")
+        manifest={
+          "schema_version":1,
+          "training":{"repo_id":TRAIN_REPO,"revision":tr,"license":tl,"dataset_card_url":f"https://huggingface.co/datasets/{TRAIN_REPO}","shards":train_report,"samples":sorted(train_keys)},
+          "validation":{"repo_id":VAL_REPO,"revision":vr,"license":vl,"dataset_card_url":f"https://huggingface.co/datasets/{VAL_REPO}","ground_truth_shards":gt_report,"x2_shards":x2_report,"samples":sorted(val_keys)},
+          "split_policy":{"status":"UPSTREAM_DATASET_CARD_ASSERTION","description":"LUCID val-512 identifies UHD-IQA validation/test photos and reports source separation from LUCID training stages. The training corpus is PxHere CC0. Original-photo IDs are not independently re-derived here."}
+        }
+        (root/"lucid_ingestion.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+        (root/"ATTRIBUTION.txt").write_text("PULSE Graphics training data\nTraining: Phips/lucid-cc0-v2 — CC0-1.0, PxHere source collection.\nValidation: Phips/lucid-val-512 — CC0-1.0, UHD-IQA validation/test photographs.\nImmutable revisions, shard hashes and source-split provenance are in lucid_ingestion.json.\nRaw media, checkpoints and signing keys are not stored in Git.\n",encoding="utf-8")
+        root.rename(output)
+    return manifest
+
+def main()->None:
+    p=argparse.ArgumentParser(description=__doc__); p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--train-shards",type=int,default=1); p.add_argument("--max-train-images",type=int,default=2048,help="Pilot cap; 0 extracts all images from selected shards.")
+    p.add_argument("--cache-dir",type=Path,default=None); a=p.parse_args()
+    result=prepare_lucid_dataset(a.output,a.train_shards,a.max_train_images,a.cache_dir)
+    print(json.dumps({"training_images":len(result["training"]["samples"]),"validation_images":len(result["validation"]["samples"]),"training_revision":result["training"]["revision"],"validation_revision":result["validation"]["revision"],"source_disjoint_status":result["split_policy"]["status"]},ensure_ascii=False,indent=2))
+if __name__=="__main__": main()

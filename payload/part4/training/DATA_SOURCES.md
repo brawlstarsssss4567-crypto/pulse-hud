@@ -8,7 +8,7 @@ This registry distinguishes training candidates, independent evaluation sets, PB
 - [LUCID CC0 v2 HC](https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc): high-complexity 256x256 subset, about 271,000 tiles / 35 GB, CC0-1.0; intended for fine-tuning.
 - [LUCID CC0 v2 HC 512](https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc-512): high-complexity 512x512 subset, about 100,866 tiles / 51 GB, CC0-1.0. Dataset viewer reports generation issues; verify downloaded shards locally.
 
-Start with a bounded pilot, then scale. The project trainer currently expects a normal train/val image-folder layout; LUCID is published as WebDataset TAR shards and needs a source-aware ingestion/conversion stage before feeding it to the trainer.
+The repository now includes prepare_lucid_dataset.py to download pinned CC0 Hub revisions, extract selected training TAR shards and paired gt/x2 validation shards, check exact x2 dimensions, and write a reproducible ingestion manifest. It keeps raw data outside Git. Source separation from the LUCID validation card is recorded as an upstream assertion, not independently re-derived from original-photo IDs.
 
 ## Independent evaluation
 

@@ -1,0 +1,118 @@
+name: PULSE Graphics AI — CPU pilot training
+
+on:
+  workflow_dispatch:
+    inputs:
+      train_shards:
+        description: Number of LUCID training shards
+        required: true
+        default: "1"
+        type: string
+      max_train_images:
+        description: Image cap (0 means all images in selected shards)
+        required: true
+        default: "2048"
+        type: string
+      epochs:
+        description: Training epochs
+        required: true
+        default: "3"
+        type: string
+      batch_size:
+        description: CPU batch size
+        required: true
+        default: "8"
+        type: string
+  push:
+    branches: [pulse-black-hole-foundation]
+    paths:
+      - "payload/part4/training/prepare_lucid_dataset.py"
+      - "payload/part4/training/audit_dataset.py"
+      - "payload/part4/training/train_pulse_sr.py"
+      - "payload/part4/training/evaluate_paired_sr.py"
+      - "payload/part4/training/export_model.py"
+      - ".github/workflows/pulse-model-training.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-model-training-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  train-and-evaluate:
+    name: Download CC0 data, train x2 model and benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      TRAIN_SHARDS: ${{ github.event.inputs.train_shards || '1' }}
+      MAX_TRAIN_IMAGES: ${{ github.event.inputs.max_train_images || '2048' }}
+      EPOCHS: ${{ github.event.inputs.epochs || '3' }}
+      BATCH_SIZE: ${{ github.event.inputs.batch_size || '8' }}
+    steps:
+      - name: Checkout PULSE branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: payload/part4/training/requirements.txt
+      - name: Install CPU PyTorch and dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2"
+          python -m pip install -r payload/part4/training/requirements.txt
+      - name: Run data and evaluator unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile $(find payload/part4/training -maxdepth 1 -name '*.py' -print)
+          python -m unittest discover -s payload/part4/training -p 'test_*.py' -v
+      - name: Download pinned LUCID CC0 data
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/prepare_lucid_dataset.py --output /tmp/pulse-lucid-dataset --train-shards "$TRAIN_SHARDS" --max-train-images "$MAX_TRAIN_IMAGES"
+      - name: Train PULSE x2 model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/train_pulse_sr.py --data /tmp/pulse-lucid-dataset --output /tmp/pulse-model-artifacts --epochs "$EPOCHS" --batch-size "$BATCH_SIZE" --num-workers 2 --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0; Phips/lucid-val-512 CC0-1.0; immutable revisions and upstream split provenance recorded."
+      - name: Evaluate held-out paired LUCID x2 images
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/evaluate_paired_sr.py --checkpoint /tmp/pulse-model-artifacts/best.pt --hr-dir /tmp/pulse-lucid-dataset/val --lr-dir /tmp/pulse-lucid-dataset/benchmark/x2 --dataset-provenance "Phips/lucid-val-512 CC0-1.0; held-out UHD-IQA validation/test scenes; exact x2 pairs verified." --output /tmp/pulse-model-artifacts/lucid_val_metrics.json
+      - name: Export ONNX and verify CPU parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/export_model.py --checkpoint /tmp/pulse-model-artifacts/best.pt --metrics /tmp/pulse-model-artifacts/training_metrics.json --output /tmp/pulse-model-artifacts/model --version 0.1.0
+      - name: Sign only with owner-managed key
+        shell: bash
+        env:
+          PULSE_MODEL_SIGNING_KEY_B64: ${{ secrets.PULSE_MODEL_SIGNING_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PULSE_MODEL_SIGNING_KEY_B64:-}" ]; then
+            key="$RUNNER_TEMP/pulse-model-signing-key.pem"
+            printf '%s' "$PULSE_MODEL_SIGNING_KEY_B64" | base64 --decode > "$key"
+            chmod 600 "$key"
+            python payload/part4/training/sign_model.py --model-dir /tmp/pulse-model-artifacts/model --private-key "$key"
+            rm -f "$key"
+          else
+            printf '%s\n' 'Model intentionally unsigned. Configure the owner-held P-256 key as PULSE_MODEL_SIGNING_KEY_B64 before Android packaging.' > /tmp/pulse-model-artifacts/model/SIGNING_REQUIRED.txt
+          fi
+      - name: Upload training artifacts only (not an APK)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-graphics-ai-training-${{ github.run_id }}
+          path: /tmp/pulse-model-artifacts/
+          if-no-files-found: error
+          retention-days: 30
