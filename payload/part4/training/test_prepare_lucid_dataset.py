@@ -85,7 +85,7 @@ class PrepareLucidDatasetTests(unittest.TestCase):
             root=Path(d); mapping=self.fixture(root)
             cache=root/"cache"
             archive=mapping[("Phips/lucid-cc0-v2","shard-00000.tar")]
-            def download(**kw): return str(archive)
+            def download(**kw): return str(mapping[(kw["repo_id"],kw["filename"])])
             prepare_lucid_dataset(root/"out",api=FakeApi(),download=download,max_train_images=2,cache_dir=cache)
             self.assertFalse(archive.exists())
 
