@@ -14,6 +14,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
+from audit_dataset import audit_dataset
 from model import PULSEReconstructionNet
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
@@ -127,6 +128,10 @@ def main() -> None:
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = choose_device(args.device)
+    audit = audit_dataset(args.data, args.dataset_provenance)
+    (args.output / "dataset_audit.json").write_text(
+        json.dumps(audit, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+    )
     train_data = HighResolutionPatches(args.data / "train", training=True)
     val_data = HighResolutionPatches(args.data / "val", training=False)
     train_loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True, num_workers=0)
@@ -165,6 +170,9 @@ def main() -> None:
     metadata = {
         "architecture": "PULSEReconstructionNet-x2",
         "dataset_provenance": args.dataset_provenance.strip(),
+        "dataset_audit": "dataset_audit.json",
+        "train_images": audit["train_images"],
+        "validation_images": audit["validation_images"],
         "seed": args.seed,
         "epochs": args.epochs,
         "best_validation_psnr_db": best_psnr,
