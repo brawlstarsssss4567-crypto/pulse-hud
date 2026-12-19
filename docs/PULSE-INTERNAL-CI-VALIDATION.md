@@ -6,5 +6,5 @@ runs C++/JavaScript/model-pipeline checks, builds an internal Android debug APK
 and checks packaged assets and DEX. No APK is uploaded or published.
 Physical-device tests remain a release gate.
 
-Current verification includes real NNAPI/XNNPACK fallback selection and
-correct source-path resolution for the restored-app test workspace.
+Current integration uses ONNX Runtime Android 1.18.0 to retain the application's
+Android API 22 compatibility while checking native NNAPI/XNNPACK/CPU providers.
