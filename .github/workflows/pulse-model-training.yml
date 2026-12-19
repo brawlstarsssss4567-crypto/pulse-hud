@@ -99,7 +99,7 @@ jobs:
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '2' }}
       MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '8192' }}
-      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || '1' }}
+      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || '2' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '4' }}
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '2' }}
       HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
