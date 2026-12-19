@@ -59,6 +59,12 @@ int main() {
     caps.accelerationStructures = false;
     assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::Unavailable);
     caps.accelerationStructures = true;
+    inputs.hasDepth = false;
+    assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::MissingInputs);
+    inputs.hasDepth = true;
+    inputs.hasNormals = false;
+    assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::MissingInputs);
+    inputs.hasNormals = true;
     assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::Experimental);
     assert(evaluateFeature(Feature::ScreenSpaceGi, caps, inputs) == Availability::Experimental);
     assert(evaluateFeature(Feature::ScreenSpaceAo, caps, inputs) == Availability::Experimental);
