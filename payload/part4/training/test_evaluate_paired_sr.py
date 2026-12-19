@@ -40,6 +40,17 @@ class PairedSrEvaluationTests(unittest.TestCase):
     def test_psnr_improves_when_mse_is_smaller(self) -> None:
         self.assertGreater(psnr_from_mse(0.0001), psnr_from_mse(0.01))
 
+    @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
+    def test_ssim_is_one_for_identical_images(self) -> None:
+        image = torch.rand(1, 3, 32, 32)
+        self.assertAlmostEqual(ssim_score(image, image), 1.0, places=5)
+
+    @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
+    def test_ssim_drops_for_perturbed_image(self) -> None:
+        image = torch.rand(1, 3, 32, 32)
+        perturbed = torch.clamp(image + 0.1, 0.0, 1.0)
+        self.assertLess(ssim_score(perturbed, image), 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
