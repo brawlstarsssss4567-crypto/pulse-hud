@@ -505,7 +505,7 @@ def main() -> None:
         if saved_architecture_version != MODEL_ARCHITECTURE_VERSION:
             parser.error(
                 f"Resume checkpoint uses model architecture v{saved_architecture_version}; "
-                f"current code uses v{MODEL_ARCHITECTURE_VERSION}. Start with --fresh to train v2."
+                f"current code uses v{MODEL_ARCHITECTURE_VERSION}. Start a new run without --resume."
             )
         saved_effective_batch = saved.get("effective_batch_size")
         requested_effective_batch = args.batch_size * args.gradient_accumulation_steps
