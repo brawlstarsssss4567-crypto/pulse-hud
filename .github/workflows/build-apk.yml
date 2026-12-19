@@ -318,6 +318,7 @@ jobs:
           unzip -p "$APK" assets/public/js/core/device-bridge.js > /tmp/pulse-device-bridge.js
           unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
           unzip -p "$APK" assets/public/js/graphics/pulse-graphics-sdk.js > /tmp/pulse-graphics-sdk.js
+          unzip -p "$APK" assets/public/js/graphics/pulse-graphics-runtime.js > /tmp/pulse-graphics-runtime.js
           unzip -p "$APK" assets/public/js/graphics/pulse-graphics-lab.js > /tmp/pulse-graphics-lab.js
 
           grep -q 'PULSE CAPABILITY REGISTRY' /tmp/pulse-index.html
@@ -330,6 +331,9 @@ jobs:
           grep -q 'setGamingMode' /tmp/pulse-native-controls.js
           grep -q 'native.setGamingMode' /tmp/pulse-native-controls.js
           grep -q 'validateFramePacket' /tmp/pulse-graphics-sdk.js
+          grep -q 'selectInferenceBackend' /tmp/pulse-graphics-runtime.js
+          grep -q 'loadGraphicsModel' /tmp/pulse-graphics-lab.js
+          grep -q 'pulseGraphicsModelLoad' /tmp/pulse-graphics-lab.js
           grep -q 'PULSE GRAPHICS LAB' /tmp/pulse-graphics-lab.js
           grep -q 'pulseGraphicsOpen' /tmp/pulse-graphics-lab.js
 
@@ -351,6 +355,9 @@ jobs:
           grep -q 'KEY_USAGE_QUERY_AT' /tmp/pulse-classes.txt
           grep -q 'PulseGraphicsEngine' /tmp/pulse-classes.txt
           grep -q 'PulseGraphicsAndroidCapabilities' /tmp/pulse-classes.txt
+          grep -q 'PulseGraphicsInferenceRuntime' /tmp/pulse-classes.txt
+          grep -q 'loadGraphicsModel' /tmp/pulse-classes.txt
+          grep -q 'unloadGraphicsModel' /tmp/pulse-classes.txt
           grep -q 'getGraphicsCapabilities' /tmp/pulse-classes.txt
           grep -q 'setGraphicsMode' /tmp/pulse-classes.txt
 
