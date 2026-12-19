@@ -81,4 +81,4 @@ class PULSENeuralDenoiser(nn.Module):
         decoded1 = self.decoder1(self.activation(self.fuse1(torch.cat((up1, level1), dim=1))))
 
         residual = 0.1 * self.output(decoded1)
-        return torch.clamp_min(noisy_rgb + residual, 0.0)
+        return torch.clamp(noisy_rgb + residual, min=0.0, max=1.0)
