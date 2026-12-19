@@ -232,9 +232,11 @@ def convert_world_positions_to_view_depth(
 ) -> np.ndarray:
     """Convert world-space surface positions into positive camera-space Z depth."""
     world_to_view = _world_to_view_rotation(camera)
-    view_positions = positions.reshape(-1, 3) @ world_to_view.T
-    depth = -view_positions[:, 2].reshape(positions.shape[0], positions.shape[1], 1)
+    camera_translation = np.asarray(camera.matrix_world.translation, dtype=np.float32).reshape(1, 1, 3)
     has_surface = np.linalg.norm(positions, axis=2, keepdims=True) > 1e-8
+    camera_relative_positions = positions - camera_translation
+    view_positions = camera_relative_positions.reshape(-1, 3) @ world_to_view.T
+    depth = -view_positions[:, 2].reshape(positions.shape[0], positions.shape[1], 1)
     depth = np.where(has_surface, np.maximum(depth, 0.0), depth_far)
     return (np.clip(depth, 0.0, depth_far) / depth_far).astype(np.float32, copy=False)
 
