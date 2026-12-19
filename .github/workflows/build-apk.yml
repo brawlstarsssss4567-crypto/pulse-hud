@@ -502,6 +502,10 @@ jobs:
             openssl pkey -pubin -inform DER -in /tmp/pulse-model-public.der -out /tmp/pulse-model-public.pem
             openssl dgst -sha256 -verify /tmp/pulse-model-public.pem \
               -signature /tmp/pulse-model-manifest.sig /tmp/pulse-model-manifest.json
+            if ! grep -Fq "${EXPECTED_PUBLIC_KEY_SHA256,,}" /tmp/pulse-classes.txt; then
+              echo "::error::The trusted PULSE x2 public-key fingerprint is not pinned in the APK's DEX code."
+              exit 1
+            fi
           fi
 
           echo 'Integrated Parts 1–4 Android package verified. No APK artifact is published or uploaded.'
