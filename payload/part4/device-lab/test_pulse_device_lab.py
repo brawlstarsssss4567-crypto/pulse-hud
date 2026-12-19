@@ -19,7 +19,7 @@ class DeviceLabParserTests(unittest.TestCase):
         self.assertEqual(features["android.hardware.opengles.aep"], "declared")
 
     def test_vulkan_version(self):
-        self.assertEqual(decode_vulkan_version("4198400"), {"major": 1, "minor": 0, "patch": 0})
+        self.assertEqual(decode_vulkan_version("4198400"), {"major": 1, "minor": 1, "patch": 0})
         self.assertIsNone(decode_vulkan_version(None))
         self.assertIsNone(decode_vulkan_version("unknown"))
 
