@@ -1,0 +1,31 @@
+import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(process.argv[2] || '.');
+const sourceRoot = path.dirname(fileURLToPath(import.meta.url));
+const indexPath = path.join(root, 'www/index.html');
+let html = await readFile(indexPath, 'utf8');
+
+const cssTag = '<link rel="stylesheet" href="css/pulse-whats-new.css">';
+const jsTag = '<script src="js/onboarding/pulse-whats-new.js" defer></script>';
+
+if (!html.includes(cssTag)) {
+  const head = html.indexOf('</head>');
+  if (head < 0) throw new Error('Part 5: </head> anchor not found in www/index.html');
+  html = html.slice(0, head) + '  ' + cssTag + '\n' + html.slice(head);
+}
+if (!html.includes(jsTag)) {
+  const body = html.indexOf('</body>');
+  if (body < 0) throw new Error('Part 5: </body> anchor not found in www/index.html');
+  html = html.slice(0, body) + '  ' + jsTag + '\n' + html.slice(body);
+}
+
+const cssTarget = path.join(root, 'www/css/pulse-whats-new.css');
+const jsTarget = path.join(root, 'www/js/onboarding/pulse-whats-new.js');
+await mkdir(path.dirname(cssTarget), { recursive: true });
+await mkdir(path.dirname(jsTarget), { recursive: true });
+await copyFile(path.join(sourceRoot, 'pulse-whats-new.css'), cssTarget);
+await copyFile(path.join(sourceRoot, 'pulse-whats-new.js'), jsTarget);
+await writeFile(indexPath, html, 'utf8');
+console.log('PULSE Part 5 animated What's New presentation installed.');
