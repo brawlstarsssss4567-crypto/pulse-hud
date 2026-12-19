@@ -21,6 +21,7 @@ from torch.utils.data import DataLoader, Dataset
 from active_learning_sampler import ActiveLearningReplaySampler
 from audit_dataset import audit_dataset
 from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
+from recursive_learning import append_experiment
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
@@ -860,6 +861,34 @@ def main() -> None:
     }
     (args.output / "training_metrics.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    checkpoint_hash = sha256_file(args.output / "best.pt")
+    append_experiment(
+        args.output / "experiment_ledger.jsonl",
+        experiment_id=f"pulse-sr-v{MODEL_ARCHITECTURE_VERSION}-{checkpoint_hash[:16]}",
+        track="vision_sr",
+        git_commit=os.environ.get("GITHUB_SHA", "LOCAL_UNPINNED"),
+        dataset_fingerprint=audit_hash,
+        config={
+            "seed": args.seed,
+            "epochs": completed_epochs,
+            "batch_size": args.batch_size,
+            "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "loss_profile": args.loss_profile,
+            "degradation_profile": args.degradation_profile,
+            "active_learning": train_sampler.config,
+        },
+        metrics={
+            "best_validation_psnr_db": best_psnr,
+            "validation_images": len(val_data),
+            "training_tiles": len(train_data),
+            "checkpoint_sha256": checkpoint_hash,
+            "device": str(device),
+        },
+        gate={
+            "status": "PENDING_INDEPENDENT_BENCHMARK",
+            "reason": "Training validation is not the independent model-promotion benchmark.",
+        },
     )
     if start_epoch > args.epochs:
         print(f"Checkpoint already reached target epoch {args.epochs}; no training steps were needed.")
