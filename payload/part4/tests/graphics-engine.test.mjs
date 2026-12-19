@@ -143,6 +143,8 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(shadows.includes('lightDirectionMaxDistance') && shadows.includes('linearDepth'));
   assert.ok(lightingComposite.includes('indirectLight') && lightingComposite.includes('aoTexture'));
   assert.ok(rayQuery.includes('textureSize(viewNormal,0)') && rayQuery.includes('rayQueryInitializeEXT'));
+  assert.ok(rayQuery.includes('1.0 - (1.0 - visibility) * intensity'),
+    'ray-query intensity must only attenuate occluded pixels; fully lit pixels stay at 1.0');
   const cpp = await read('graphics-sdk/v1/include/pulse_graphics.h');
   const javaEngine = await read('native/android/PulseGraphicsEngine.java');
   assert.ok(cpp.includes('bufferDeviceAddress') && cpp.includes('accelerationStructureBuild'));
