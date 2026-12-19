@@ -19,6 +19,21 @@ test('ONNX Runtime Android dependency and native signed-model runner are wired',
   assert.ok(capabilities.includes('PulseGraphicsInferenceRuntime.readCapabilities'));
 });
 
+test('PULSE reconstruction training, ONNX export and signing pipeline is present', async () => {
+  const training = await read('../payload/part4/training/train_pulse_sr.py');
+  const exporter = await read('../payload/part4/training/export_model.py');
+  const signer = await read('../payload/part4/training/sign_model.py');
+  const model = await read('../payload/part4/training/model.py');
+  assert.ok(training.includes('dataset-provenance'));
+  assert.ok(training.includes('validation_psnr_db'));
+  assert.ok(exporter.includes('torch.onnx.export'));
+  assert.ok(exporter.includes('onnx.checker.check_model'));
+  assert.ok(exporter.includes('InferenceSession'));
+  assert.ok(signer.includes('SECP256R1'));
+  assert.ok(signer.includes('SHA256'));
+  assert.ok(model.includes('PULSEReconstructionNet'));
+});
+
 test('Graphics Lab is wired into the existing Astra UI without replacing the app shell', async () => {
   const html = await read('www/index.html');
   const controls = await read('www/js/native-controls.js');
