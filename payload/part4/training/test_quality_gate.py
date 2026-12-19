@@ -125,7 +125,8 @@ class QualityGateTests(unittest.TestCase):
 
     def test_blocks_model_below_bicubic_psnr(self):
         metrics = self.metrics()
-        metrics["pulse_global_psnr_db"] = 30.9
+        metrics["pulse_global_psnr_db"] = 35.1
+        metrics["bicubic_global_psnr_db"] = 35.2
         self.assertEqual(
             assess_quality_gate(metrics, "a" * 64, self.training())["status"],
             "BELOW_BICUBIC",

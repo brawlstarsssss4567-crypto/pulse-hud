@@ -129,9 +129,6 @@ def assess_quality_gate(
         return {"status": "INSUFFICIENT_TRAINING_SCALE", **result}
     if images < min_images or validation_unique < min_images or images != validation_unique:
         return {"status": "INSUFFICIENT_VALIDATION_COVERAGE", **result}
-    if pulse < MIN_ABSOLUTE_PSNR_DB:
-        return {"status": "BELOW_TARGET_PSNR", **result}
-
     scene_quality_ok = (
         p10_image_gain >= MIN_P10_IMAGE_GAIN_DB
         and p10_image_ssim_gain >= MIN_P10_IMAGE_SSIM_GAIN
@@ -139,6 +136,10 @@ def assess_quality_gate(
     )
     if not scene_quality_ok:
         status = "SCENE_QUALITY_REGRESSION"
+    elif gain < min_gain_db or ssim_gain < min_ssim_gain:
+        status = "BELOW_BICUBIC"
+    elif pulse < MIN_ABSOLUTE_PSNR_DB:
+        status = "BELOW_TARGET_PSNR"
     else:
-        status = "PASS" if gain >= min_gain_db and ssim_gain >= min_ssim_gain else "BELOW_BICUBIC"
+        status = "PASS"
     return {"status": status, **result}
