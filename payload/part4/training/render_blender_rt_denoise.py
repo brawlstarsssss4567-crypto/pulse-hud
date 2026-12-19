@@ -259,7 +259,7 @@ def read_and_prepare_passes(
         raise RuntimeError(
             "Rendered radiance exceeds radiance-peak. Increase --radiance-peak; the exporter will not clamp HDR values."
         )
-    if any(not np.isfinite(array).all() for array in (noisy, clean, normals, albedo)):
+    if any(not np.isfinite(array).all() for array in (noisy, clean, world_normals, albedo)):
         raise RuntimeError("A color, normal or albedo render pass contains non-finite values.")
 
     depth = convert_world_positions_to_view_depth(camera, world_positions, args.depth_far)
