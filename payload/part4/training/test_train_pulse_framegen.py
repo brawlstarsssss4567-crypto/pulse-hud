@@ -17,11 +17,30 @@ except ImportError:
     torch = None
 
 if torch is not None:
-    from train_pulse_framegen import VideoFrameTriplets, audit_video_sources, main
+    from train_pulse_framegen import (
+        VideoFrameTriplets, audit_video_sources, candidate_improves_quality, main
+    )
 
 
 @unittest.skipIf(torch is None, "PyTorch/NumPy are installed only in the model-training workflow")
 class FrameGenerationDatasetTests(unittest.TestCase):
+    def test_candidate_gate_requires_psnr_ssim_and_scene_robustness(self) -> None:
+        good = {
+            "pulse_psnr_db": 53.5,
+            "mean_ssim_gain": 0.001,
+            "p10_triplet_gain_db": -0.1,
+            "triplet_regression_fraction": 0.05,
+        }
+        self.assertTrue(candidate_improves_quality(good, 53.2))
+        bad_ssim = dict(good, mean_ssim_gain=-0.0001)
+        self.assertFalse(candidate_improves_quality(bad_ssim, 53.2))
+        bad_tail = dict(good, p10_triplet_gain_db=-0.51)
+        self.assertFalse(candidate_improves_quality(bad_tail, 53.2))
+        too_many_regressions = dict(good, triplet_regression_fraction=0.251)
+        self.assertFalse(candidate_improves_quality(too_many_regressions, 53.2))
+        no_psnr_gain = dict(good, pulse_psnr_db=53.2)
+        self.assertFalse(candidate_improves_quality(no_psnr_gain, 53.2))
+
     def create_split(self, root: Path, split: str, source_id: str, offset: int) -> str:
         clip = root / split / source_id
         clip.mkdir(parents=True)
@@ -147,6 +166,10 @@ class FrameGenerationDatasetTests(unittest.TestCase):
             self.assertIn(
                 report["best_checkpoint_source"],
                 ("linear_blend_baseline", "trained_epoch_1"),
+            )
+            self.assertIn(
+                report["validation_quality_gate"],
+                ("BASELINE_RETAINED_NO_VALIDATED_MODEL_GAIN", "EXPERIMENTAL_VALIDATION_GAIN"),
             )
 
     def test_rejects_validation_split_with_duplicate_static_frames(self) -> None:

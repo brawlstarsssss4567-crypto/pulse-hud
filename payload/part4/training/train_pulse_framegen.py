@@ -117,6 +117,25 @@ def psnr_from_mse(value: float) -> float:
     return -10.0 * math.log10(max(float(value), 1e-12))
 
 
+def candidate_improves_quality(metrics: dict[str, float], current_best_psnr_db: float) -> bool:
+    """Promote a trained checkpoint only when multiple held-out criteria improve."""
+    values = (
+        float(metrics.get("pulse_psnr_db", float("nan"))),
+        float(metrics.get("mean_ssim_gain", float("nan"))),
+        float(metrics.get("p10_triplet_gain_db", float("nan"))),
+        float(metrics.get("triplet_regression_fraction", float("nan"))),
+        float(current_best_psnr_db),
+    )
+    if not all(math.isfinite(value) for value in values):
+        return False
+    return (
+        values[0] > values[4]
+        and values[1] >= 0.0
+        and values[2] >= -0.50
+        and 0.0 <= values[3] <= 0.25
+    )
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -414,7 +433,7 @@ def main() -> None:
         history.append(metrics)
         print(json.dumps(metrics, ensure_ascii=False), flush=True)
 
-        if metrics["pulse_psnr_db"] > best_psnr:
+        if candidate_improves_quality(metrics, best_psnr):
             best_psnr = metrics["pulse_psnr_db"]
             best_checkpoint_source = f"trained_epoch_{epoch}"
             best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
@@ -457,6 +476,11 @@ def main() -> None:
             "baseline_validation_metrics": baseline_metrics,
             "best_validation_psnr_db": best_psnr,
             "best_checkpoint_source": best_checkpoint_source,
+            "validation_quality_gate": (
+                "EXPERIMENTAL_VALIDATION_GAIN"
+                if best_checkpoint_source != "linear_blend_baseline"
+                else "BASELINE_RETAINED_NO_VALIDATED_MODEL_GAIN"
+            ),
             "history": history,
             "status": "EXPERIMENTAL_TRAINING_ONLY",
             "android_package_eligible": False,

@@ -104,7 +104,7 @@ jobs:
             --output "$RUNNER_TEMP/pulse-framegen-data" \
             --validation-source sintel \
             --fps 30 \
-            --max-frames 64
+            --max-frames 160
 
       - name: Run a one-epoch CPU training and held-out video evaluation
         working-directory: payload/part4/training
@@ -112,12 +112,12 @@ jobs:
           python train_pulse_framegen.py \
             --data "$RUNNER_TEMP/pulse-framegen-data" \
             --output "$RUNNER_TEMP/pulse-framegen-artifacts" \
-            --epochs 1 \
-            --batch-size 2 \
+            --epochs 5 \
+            --batch-size 4 \
             --patch-size 128 \
             --num-workers 0 \
-            --max-train-triplets 32 \
-            --max-validation-triplets 32 \
+            --max-train-triplets 128 \
+            --max-validation-triplets 128 \
             --device cpu \
             --seed 20261219 \
             --dataset-provenance "Blender Foundation Big Buck Bunny and Sintel; CC BY 3.0; source and licence metadata recorded in dataset_sources.json."
