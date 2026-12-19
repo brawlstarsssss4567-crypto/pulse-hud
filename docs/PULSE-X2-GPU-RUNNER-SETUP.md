@@ -18,11 +18,13 @@ The full workflow installs the CUDA-enabled PyTorch 2.8.0 cu128 wheel itself and
 
 In the repository, open **Settings → Actions → Runners → New self-hosted runner**, select Linux and x64, then follow GitHub's displayed installation commands on the GPU host.
 
-During runner configuration, add a dedicated label, for example:
+When running the GitHub-generated configuration command, append a dedicated label, for example:
 
-    ./config.sh --labels pulse-x2-gpu
+    ./config.sh --url https://github.com/OWNER/REPOSITORY --token <TOKEN_FROM_GITHUB_UI> --labels pulse-x2-gpu
 
-Install and start the runner as a service using the commands GitHub displays. Keep the runner online for the duration of training. The runner must be registered to this repository or an authorized runner group available to it.
+Use the real URL and short-lived token displayed by GitHub on the runner registration page. Do not paste the token into chat, commit it, or store it in repository variables. Install and start the runner as a service using the commands GitHub displays. Keep the runner online only while training is needed. The runner must be registered to this repository or an authorized runner group available to it.
+
+**Public-repository security:** GitHub warns against self-hosted runners on public repositories when workflows can run untrusted pull-request code. This repository's current training/build workflows are triggered by trusted branch pushes, manual dispatch and reusable workflow calls, not by pull requests. Keep that restriction in place; do not add `pull_request` or `pull_request_target` jobs that target this self-hosted runner. Use a disposable/dedicated GPU machine and remove the runner after training.
 
 For a GitHub larger runner, use the exact label/name GitHub assigns after the runner is provisioned. Larger runners require an eligible organization plan and billing; they are not the standard free CPU runner.
 
