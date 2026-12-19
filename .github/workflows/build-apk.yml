@@ -366,12 +366,3 @@ jobs:
 
           echo 'Integrated Parts 1–4 Android package verified. No APK artifact is published or uploaded.'
 
-
-      - name: Temporary internal restored-source handoff (no APK)
-        if: github.ref == 'refs/heads/pulse-black-hole-foundation'
-        uses: actions/upload-artifact@v4
-        with:
-          name: pulse-parts-1-4-restored-source
-          path: pulsehud_work/
-          if-no-files-found: error
-          retention-days: 1
