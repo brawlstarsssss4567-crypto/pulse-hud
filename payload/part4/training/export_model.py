@@ -7,8 +7,8 @@ import numpy as np
 import onnx
 import onnxruntime as ort
 import torch
-from model import PULSEReconstructionNet
-from quality_gate import assess_quality_gate
+from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
+from quality_gate import MIN_ABSOLUTE_PSNR_DB, assess_quality_gate
 def sha256_file(path:Path)->str:
     h=hashlib.sha256()
     with path.open("rb") as stream:
@@ -27,6 +27,8 @@ def main()->None:
     training=json.loads(a.metrics.read_text(encoding="utf-8")); benchmark=json.loads(a.benchmark_metrics.read_text(encoding="utf-8"))
     if not isinstance(training,dict) or not isinstance(benchmark,dict): p.error("training and benchmark reports must be JSON objects")
     provenance=str(training.get("dataset_provenance","")).strip()
+    if training.get("model_architecture_version") != MODEL_ARCHITECTURE_VERSION:
+        p.error(f"training metrics must identify model architecture v{MODEL_ARCHITECTURE_VERSION}")
     if len(provenance)<12: p.error("training metadata must include documented dataset provenance")
     if training.get("train_sample_unit") != "LUCID_TILE":
         p.error("PULSE Android package requires audited LUCID_TILE training samples.")
@@ -68,6 +70,7 @@ def main()->None:
     if not np.isfinite(actual).all() or max_error>1e-4: raise RuntimeError(f"ONNX parity check failed (max abs error {max_error:.8f})")
     manifest={
       "abiVersion":1,"modelId":"pulse.reconstruction.mobile","version":a.version,
+      "modelArchitectureVersion":MODEL_ARCHITECTURE_VERSION,
       "fileName":"model.onnx","modelBytes":model_path.stat().st_size,"maxTensorBytes":3*128*128*4,
       "inputWidth":64,"inputHeight":64,"inputChannels":3,"outputWidth":128,"outputHeight":128,
       "precision":"fp32","scaleFactor":2,"sha256":sha256_file(model_path),
@@ -86,7 +89,8 @@ def main()->None:
       "benchmarkP10ImageGainDb":gate["p10_image_gain_db"],
       "benchmarkP10ImageSsimGain":gate["p10_image_ssim_gain"],
       "benchmarkPsnrRegressionFraction":gate["psnr_regression_fraction"],
-      "qualityGate":gate["status"],"qualityGateMinimumGainDb":gate["minimum_gain_db"],
+      "qualityGate":gate["status"],"qualityGateMinimumAbsolutePsnrDb":MIN_ABSOLUTE_PSNR_DB,
+      "qualityGateMinimumGainDb":gate["minimum_gain_db"],
       "qualityGateMinimumSsimGain":gate["minimum_ssim_gain"],
       "qualityGateMinimumP10ImageGainDb":gate["minimum_p10_image_gain_db"],
       "qualityGateMinimumP10ImageSsimGain":gate["minimum_p10_image_ssim_gain"],
@@ -98,7 +102,7 @@ def main()->None:
     manifest_path.write_text(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=False)+"\n",encoding="utf-8")
     print(f"ONNX model: {model_path} ({manifest['modelBytes']} bytes)")
     print(f"SHA-256: {manifest['sha256']} | parity max error: {max_error:.8f}")
-    print(f"Independent benchmark: {gate['status']} | images={gate['images']} | gain={gate['gain_db']}")
+    print(f"Independent benchmark: {gate['status']} | PSNR={gate['absolute_psnr_db']:.3f} dB | gain={gate['gain_db']:.3f} dB")
     if gate["status"]!="PASS": print("Model is not eligible for signing or Android packaging.")
     else: print("Benchmark gate passed; sign manifest.json before Android packaging.")
 if __name__=="__main__": main()
