@@ -6,6 +6,7 @@ on:
     branches: [pulse-black-hole-foundation]
     paths:
       - 'payload/**'
+      - 'scripts/**'
       - '.github/workflows/build-apk.yml'
       - 'README.md'
       - 'docs/**'
