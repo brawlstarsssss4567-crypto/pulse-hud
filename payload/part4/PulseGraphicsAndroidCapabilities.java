@@ -56,8 +56,6 @@ public final class PulseGraphicsAndroidCapabilities {
         out.put("supportedAbis", abiList.toString());
         out.put("computeFeatureDeclared", vulkanLevelDeclared || isAtLeastGles31(glEsVersion));
         out.put("rayQueryRuntimeProbe", "REQUIRES_NATIVE_VULKAN_RENDERER_PROBE");
-        out.put("neuralRuntimeProbe", "NO_INFERENCE_PROVIDER_CONNECTED");
-        out.put("modelWeights", "NOT_BUNDLED");
         out.put("rendererIntegrated", false);
         out.put("gpuMemory", "UNAVAILABLE_SHARED_OR_DRIVER_MANAGED");
         JSObject inference = PulseGraphicsInferenceRuntime.readCapabilities(context);
@@ -65,6 +63,12 @@ public final class PulseGraphicsAndroidCapabilities {
             String key = it.next();
             out.put(key, inference.opt(key));
         }
+        boolean inferenceRuntimeConnected = inference.optBoolean("onnxRuntimeAvailable", false);
+        out.put("neuralRuntimeProbe", inferenceRuntimeConnected
+            ? "ONNX_RUNTIME_CONNECTED" : "NO_INFERENCE_PROVIDER_CONNECTED");
+        String modelPackage = inference.optString("modelPackage", "MODEL_WEIGHTS_NOT_BUNDLED");
+        out.put("modelWeights", modelPackage.startsWith("SIGNED_PACKAGE_PRESENT")
+            ? "SIGNED_PACKAGE_PRESENT_UNVERIFIED" : "NOT_BUNDLED");
         out.put("provenance", "ANDROID_PACKAGE_MANAGER_CONFIGURATION_INFO_AND_ONNX_RUNTIME_PROVIDER_ENUMERATION");
         return out;
     }
