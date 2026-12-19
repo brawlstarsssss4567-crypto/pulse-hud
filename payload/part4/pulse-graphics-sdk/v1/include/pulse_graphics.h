@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <cmath>
 #include <cstdint>
 
 namespace pulse::graphics {
@@ -67,6 +69,25 @@ struct FrameInterpolationPacket {
     ImagePlane frame1Depth;
     ImagePlane motion0;
     ImagePlane motion1;
+};
+
+// Explicit scene resources and camera/light constants required by hardware ray query.
+struct RayQueryPacket {
+    std::uint32_t abiVersion = kAbiVersion;
+    std::uint64_t frameId = 0;
+    std::uint64_t timestampNs = 0;
+    std::uint32_t outputWidth = 0;
+    std::uint32_t outputHeight = 0;
+    std::uintptr_t sceneTlasHandle = 0;
+    ImagePlane linearDepth;
+    ImagePlane viewNormals;
+    std::array<float, 16> inverseProjection{};
+    std::array<float, 16> inverseView{};
+    // xyz = direction toward the light in world space; w = max ray distance.
+    std::array<float, 4> lightDirectionMaxDistance{};
+    float normalBias = 0.0f;
+    float minRayT = 0.0f;
+    float intensity = 0.0f;
 };
 
 struct RendererCapabilities {
@@ -162,6 +183,43 @@ inline ValidationResult validateFrameInterpolationPacket(const FrameInterpolatio
         || !sameExtent(packet.motion0, reference)
         || !sameExtent(packet.motion1, reference))
         return {false, "frame-pair-resource-dimensions-mismatch"};
+    return {true, "ok"};
+}
+
+inline ValidationResult validateRayQueryPacket(const RayQueryPacket& packet) {
+    if (packet.abiVersion != kAbiVersion) return {false, "abi-version-mismatch"};
+    if (packet.frameId == 0 || packet.timestampNs == 0)
+        return {false, "ray-query-frame-identity-invalid"};
+    if (packet.sceneTlasHandle == 0) return {false, "scene-tlas-required"};
+    if (packet.outputWidth == 0 || packet.outputHeight == 0
+        || packet.outputWidth > kMaxDimension || packet.outputHeight > kMaxDimension)
+        return {false, "ray-query-output-extent-invalid"};
+    if (!validPlane(packet.linearDepth, PixelFormat::R16Float)
+        || !validPlane(packet.viewNormals, PixelFormat::Rgba16Float))
+        return {false, "invalid-ray-query-input-plane"};
+    if (packet.linearDepth.width != packet.outputWidth
+        || packet.linearDepth.height != packet.outputHeight
+        || packet.viewNormals.width != packet.outputWidth
+        || packet.viewNormals.height != packet.outputHeight)
+        return {false, "ray-query-resource-dimensions-mismatch"};
+
+    for (float value : packet.inverseProjection)
+        if (!std::isfinite(value)) return {false, "non-finite-inverse-projection"};
+    for (float value : packet.inverseView)
+        if (!std::isfinite(value)) return {false, "non-finite-inverse-view"};
+    for (float value : packet.lightDirectionMaxDistance)
+        if (!std::isfinite(value)) return {false, "non-finite-light-parameters"};
+    const float lightLengthSquared =
+        packet.lightDirectionMaxDistance[0] * packet.lightDirectionMaxDistance[0]
+        + packet.lightDirectionMaxDistance[1] * packet.lightDirectionMaxDistance[1]
+        + packet.lightDirectionMaxDistance[2] * packet.lightDirectionMaxDistance[2];
+    if (!(lightLengthSquared > 1e-6f) || !(packet.lightDirectionMaxDistance[3] > 0.0f))
+        return {false, "invalid-light-direction-or-distance"};
+    if (!std::isfinite(packet.normalBias) || packet.normalBias < 0.0f || packet.normalBias > 0.05f
+        || !std::isfinite(packet.minRayT) || packet.minRayT <= 0.0f
+        || packet.minRayT > packet.lightDirectionMaxDistance[3]
+        || !std::isfinite(packet.intensity) || packet.intensity < 0.0f || packet.intensity > 1.0f)
+        return {false, "invalid-ray-query-settings"};
     return {true, "ok"};
 }
 

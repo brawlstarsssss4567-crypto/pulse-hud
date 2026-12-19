@@ -7,6 +7,8 @@ An integrating renderer supplies GPU-native handles for current linear HDR color
 
 The SDK validates ABI version, dimensions, format declarations, frame identifiers and required input combinations. The integrator remains responsible for resource lifetime, Vulkan synchronization, image layout transitions, queue ownership, descriptor allocation and output presentation.
 
+Hardware ray query uses `RayQueryPacket`: a non-null renderer-owned TLAS handle, matching output-resolution linear-depth and signed view-normal planes, finite inverse camera matrices, a valid light direction/range, and bounded bias/intersection/intensity settings. It is rejected before dispatch when the TLAS, a required plane, or finite camera/light parameters are missing.
+
 Temporal reconstruction uses `TemporalReconstructionPacket`: the current color may be rendered below output resolution, while history color, motion vectors, current linear depth and history linear depth must all match the requested output extent. The validator rejects invalid dimensions, formats and missing native handles before dispatch.
 
 Frame interpolation uses the explicit `FrameInterpolationPacket`: two distinct, timestamp-ordered frame IDs; two same-extent color planes; two positive linear-depth planes; and forward/backward normalized-UV motion vectors. The validator rejects missing handles, wrong formats, dimension mismatches and invalid frame ordering before dispatch. Frame interpolation consumes this adjacent frame pair directly; a separate temporal-history texture is required by temporal reconstruction, not by this interpolation pass.

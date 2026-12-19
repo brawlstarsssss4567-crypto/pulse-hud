@@ -1,9 +1,41 @@
 #include <cassert>
 #include <iostream>
+#include <limits>
 #include "pulse_graphics.h"
 using namespace pulse::graphics;
 
 int main() {
+    RayQueryPacket rayQuery;
+    rayQuery.frameId = 30;
+    rayQuery.timestampNs = 5000000;
+    rayQuery.outputWidth = 1280;
+    rayQuery.outputHeight = 720;
+    rayQuery.sceneTlasHandle = 31;
+    rayQuery.linearDepth = {32, 1280, 720, PixelFormat::R16Float};
+    rayQuery.viewNormals = {33, 1280, 720, PixelFormat::Rgba16Float};
+    for (std::size_t diagonal = 0; diagonal < 4; ++diagonal) {
+        rayQuery.inverseProjection[diagonal * 5] = 1.0f;
+        rayQuery.inverseView[diagonal * 5] = 1.0f;
+    }
+    rayQuery.lightDirectionMaxDistance = {0.0f, -1.0f, 0.0f, 5.0f};
+    rayQuery.normalBias = 0.001f;
+    rayQuery.minRayT = 0.01f;
+    rayQuery.intensity = 0.8f;
+    assert(validateRayQueryPacket(rayQuery).valid);
+    RayQueryPacket badRayQuery = rayQuery;
+    badRayQuery.sceneTlasHandle = 0;
+    assert(validateRayQueryPacket(badRayQuery).reason == std::string("scene-tlas-required"));
+    badRayQuery = rayQuery;
+    badRayQuery.inverseView[0] = std::numeric_limits<float>::quiet_NaN();
+    assert(validateRayQueryPacket(badRayQuery).reason == std::string("non-finite-inverse-view"));
+    badRayQuery = rayQuery;
+    badRayQuery.viewNormals.width = 640;
+    assert(validateRayQueryPacket(badRayQuery).reason
+        == std::string("ray-query-resource-dimensions-mismatch"));
+    badRayQuery = rayQuery;
+    badRayQuery.intensity = 1.5f;
+    assert(validateRayQueryPacket(badRayQuery).reason == std::string("invalid-ray-query-settings"));
+
     FramePacket packet;
     packet.frameId = 1;
     packet.timestampNs = 1000000;
