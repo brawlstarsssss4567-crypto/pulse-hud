@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "pipeline": "PULSE_RTX_NEURAL_DENOISE",
+  "tile_size": 64,
+  "radiance_encoding": "linear_rgb_float32",
+  "radiance_peak": 16.0,
+  "guide_order": [
+    "noisy_color.rgb",
+    "linear_depth.r",
+    "view_normals.xyz",
+    "diffuse_albedo.rgb"
+  ],
+  "scenes": [
+    {
+      "scene_id": "example-scene-a",
+      "source_group_id": "example-original-scene-a",
+      "split": "train",
+      "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_url": "https://example.org/source-scene",
+      "attribution": "Replace with the actual creator attribution",
+      "license": "Replace with the actual license",
+      "commercial_use_allowed": false,
+      "training_use_confirmed": false,
+      "render_engine": "Blender Cycles",
+      "render_engine_version": "Replace with actual version",
+      "clean_reference_method": "high-sample-count path-traced reference",
+      "noisy_spp": 4,
+      "reference_spp": 1024,
+      "tiles": [
+        {
+          "tile_id": "tile-000001",
+          "file": "train/example-scene-a/tile-000001.npz",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ]
+    }
+  ]
+}
