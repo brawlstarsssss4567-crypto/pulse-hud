@@ -71,38 +71,8 @@ await replaceRegex("www/js/native-controls.js",
   "['RAM устройства', Number.isFinite(device.memoryTotalBytes) && Number.isFinite(device.memoryAvailableBytes) && device.memoryTotalBytes > 0 ? ((device.memoryTotalBytes - device.memoryAvailableBytes) / 1073741824).toFixed(1) + ' / ' + (device.memoryTotalBytes / 1073741824).toFixed(1) + ' GB' : 'Недоступно'],"
 );
 await replaceOnce("www/js/native-controls.js",
-  [
-    "  document.addEventListener('visibilitychange', () => {",
-    "    if (document.hidden && sensorStreaming) native.setSensorStreaming({ enabled: false }).finally(() => { sensorStreaming = false; });",
-    "    else { refreshPermissionState(); refreshProfileState(); refreshNativeData(); }",
-    "  });",
-    "  refreshPermissionState().then(state => { if (state && !state.onboardingComplete) openPermissionModal(); });",
-    "} else {",
-    "  addUnavailableState();",
-    "}"
-  ].join("\n"),
-  [
-    "  const refreshAfterResume = () => {",
-    "    if (document.hidden) return;",
-    "    refreshPermissionState(); refreshProfileState(); refreshNativeData();",
-    "  };",
-    "  document.addEventListener('visibilitychange', () => {",
-    "    if (document.hidden && sensorStreaming) native.setSensorStreaming({ enabled: false }).finally(() => { sensorStreaming = false; });",
-    "    else refreshAfterResume();",
-    "  });",
-    "  window.addEventListener('focus', refreshAfterResume);",
-    "  window.addEventListener('pageshow', refreshAfterResume);",
-    "  refreshPermissionState().then(state => { if (state && !state.onboardingComplete) openPermissionModal(); });",
-    "} else {",
-    "  addUnavailableState();",
-    "  if (nativeBridgeStatus.isNative) {",
-    "    const message = 'Android обнаружен, но PulseTelemetry не зарегистрирован в нативном мосте. Обновите APK или проверьте регистрацию плагина.';",
-    "    if ($('astraAutomationStatus')) $('astraAutomationStatus').textContent = message;",
-    "    if ($('overlayStatus')) $('overlayStatus').textContent = message;",
-    "    console.error('[PULSE HUD] Native bridge unavailable', nativeBridgeStatus);",
-    "  }",
-    "}"
-  ].join("\n")
+  "const $ = id => document.getElementById(id);",
+  "const $ = id => document.getElementById(id);\nconst refreshAfterResume = () => {\n  if (document.hidden) return;\n  try { refreshPermissionState(); } catch (error) { console.warn('[PULSE] Permission refresh failed', error); }\n  try { refreshProfileState(); } catch (error) { console.warn('[PULSE] Profile refresh failed', error); }\n  try { refreshNativeData(); } catch (error) { console.warn('[PULSE] Telemetry refresh failed', error); }\n};\nwindow.addEventListener('focus', refreshAfterResume);\nwindow.addEventListener('pageshow', refreshAfterResume);"
 );
 await replaceRegex("www/js/device/telemetry.js", /^/, "import { resolveNativePlugin, getNativeBridgeStatus } from './native-bridge.js';\n");
 await replaceOnce("www/js/device/telemetry.js", "  #native;\n", "  #native;\n  #bridgeStatus;\n");
