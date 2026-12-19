@@ -22,7 +22,7 @@ from neural_denoiser import (
     MODEL_ARCHITECTURE_VERSION,
     PULSENeuralDenoiser,
 )
-from recursive_learning import append_experiment
+from recursive_learning import append_experiment, read_experiment_ledger
 
 
 class RTDenoiseTileDataset(Dataset):
@@ -284,6 +284,7 @@ def main() -> None:
             raise RuntimeError("RTX Neural resume checkpoint has no remaining epochs.")
         best_state = checkpoint["best_model_state_dict"]
         model.load_state_dict(best_state, strict=True)
+        atomic_torch_save(best_state, args.output / "best.pt")
         best_metrics = checkpoint["best_validation_metrics"]
         best_psnr = float(best_metrics["model_psnr_db"])
         best_source = str(checkpoint["best_checkpoint_source"])
@@ -427,9 +428,31 @@ def main() -> None:
         raise RuntimeError("RTX Neural training completed without best.pt.")
     checkpoint_hash = sha256_file(args.output / "best.pt")
     completed_epochs = int(history[-1]["epoch"]) if history else start_epoch - 1
-    append_experiment(
-        args.output / "experiment_ledger.jsonl",
-        experiment_id=f"pulse-rtx-neural-v{MODEL_ARCHITECTURE_VERSION}-{checkpoint_hash[:16]}",
+    experiment_id = f"pulse-rtx-neural-v{MODEL_ARCHITECTURE_VERSION}-{checkpoint_hash[:16]}"
+    ledger_path = args.output / "experiment_ledger.jsonl"
+    gate_status = (
+        "PENDING_INDEPENDENT_TEST"
+        if completed_epochs >= args.epochs
+        else "TRAINING_INCOMPLETE"
+    )
+    summary_metrics = {
+        "best_validation_psnr_db": best_psnr,
+        "best_checkpoint_sha256": checkpoint_hash,
+        "training_tiles": len(train_data),
+        "validation_tiles": len(validation_data),
+        "completed_epochs": completed_epochs,
+        "target_epochs": args.epochs,
+    }
+    existing_records = read_experiment_ledger(ledger_path)
+    prior_records = [item for item in existing_records if item.get("experiment_id") == experiment_id]
+    if prior_records:
+        previous = prior_records[-1]
+        if previous.get("metrics") != summary_metrics:
+            raise RuntimeError("An existing RTX experiment ID has different measured metrics; refusing to overwrite the ledger.")
+    else:
+        append_experiment(
+            ledger_path,
+            experiment_id=experiment_id,
         track="rtx_neural_denoise",
         git_commit=os.environ.get("GITHUB_SHA", "LOCAL_UNPINNED"),
         dataset_fingerprint=audit_hash,
@@ -441,17 +464,16 @@ def main() -> None:
             "radiance_peak": radiance_peak,
             "input_abi": INPUT_ABI,
         },
-        metrics={
-            "best_validation_psnr_db": best_psnr,
-            "best_checkpoint_sha256": checkpoint_hash,
-            "training_tiles": len(train_data),
-            "validation_tiles": len(validation_data),
-        },
-        gate={
-            "status": "PENDING_INDEPENDENT_TEST",
-            "reason": "Validation is not the independent path-traced test split.",
-        },
-    )
+            metrics=summary_metrics,
+            gate={
+                "status": gate_status,
+                "reason": (
+                    "Validation is not the independent path-traced test split."
+                    if gate_status == "PENDING_INDEPENDENT_TEST"
+                    else "Training stopped before the configured epoch target."
+                ),
+            },
+        )
     print(
         f"RTX Neural candidate saved: {args.output / 'best.pt'} | "
         f"validation PSNR: {best_psnr:.3f} dB | independent test: NOT_EVALUATED",
