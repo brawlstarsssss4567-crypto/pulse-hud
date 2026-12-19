@@ -72,6 +72,69 @@ class PrepareVideoFramesTests(unittest.TestCase):
                 {"training-clip": 17.5, "validation-clip": 42.0},
             )
 
+    def test_reserves_a_third_source_video_for_independent_test(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            videos = root / "videos"
+            videos.mkdir()
+            for filename, payload in (
+                ("train.mp4", b"train-source"),
+                ("validation.mp4", b"validation-source"),
+                ("test.webm", b"independent-test-source"),
+            ):
+                (videos / filename).write_bytes(payload)
+            manifest = root / "sources.json"
+            manifest.write_text(json.dumps({"sources": [
+                self.make_source("training-clip", "train.mp4"),
+                self.make_source("validation-clip", "validation.mp4"),
+                self.make_source("test-clip", "test.webm"),
+            ]}), encoding="utf-8")
+            output = root / "prepared"
+            with patch("prepare_video_frames.subprocess.run", side_effect=self.fake_ffmpeg):
+                report = prepare_dataset(
+                    videos,
+                    output,
+                    manifest,
+                    {"validation-clip"},
+                    fps=15,
+                    max_frames=20,
+                    test_sources={"test-clip"},
+                )
+            self.assertTrue((output / "train/training-clip/frame_00000001.png").is_file())
+            self.assertTrue((output / "val/validation-clip/frame_00000001.png").is_file())
+            self.assertTrue((output / "test/test-clip/frame_00000001.png").is_file())
+            self.assertEqual(report["schema_version"], 2)
+            self.assertEqual(report["frame_counts"], {"train": 2, "val": 2, "test": 2})
+            self.assertIn("whole-source-video; no source video crosses train/val/test", report["split_policy"])
+            audit = audit_dataset(
+                output,
+                "Three source-disjoint video sources with commercial and training rights confirmed.",
+            )
+            self.assertEqual(audit["source_groups"]["source_group_overlap"], 0)
+            self.assertEqual(audit["source_groups"]["train_sources"], 1)
+            self.assertEqual(audit["source_groups"]["validation_sources"], 1)
+            self.assertEqual(audit["source_groups"]["test_sources"], 1)
+            self.assertEqual(audit["test_images"], 2)
+
+    def test_rejects_overlapping_validation_and_test_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            videos = root / "videos"
+            videos.mkdir()
+            (videos / "only.mp4").write_bytes(b"only-source")
+            manifest = root / "sources.json"
+            manifest.write_text(json.dumps({"sources": [
+                self.make_source("only-source", "only.mp4"),
+            ]}), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "must be disjoint"):
+                prepare_dataset(
+                    videos,
+                    root / "prepared",
+                    manifest,
+                    {"only-source"},
+                    test_sources={"only-source"},
+                )
+
     def test_rejects_unconfirmed_training_rights(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "sources.json"
