@@ -1,35 +1,118 @@
 import unittest
-from quality_gate import assess_quality_gate, MIN_TRAIN_IMAGES, MIN_TRAIN_EPOCHS
+
+from quality_gate import assess_quality_gate, MIN_TRAIN_IMAGES
+
+
 class QualityGateTests(unittest.TestCase):
     def metrics(self):
-        return {"model":"PULSEReconstructionNet-x2","scale_factor":2,"checkpoint_sha256":"a"*64,
-                "images_evaluated":136,"pulse_global_psnr_db":31.2,"bicubic_global_psnr_db":31.0,
-                "pulse_mean_ssim":0.91,"bicubic_mean_ssim":0.90,
-                "dataset_provenance":"LUCID val-512 CC0-1.0 held-out validation."}
+        return {
+            "model": "PULSEReconstructionNet-x2",
+            "scale_factor": 2,
+            "checkpoint_sha256": "a" * 64,
+            "images_evaluated": 136,
+            "pulse_global_psnr_db": 31.2,
+            "bicubic_global_psnr_db": 31.0,
+            "pulse_mean_ssim": 0.91,
+            "bicubic_mean_ssim": 0.90,
+            "dataset_provenance": "Phips/lucid-val-512 CC0-1.0 held-out validation.",
+        }
+
     def training(self):
-        return {"train_images_used":MIN_TRAIN_IMAGES,"epochs":MIN_TRAIN_EPOCHS}
-    def test_passes_only_with_real_psnr_ssim_and_training_scale(self):
-        r=assess_quality_gate(self.metrics(),"a"*64,self.training())
-        self.assertEqual(r["status"],"PASS"); self.assertAlmostEqual(r["gain_db"],0.2)
-        self.assertAlmostEqual(r["ssim_gain"],0.01)
+        return {
+            "train_images_used": MIN_TRAIN_IMAGES,
+            "train_images_audited": MIN_TRAIN_IMAGES,
+            "validation_images_audited": 136,
+            "train_sample_unit": "LUCID_TILE",
+            "dataset_audit_sha256": "b" * 64,
+            "dataset_provenance": "Phips/lucid-cc0-v2 CC0-1.0 training tiles.",
+            "epochs": 20,
+        }
+
+    def test_passes_only_with_real_psnr_ssim_and_audited_training_scale(self):
+        result = assess_quality_gate(self.metrics(), "a" * 64, self.training())
+        self.assertEqual(result["status"], "PASS")
+        self.assertAlmostEqual(result["gain_db"], 0.2)
+        self.assertAlmostEqual(result["ssim_gain"], 0.01)
+        self.assertEqual(result["train_images"], MIN_TRAIN_IMAGES)
+
     def test_blocks_small_training_pilot(self):
-        t=self.training(); t["train_images_used"]=128; t["epochs"]=1
-        self.assertEqual(assess_quality_gate(self.metrics(),"a"*64,t)["status"],"INSUFFICIENT_TRAINING_SCALE")
-    def test_blocks_model_below_bicubic_psnr(self):
-        m=self.metrics(); m["pulse_global_psnr_db"]=30.9
-        self.assertEqual(assess_quality_gate(m,"a"*64,self.training())["status"],"BELOW_BICUBIC")
-    def test_blocks_model_with_ssim_regression(self):
-        m=self.metrics(); m["pulse_mean_ssim"]=0.899
-        self.assertEqual(assess_quality_gate(m,"a"*64,self.training())["status"],"BELOW_BICUBIC")
+        training = self.training()
+        training["train_images_used"] = 128
+        training["train_images_audited"] = 128
+        training["epochs"] = 1
+        self.assertEqual(
+            assess_quality_gate(self.metrics(), "a" * 64, training)["status"],
+            "INSUFFICIENT_TRAINING_SCALE",
+        )
+
+    def test_blocks_duplicate_inflated_file_count(self):
+        training = self.training()
+        training["train_images_used"] = MIN_TRAIN_IMAGES
+        training["train_images_audited"] = MIN_TRAIN_IMAGES - 1
+        self.assertEqual(
+            assess_quality_gate(self.metrics(), "a" * 64, training)["status"],
+            "INSUFFICIENT_TRAINING_SCALE",
+        )
+
+    def test_rejects_non_lucid_training_unit(self):
+        training = self.training()
+        training["train_sample_unit"] = "IMAGE_FILE"
+        with self.assertRaisesRegex(ValueError, "LUCID_TILE"):
+            assess_quality_gate(self.metrics(), "a" * 64, training)
+
+    def test_rejects_missing_dataset_audit_digest(self):
+        training = self.training()
+        training["dataset_audit_sha256"] = "not-a-hash"
+        with self.assertRaisesRegex(ValueError, "audit SHA-256"):
+            assess_quality_gate(self.metrics(), "a" * 64, training)
+
+    def test_rejects_missing_training_provenance(self):
+        training = self.training()
+        training["dataset_provenance"] = "unknown source"
+        with self.assertRaisesRegex(ValueError, "Training provenance"):
+            assess_quality_gate(self.metrics(), "a" * 64, training)
+
     def test_blocks_insufficient_validation_coverage(self):
-        m=self.metrics(); m["images_evaluated"]=20
-        self.assertEqual(assess_quality_gate(m,"a"*64,self.training())["status"],"INSUFFICIENT_VALIDATION_COVERAGE")
+        metrics = self.metrics()
+        training = self.training()
+        training["validation_images_audited"] = 20
+        self.assertEqual(
+            assess_quality_gate(metrics, "a" * 64, training)["status"],
+            "INSUFFICIENT_VALIDATION_COVERAGE",
+        )
+
+    def test_blocks_model_below_bicubic_psnr(self):
+        metrics = self.metrics()
+        metrics["pulse_global_psnr_db"] = 30.9
+        self.assertEqual(
+            assess_quality_gate(metrics, "a" * 64, self.training())["status"],
+            "BELOW_BICUBIC",
+        )
+
+    def test_blocks_model_with_ssim_regression(self):
+        metrics = self.metrics()
+        metrics["pulse_mean_ssim"] = 0.899
+        self.assertEqual(
+            assess_quality_gate(metrics, "a" * 64, self.training())["status"],
+            "BELOW_BICUBIC",
+        )
+
     def test_rejects_checkpoint_mismatch(self):
-        with self.assertRaisesRegex(ValueError,"checkpoint hash"): assess_quality_gate(self.metrics(),"b"*64,self.training())
+        with self.assertRaisesRegex(ValueError, "checkpoint hash"):
+            assess_quality_gate(self.metrics(), "c" * 64, self.training())
+
     def test_rejects_missing_benchmark_provenance(self):
-        m=self.metrics(); m["dataset_provenance"]=""
-        with self.assertRaisesRegex(ValueError,"provenance"): assess_quality_gate(m,"a"*64,self.training())
+        metrics = self.metrics()
+        metrics["dataset_provenance"] = ""
+        with self.assertRaisesRegex(ValueError, "Benchmark provenance"):
+            assess_quality_gate(metrics, "a" * 64, self.training())
+
     def test_rejects_non_finite_metrics(self):
-        m=self.metrics(); m["pulse_global_psnr_db"]=float("nan")
-        with self.assertRaisesRegex(ValueError,"finite"): assess_quality_gate(m,"a"*64,self.training())
-if __name__=="__main__": unittest.main()
+        metrics = self.metrics()
+        metrics["pulse_global_psnr_db"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "finite"):
+            assess_quality_gate(metrics, "a" * 64, self.training())
+
+
+if __name__ == "__main__":
+    unittest.main()
