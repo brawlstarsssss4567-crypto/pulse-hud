@@ -13,7 +13,7 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         low = torch.rand(2, 3, 64, 64)
         with torch.no_grad():
             actual = model(low)
-            expected = F.interpolate(low, scale_factor=2.0, mode="bicubic", align_corners=False)
+            expected = torch.clamp(F.interpolate(low, scale_factor=2.0, mode="bicubic", align_corners=False), 0.0, 1.0)
         torch.testing.assert_close(actual, expected, rtol=0.0, atol=1e-7)
 
     def test_residual_head_learns_from_first_backward_pass(self):
