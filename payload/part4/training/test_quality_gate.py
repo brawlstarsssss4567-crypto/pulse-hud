@@ -81,6 +81,15 @@ class QualityGateTests(unittest.TestCase):
             "INSUFFICIENT_VALIDATION_COVERAGE",
         )
 
+    def test_blocks_duplicate_inflated_benchmark_rows(self):
+        metrics = self.metrics()
+        training = self.training()
+        training["validation_images_audited"] = 135
+        self.assertEqual(
+            assess_quality_gate(metrics, "a" * 64, training)["status"],
+            "INSUFFICIENT_VALIDATION_COVERAGE",
+        )
+
     def test_blocks_model_below_bicubic_psnr(self):
         metrics = self.metrics()
         metrics["pulse_global_psnr_db"] = 30.9
