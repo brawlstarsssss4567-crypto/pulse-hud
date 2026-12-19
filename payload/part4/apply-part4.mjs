@@ -100,8 +100,8 @@ if (!__pulseGradlePath) throw new Error('PULSE Graphics: Android Gradle app file
 let __pulseGradle = await __pulseFs.readFile(__pulseGradlePath, 'utf8');
 if (!__pulseGradle.includes('com.microsoft.onnxruntime:onnxruntime-android')) {
   const __pulseDependency = __pulseGradlePath.endsWith('.kts')
-    ? '    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")'
-    : "    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'";
+    ? '    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.18.0")'
+    : "    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.18.0'";
   const __pulseAnchor = __pulseGradle.indexOf('dependencies {');
   if (__pulseAnchor < 0) throw new Error('PULSE Graphics: Gradle dependencies block not found.');
   const __pulseInsertAt = __pulseAnchor + 'dependencies {'.length;
