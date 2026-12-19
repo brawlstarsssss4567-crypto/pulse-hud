@@ -227,15 +227,8 @@ void drawTrainerBackground(HDC hdc, int width, int height) {
     graphics.FillRectangle(&background, 0, 0, width, height);
 
     // Low-contrast ambient glow keeps the interface dark without reducing readability.
-    PathGradientBrush glow(new GraphicsPath());
-    GraphicsPath glowPath;
-    glowPath.AddEllipse(width - 420, -220, 560, 480);
-    PathGradientBrush glowBrush(&glowPath);
-    glowBrush.SetCenterColor(Color(46, 234, 91, 48));
-    Color surround(0, 234, 91, 48);
-    INT count = 1;
-    glowBrush.SetSurroundColors(&surround, &count);
-    graphics.FillEllipse(&SolidBrush(Color(12, 234, 91, 48)), width - 260, -30, 240, 240);
+    SolidBrush ambient(Color(12, 234, 91, 48));
+    graphics.FillEllipse(&ambient, width - 260, -30, 240, 240);
     roundedRect(graphics, RectF(20, 106, static_cast<REAL>(width - 40), static_cast<REAL>(height - 126)),
         18.0f, Color(255, 17, 22, 29));
 
@@ -348,10 +341,7 @@ void drawOwnerButton(const DRAWITEMSTRUCT* item) {
     format.SetAlignment(StringAlignmentCenter);
     format.SetLineAlignment(StringAlignmentCenter);
     graphics.DrawString(label.c_str(), static_cast<INT>(label.size()), &font, textRect, &format, &textBrush);
-    if (item->itemState & ODS_FOCUS) {
-        Pen focus(Color(200, 255, 184, 145), 1.0f);
-        graphics.DrawRoundedRectangle(&focus, box, 8.0f);
-    }
+
 }
 LRESULT onControlColor(HWND hwnd, HDC hdc, UINT message) {
     if (message == WM_CTLCOLOREDIT) {
