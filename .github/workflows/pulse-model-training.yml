@@ -79,6 +79,7 @@ on:
       - "payload/part4/training/frame_interpolation_model.py"
       - "payload/part4/training/train_pulse_framegen.py"
       - "payload/part4/training/recursive_learning.py"
+      - "payload/part4/training/active_learning_sampler.py"
       - "payload/part4/training/test_*.py"
       - ".github/workflows/pulse-model-training.yml"
 
