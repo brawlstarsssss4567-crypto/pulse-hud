@@ -53,6 +53,8 @@ public final class PulseGraphicsInferenceRuntime {
                 activeModelState = "MEMORY_BUDGET_EXCEEDED";
             } else if ("MEMORY_INFO_UNAVAILABLE".equals(reason)) {
                 activeModelState = "MEMORY_INFO_UNAVAILABLE";
+            } else if ("THERMAL_STATUS_UNAVAILABLE".equals(reason)) {
+                activeModelState = "THERMAL_STATUS_UNAVAILABLE";
             } else if (error instanceof java.io.FileNotFoundException) {
                 activeModelState = "MODEL_PACKAGE_MISSING";
             } else if (error instanceof SecurityException) {
@@ -139,7 +141,6 @@ public final class PulseGraphicsInferenceRuntime {
     public static LoadedModel loadVerifiedModel(Context context) throws Exception {
         enforceThermalGuard(context);
         File model = verifyAndStage(context);
-        enforceMemoryBudget(context, model.length());
         OrtEnvironment env = OrtEnvironment.getEnvironment();
         EnumSet<OrtProvider> providers = OrtEnvironment.getAvailableProviders();
         if (providers.contains(OrtProvider.NNAPI)) {
@@ -160,7 +161,7 @@ public final class PulseGraphicsInferenceRuntime {
     private static void enforceThermalGuard(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-        if (power == null) return;
+        if (power == null) throw new IllegalStateException("THERMAL_STATUS_UNAVAILABLE");
         int thermalStatus = power.getCurrentThermalStatus();
         if (thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
             throw new IllegalStateException("THERMAL_GUARD_BLOCKED");
@@ -186,18 +187,24 @@ public final class PulseGraphicsInferenceRuntime {
 
     private static LoadedModel tryOpen(OrtEnvironment env,File model,String provider) {
         OrtSession.SessionOptions options=null;
+        OrtSession session=null;
         try {
             options=new OrtSession.SessionOptions();
             if("NNAPI".equals(provider)) options.addNnapi();
             else if("XNNPACK".equals(provider))
                 options.addXnnpack(Collections.singletonMap("intra_op_num_threads","2"));
             // CPU is the ONNX Runtime default fallback provider.
-            OrtSession session=env.createSession(model.getAbsolutePath(),options);
+            session=env.createSession(model.getAbsolutePath(),options);
             if(!session.getInputNames().contains("lr_rgb") || !session.getOutputNames().contains("sr_rgb")) {
-                session.close(); options.close(); return null;
+                session.close();
+                session=null;
+                options.close();
+                options=null;
+                return null;
             }
             return new LoadedModel(session,options,provider);
         } catch(Exception | LinkageError error) {
+            if(session!=null) try { session.close(); } catch(Exception ignored) {}
             if(options!=null) try { options.close(); } catch(Exception ignored) {}
             return null;
         }
@@ -238,6 +245,8 @@ public final class PulseGraphicsInferenceRuntime {
             throw new SecurityException("PULSE model manifest does not match the mobile x2 ABI or independent quality gate.");
         long expected=m.optLong("modelBytes",-1L);
         if(expected<=0 || expected>MAX_MODEL_BYTES) throw new SecurityException("PULSE model size is invalid.");
+        // Check the signed model's declared memory requirement before copying it into app storage.
+        enforceMemoryBudget(context, expected);
 
         File directory=new File(context.getNoBackupFilesDir(),"pulse-models");
         if(!directory.exists() && !directory.mkdirs()) throw new IOException("Cannot create PULSE model directory.");
@@ -281,20 +290,35 @@ public final class PulseGraphicsInferenceRuntime {
         private final OrtSession session;
         private final OrtSession.SessionOptions options;
         private final String provider;
+        // A direct input buffer is reused because all inference calls are serialized on this instance.
+        private final FloatBuffer inputBuffer = ByteBuffer.allocateDirect(3 * LOW * LOW * Float.BYTES)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer();
         private boolean closed;
         private LoadedModel(OrtSession s,OrtSession.SessionOptions o,String p) { session=s; options=o; provider=p; }
         public String getProviderName() { return provider; }
 
-        /** Normalized NCHW RGB 64x64 tile to NCHW RGB 128x128. Renderer owns color conversion and GPU upload. */
+        /** Convenience API. Use runX2TileInto with caller-owned output in allocation-sensitive render loops. */
         public synchronized float[] runX2Tile(float[] input) throws Exception {
+            float[] output = new float[3 * HIGH * HIGH];
+            runX2TileInto(input, output);
+            return output;
+        }
+
+        /** Normalized NCHW RGB 64x64 to caller-owned NCHW RGB 128x128 output. */
+        public synchronized void runX2TileInto(float[] input, float[] pixels) throws Exception {
             if(closed) throw new IllegalStateException("PULSE inference session is closed.");
             int inputCount=3*LOW*LOW;
+            int outputCount=3*HIGH*HIGH;
             if(input==null || input.length!=inputCount) throw new IllegalArgumentException("Expected 3x64x64 RGB input.");
+            if(pixels==null || pixels.length!=outputCount)
+                throw new IllegalArgumentException("Expected caller-owned 3x128x128 RGB output.");
             for(float v:input) if(Float.isNaN(v)||Float.isInfinite(v)||v<0f||v>1f)
                 throw new IllegalArgumentException("Model input must be finite RGB values in [0,1].");
-            ByteBuffer bytes=ByteBuffer.allocateDirect(inputCount*4).order(ByteOrder.nativeOrder());
-            FloatBuffer data=bytes.asFloatBuffer(); data.put(input); data.rewind();
-            try(OnnxTensor tensor=OnnxTensor.createTensor(OrtEnvironment.getEnvironment(),data,new long[]{1,3,LOW,LOW});
+
+            inputBuffer.clear();
+            inputBuffer.put(input);
+            inputBuffer.flip();
+            try(OnnxTensor tensor=OnnxTensor.createTensor(OrtEnvironment.getEnvironment(),inputBuffer,new long[]{1,3,LOW,LOW});
                 OrtSession.Result result=session.run(Collections.singletonMap("lr_rgb",tensor))) {
                 OnnxValue value=result.get("sr_rgb").orElse(null);
                 if(!(value instanceof OnnxTensor)) throw new IllegalStateException("PULSE model output is not a tensor.");
@@ -304,14 +328,14 @@ public final class PulseGraphicsInferenceRuntime {
                 if(shape.length!=4||shape[0]!=1||shape[1]!=3||shape[2]!=HIGH||shape[3]!=HIGH)
                     throw new IllegalStateException("PULSE model output must be [1,3,128,128].");
                 FloatBuffer resultBuffer=output.getFloatBuffer();
-                int count=3*HIGH*HIGH;
-                if(resultBuffer==null||resultBuffer.remaining()!=count) throw new IllegalStateException("Unexpected PULSE output type.");
-                float[] pixels=new float[count]; resultBuffer.get(pixels);
+                if(resultBuffer==null||resultBuffer.remaining()!=outputCount)
+                    throw new IllegalStateException("Unexpected PULSE output type.");
+                resultBuffer.get(pixels);
                 for(int i=0;i<pixels.length;i++) {
-                    if(Float.isNaN(pixels[i])||Float.isInfinite(pixels[i])) throw new IllegalStateException("Non-finite model output.");
+                    if(Float.isNaN(pixels[i])||Float.isInfinite(pixels[i]))
+                        throw new IllegalStateException("Non-finite model output.");
                     pixels[i]=Math.max(0f,Math.min(1f,pixels[i]));
                 }
-                return pixels;
             }
         }
         @Override public synchronized void close() {
