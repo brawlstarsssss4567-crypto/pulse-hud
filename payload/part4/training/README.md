@@ -1,70 +1,56 @@
 # PULSE Reconstruction training
 
-This directory contains a reproducible training pipeline for the original PULSE x2 RGB reconstruction model. It does not contain pretrained weights.
+This directory contains a reproducible training pipeline for the original PULSE x2 RGB reconstruction model. It does not contain pretrained weights. The current network is a compact single-image super-resolution model, not a complete DLSS replacement.
 
-## Dataset and rights
+## Data sources and rights
 
-Use images or game frames that you own or are licensed to use for model training and distribution. The pipeline does not download data. Keep the dataset outside the repository:
+See DATA_SOURCES.md for the reviewed source shortlist, licence notes, and recommended roles. The preferred large-scale SISR candidate is LUCID CC0, subject to source-level split and provenance checks. Blender Open Movies are CC BY 3.0 and require attribution. Preserve source manifests, hashes, dataset cards and notices with every run.
 
-    dataset/
-      train/
-        scene-001.png
-      val/
-        scene-101.png
+Keep raw media outside the repository. Do not use any source unless its licence and provenance permit model training and the intended distribution of derived weights.
 
-Each source image must be at least 128x128 pixels. The loader extracts 128x128 HR patches, generates paired 64x64 LR inputs with bicubic filtering, and applies small noise and flips/rotations during training.
+## Prepare video frames
 
-Do not use third-party game captures or textures unless the relevant licence permits model training and redistribution of derived weights.
+Install ffmpeg separately and download the two open movies named in open_movie_sources.example.json. Verify filenames and credit entries against the original project pages. The sample uses Big Buck Bunny for training and holds the entire Sintel source out for validation. It excludes Tears of Steel from the pilot because the production notes call out actors' portrait and privacy rights.
 
-Before training, the pipeline audits both splits: it verifies image readability and minimum dimensions, rejects byte-identical images shared by train and validation, and writes `artifacts/dataset_audit.json` with split counts and reproducibility digests. The audit does not establish copyright ownership; the provenance statement remains the operator's responsibility.
+Run a bounded pilot first:
+
+    python prepare_video_frames.py \
+      --videos /absolute/path/to/open-movies \
+      --source-manifest open_movie_sources.example.json \
+      --output /absolute/path/to/pulse-video-dataset \
+      --validation-source sintel \
+      --fps 0.5 \
+      --max-frames 120
+
+The tool rejects unknown/unregistered sources, ambiguous duplicate filenames, duplicate source-video content, unconfirmed commercial/training permissions and an existing output directory. It extracts frames into train/source-id and val/source-id folders, and writes dataset_sources.json plus ATTRIBUTION.txt. Whole films remain in one split to prevent adjacent-frame leakage.
+
+Video-derived frames are still-frame SISR samples for the current model. They do not train optical flow, temporal reconstruction, motion vectors or frame generation.
 
 ## Train
-
-From this directory, create a Python environment and install requirements:
 
     python3 -m venv .venv
     . .venv/bin/activate
     pip install -r requirements.txt
-
-Then train with an explicit data provenance statement:
-
     python train_pulse_sr.py \
-      --data /absolute/path/to/dataset \
+      --data /absolute/path/to/pulse-video-dataset \
       --output artifacts \
       --epochs 40 \
       --batch-size 8 \
-      --dataset-provenance "Owned PULSE test scenes, created in-house; rights cleared for model training and app distribution."
+      --dataset-provenance "Blender Open Movies CC BY 3.0; source manifest and attribution retained; training rights reviewed."
 
-The script selects CUDA, Apple MPS or CPU when device=auto is used. It writes the best checkpoint and validation history to artifacts/. The reported validation PSNR is a measured value for that dataset and checkpoint, not a universal quality claim.
+The trainer generates paired 64x64 LR inputs from 128x128 HR patches. It writes the best checkpoint and validation history. PSNR is a measured value for that dataset/checkpoint, not a universal quality claim.
 
-## Export and verify
+## Export and sign
 
-    python export_model.py \
-      --checkpoint artifacts/best.pt \
-      --metrics artifacts/training_metrics.json \
-      --output ../models \
-      --version 1.0.0
-
-Export runs ONNX checker and a CPU ONNX Runtime parity check against the PyTorch checkpoint. It writes the fixed Android ABI manifest alongside model.onnx.
-
-## Sign
-
-The private key must stay outside the repository and outside Android assets. A P-256 signing key can be created once:
-
+    python export_model.py --checkpoint artifacts/best.pt --metrics artifacts/training_metrics.json --output ../models --version 1.0.0
     python sign_model.py --model-dir ../models --generate-key
 
-The default private key path is under the home configuration directory. Back it up securely. Do not commit or share the private PEM. The command writes only the public DER key and base64 manifest signature to the model package.
+Keep the private signing key outside the repository and Android assets. Export runs ONNX validation and CPU ONNX Runtime parity checks; sign the manifest before packaging.
 
-For subsequent model versions use the same private key:
-
-    python sign_model.py --model-dir ../models
-
-The Part 4 apply script copies payload/part4/models/ into Android assets as pulse-models/. The native loader verifies the signature, model digest, size and fixed tensor ABI before opening an ONNX Runtime session.
-
-## Model limits
+## Model limits and release gate
 
 - Architecture: six residual blocks, bicubic base plus learned detail residual.
-- ABI: NCHW RGB float32, 64x64 input, 128x128 output, x2 scale.
-- This is spatial super-resolution only. It does not use temporal history, motion vectors or depth.
-- It does not implement full DLSS, optical flow, frame generation, Vulkan rendering or ray tracing.
-- Do not claim successful training until a checkpoint, metrics, ONNX parity and a signed model package have been produced and tested on target Android devices.
+- ABI: NCHW RGB float32, 64x64 input, 128x128 output, x2.
+- Current degradation is synthetic bicubic with small noise; it does not yet model game-specific TAA, motion blur, sharpening, compression or renderer jitter.
+- This is spatial super-resolution only. It does not implement full DLSS, temporal reconstruction, optical flow, frame generation, Vulkan rendering or ray tracing.
+- Do not claim successful training until an actual checkpoint, source audit, validation metrics, ONNX parity and a signed model package exist and have been tested on target Android devices.

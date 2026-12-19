@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,30 +18,46 @@ class DatasetAuditTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def write_image(self, folder: str, name: str, color: tuple[int, int, int], size=(128, 128)):
-        Image.new("RGB", size, color).save(self.root / folder / name)
+    def write_image(self, split, name, color, size=(128, 128)):
+        path = self.root / split / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", size, color).save(path)
+        return path
+
+    def provenance(self):
+        return "Owned test images; training and distribution rights cleared."
+
+    def write_source_manifest(self, sources):
+        (self.root / "dataset_sources.json").write_text(
+            json.dumps({"sources": sources}), encoding="utf-8"
+        )
+
+    def source(self, source_id, split, digest):
+        return {"id": source_id, "split": split, "video_sha256": digest}
+
+    def digest(self, char):
+        return char * 64
 
     def test_accepts_disjoint_valid_splits(self):
         self.write_image("train", "train.png", (10, 20, 30))
         self.write_image("val", "val.png", (30, 20, 10))
-        report = audit_dataset(self.root, "Owned test images; training and distribution rights cleared.")
+        report = audit_dataset(self.root, self.provenance())
         self.assertEqual(report["train_images"], 1)
         self.assertEqual(report["validation_images"], 1)
         self.assertEqual(report["exact_content_overlap"], 0)
 
     def test_rejects_byte_identical_validation_leakage(self):
-        self.write_image("train", "train.png", (10, 20, 30))
-        source = self.root / "train" / "train.png"
+        source = self.write_image("train", "train.png", (10, 20, 30))
         (self.root / "val" / "copy.png").write_bytes(source.read_bytes())
         with self.assertRaisesRegex(RuntimeError, "Dataset leakage"):
-            audit_dataset(self.root, "Owned test images; training and distribution rights cleared.")
+            audit_dataset(self.root, self.provenance())
 
     def test_reports_undersized_and_corrupt_images(self):
         self.write_image("train", "valid.png", (10, 20, 30))
         self.write_image("train", "small.png", (1, 2, 3), size=(64, 64))
-        (self.root / "val" / "valid.png").write_bytes(b"not-an-image")
+        (self.root / "val" / "broken.png").write_bytes(b"not-an-image")
         self.write_image("val", "good.png", (30, 20, 10))
-        report = audit_dataset(self.root, "Owned test images; training and distribution rights cleared.")
+        report = audit_dataset(self.root, self.provenance())
         self.assertEqual(report["train_rejected"][0]["reason"], "image-smaller-than-128x128")
         self.assertTrue(report["validation_rejected"][0]["reason"].startswith("unreadable:"))
 
@@ -49,6 +66,35 @@ class DatasetAuditTests(unittest.TestCase):
         self.write_image("val", "val.png", (30, 20, 10))
         with self.assertRaisesRegex(RuntimeError, "provenance"):
             audit_dataset(self.root, "unknown")
+
+    def test_verifies_whole_source_video_split(self):
+        self.write_image("train", "train-source/frame.png", (10, 20, 30))
+        self.write_image("val", "validation-source/frame.png", (30, 20, 10))
+        self.write_source_manifest([
+            self.source("train-source", "train", self.digest("a")),
+            self.source("validation-source", "val", self.digest("b")),
+        ])
+        report = audit_dataset(self.root, self.provenance())
+        self.assertEqual(report["source_groups"]["source_group_overlap"], 0)
+
+    def test_rejects_source_group_present_in_both_splits(self):
+        self.write_image("train", "same-source/frame.png", (10, 20, 30))
+        self.write_image("val", "same-source/frame.png", (30, 20, 10))
+        self.write_source_manifest([
+            self.source("same-source", "train", self.digest("a")),
+        ])
+        with self.assertRaisesRegex(RuntimeError, "Source-group leakage"):
+            audit_dataset(self.root, self.provenance())
+
+    def test_rejects_same_video_registered_under_two_ids(self):
+        self.write_image("train", "train-source/frame.png", (10, 20, 30))
+        self.write_image("val", "validation-source/frame.png", (30, 20, 10))
+        self.write_source_manifest([
+            self.source("train-source", "train", self.digest("a")),
+            self.source("validation-source", "val", self.digest("a")),
+        ])
+        with self.assertRaisesRegex(RuntimeError, "identical source video"):
+            audit_dataset(self.root, self.provenance())
 
 
 if __name__ == "__main__":

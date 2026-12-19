@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "id": "big-buck-bunny",
+      "file": "Big_Buck_Bunny_4K.webm",
+      "title": "Big Buck Bunny",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "attribution": "(c) copyright 2008, Blender Foundation / www.bigbuckbunny.org",
+      "commercial_use_allowed": true,
+      "training_use_confirmed": true
+    },
+    {
+      "id": "sintel",
+      "file": "Sintel_2048x872.mp4",
+      "title": "Sintel",
+      "source_url": "https://durian.blender.org/download/",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "attribution": "(c) copyright Blender Foundation | durian.blender.org",
+      "commercial_use_allowed": true,
+      "training_use_confirmed": true
+    }
+  ]
+}
