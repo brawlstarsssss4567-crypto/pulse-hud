@@ -49,6 +49,27 @@ function setConnection(on,message){$("connectionDot").className="dot "+(on?"good
 function authHeaders(){var h={Accept:"application/json"};if(state.token)h.Authorization="Bearer "+state.token;return h;}
 async function apiGet(path){var response=await fetch(API+path,{method:"GET",headers:authHeaders(),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"});var text=await response.text(),payload;try{payload=text?JSON.parse(text):{};}catch(e){payload={error:text.slice(0,500)};}if(!response.ok)throw new Error("Hugging Face API "+response.status+": "+(payload.error||payload.message||response.statusText));return payload;}
 function escapeHtml(value){return String(value==null?"":value).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function imageHeaders(url){var headers={},host=new URL(url).hostname;if(state.token&&host.endsWith("huggingface.co"))headers.Authorization="Bearer "+state.token;return headers;}
+async function ensurePreview(item){
+  if(state.previewUrls.has(item.key)){attachPreview(item.key,state.previewUrls.get(item.key));return;}
+  if(state.previewPending.has(item.key)){await state.previewPending.get(item.key);return;}
+  var request=fetch(item.image.url,{headers:imageHeaders(item.image.url),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"})
+    .then(function(response){if(!response.ok)throw new Error("HTTP "+response.status);return response.blob();})
+    .then(function(blob){var objectUrl=URL.createObjectURL(blob);state.previewUrls.set(item.key,objectUrl);attachPreview(item.key,objectUrl);return objectUrl;})
+    .catch(function(error){log("Превью row "+item.rowIndex+": "+error.message);return null;})
+    .finally(function(){state.previewPending.delete(item.key);});
+  state.previewPending.set(item.key,request);
+  await request;
+}
+function attachPreview(key,objectUrl){
+  if(!objectUrl)return;
+  document.querySelectorAll("img[data-preview-key]").forEach(function(img){if(img.dataset.previewKey===key)img.src=objectUrl;});
+}
+function cleanupPreviews(){
+  var keep=new Set(state.currentRows.map(function(item){return item.key;}));
+  state.selected.forEach(function(value,key){keep.add(key);});
+  state.previewUrls.forEach(function(url,key){if(!keep.has(key)){URL.revokeObjectURL(url);state.previewUrls.delete(key);}});
+}
 function makeImageUrl(row,features){var candidates=[];(features||[]).forEach(function(f){var t=f.type||{};if(t._type==="Image"||t.type==="Image"||t.dtype==="image")candidates.push(f.name);});for(var i=0;i<candidates.length;i++){var v=row[candidates[i]];if(v&&typeof v==="object"&&typeof v.src==="string")return{url:v.src,field:candidates[i],width:v.width,height:v.height};}for(var key in row){var item=row[key];if(item&&typeof item==="object"&&typeof item.src==="string"&&/^https?:/.test(item.src))return{url:item.src,field:key,width:item.width,height:item.height};}return null;}
 function bestSplit(list){var train=list.filter(function(x){return /train/i.test(x.split);});return train[0]||list[0];}
 function renderSplitControls(){var configs=Array.from(new Set(state.splits.map(function(x){return x.config;})));$("configSelect").innerHTML=configs.map(function(v){return '<option value="'+escapeHtml(v)+'">'+escapeHtml(v)+'</option>';}).join("");state.config=configs[0]||"";var matches=state.splits.filter(function(x){return x.config===state.config;}),preferred=bestSplit(matches);$("splitSelect").innerHTML=matches.map(function(x){return '<option value="'+escapeHtml(x.split)+'">'+escapeHtml(x.split)+(Number.isFinite(x.num_examples)?" · "+x.num_examples.toLocaleString("ru-RU"):"")+'</option>';}).join("");state.split=preferred?preferred.split:(matches[0]?matches[0].split:"");$("configSelect").disabled=!configs.length;$("splitSelect").disabled=!matches.length;$("loadPageBtn").disabled=false;$("randomBtn").disabled=false;}
