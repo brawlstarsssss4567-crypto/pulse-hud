@@ -242,6 +242,8 @@ public final class PulseGraphicsInferenceRuntime {
             || !m.optString("sha256","").matches("[a-fA-F0-9]{64}")
             || !"PASS".equals(m.optString("qualityGate",""))
             || !"LUCID_TILE".equals(m.optString("trainingSampleUnit",""))
+            || !"PULSE_ANDROID_X2_TILE_64X64".equals(m.optString("benchmarkInferenceAbi",""))
+            || m.optInt("benchmarkTileSize",-1)!=64
             || !m.optString("datasetAuditSha256","").matches("[a-fA-F0-9]{64}")
             || m.optInt("trainingImagesUsed",0) < 1000000
             || m.optInt("trainingEpochs",0) < 20
