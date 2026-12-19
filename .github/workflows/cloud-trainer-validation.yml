@@ -29,5 +29,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Check JavaScript module syntax
+        run: |
+          node --check payload/part4/training/cloud-trainer/pulse-webdataset-core.mjs
+          node --check payload/part4/training/cloud-trainer/pulse-webdataset-loader.mjs
+          node --check payload/part4/training/cloud-trainer/pulse-cloud-trainer-v2.mjs
       - name: Run cloud trainer tests
         run: node --test payload/part4/training/cloud-trainer/test-cloud-trainer.mjs
