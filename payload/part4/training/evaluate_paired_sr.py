@@ -75,6 +75,46 @@ def psnr(prediction, target) -> float:
     return psnr_from_mse(F.mse_loss(prediction.clamp(0, 1), target).item())
 
 
+def run_x2_tiled(model, low, tile_size: int = 64):
+    """Run the exact Android ABI: NCHW RGB 64x64 tiles to 128x128 outputs.
+
+    Images whose dimensions are not multiples of 64 are replicate-padded at the
+    right/bottom and cropped after reconstruction. Every model invocation is
+    a single 64x64 tile, matching PulseGraphicsInferenceRuntime.runX2TileInto.
+    """
+    import torch
+    from torch.nn import functional as F
+
+    if low.ndim != 4 or low.shape[0] != 1 or low.shape[1] != 3:
+        raise ValueError("Expected one normalized NCHW RGB image.")
+    if tile_size != 64:
+        raise ValueError("The Android PULSE x2 runtime ABI is fixed at 64x64 tiles.")
+    height, width = low.shape[-2:]
+    if height < 1 or width < 1:
+        raise ValueError("Input image dimensions must be positive.")
+    padded_height = ((height + tile_size - 1) // tile_size) * tile_size
+    padded_width = ((width + tile_size - 1) // tile_size) * tile_size
+    pad_bottom = padded_height - height
+    pad_right = padded_width - width
+    padded = F.pad(low, (0, pad_right, 0, pad_bottom), mode="replicate") if pad_right or pad_bottom else low
+    output = torch.empty(
+        (1, 3, padded_height * 2, padded_width * 2),
+        dtype=low.dtype,
+        device=low.device,
+    )
+    for top in range(0, padded_height, tile_size):
+        for left in range(0, padded_width, tile_size):
+            tile = padded[:, :, top:top + tile_size, left:left + tile_size]
+            prediction = model(tile)
+            expected_shape = (1, 3, tile_size * 2, tile_size * 2)
+            if tuple(prediction.shape) != expected_shape:
+                raise RuntimeError(
+                    f"PULSE x2 tile output must be {expected_shape}, got {tuple(prediction.shape)}."
+                )
+            output[:, :, top * 2:(top + tile_size) * 2, left * 2:(left + tile_size) * 2] = prediction
+    return output[:, :, :height * 2, :width * 2]
+
+
 def pair_files(hr_dir: Path, lr_dir: Path) -> list[tuple[Path, Path, str]]:
     if not hr_dir.is_dir() or not lr_dir.is_dir():
         raise RuntimeError("Both HR and LR directories must exist.")
@@ -133,7 +173,7 @@ def evaluate(
                 raise RuntimeError(
                     f"Pair '{relative_name}' is not x2: LR={tuple(low.shape[-2:])}, HR={tuple(target.shape[-2:])}."
                 )
-            prediction = model(low).clamp(0, 1)
+            prediction = run_x2_tiled(model, low).clamp(0, 1)
             bicubic = F.interpolate(
                 low, size=expected, mode="bicubic", align_corners=False
             ).clamp(0, 1)
