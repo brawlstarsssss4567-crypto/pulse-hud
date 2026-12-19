@@ -47,7 +47,7 @@ nav[aria-label],[role="tablist"],.main-nav,.top-nav,.nav-tabs,.section-nav,.tab-
 .metric-card,.stat-card,.chart-card{overflow:hidden}
 .metric-value,.stat-value,.value,.metric-number,.fps-value,.frame-time-value{font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.045em}
 button,.button,[role="button"],select,input,textarea{font:inherit}
-button,.button,[role="button]{
+button,.button,[role="button"]{
  border-radius:14px;transition:transform .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease;
 }
 button:hover,.button:hover,[role="button"]:hover{border-color:rgba(98,234,216,.48);box-shadow:0 8px 24px rgba(28,195,176,.08)}
