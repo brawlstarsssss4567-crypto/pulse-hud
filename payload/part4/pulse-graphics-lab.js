@@ -133,6 +133,19 @@
     contract.appendChild(contractButton);
     grid.appendChild(contract);
 
+    const model = el('section', { className: 'pulse-graphics-card' });
+    model.append(el('h3', {}, 'PULSE Neural Model Runtime'),
+      el('div', { id: 'pulseGraphicsModelState', className: 'pulse-graphics-muted' },
+        'Проверяем наличие подписанного пакета модели…'));
+    const modelLoad = el('button', { id: 'pulseGraphicsModelLoad', type: 'button', className: 'pulse-graphics-action primary' }, 'Загрузить подписанную модель');
+    modelLoad.addEventListener('click', loadModel);
+    const modelUnload = el('button', { id: 'pulseGraphicsModelUnload', type: 'button', className: 'pulse-graphics-action' }, 'Выгрузить модель');
+    modelUnload.addEventListener('click', unloadModel);
+    modelLoad.disabled = true;
+    modelUnload.disabled = true;
+    model.append(modelLoad, modelUnload);
+    grid.appendChild(model);
+
     const integration = el('section', { className: 'pulse-graphics-card' });
     integration.append(el('h3', {}, 'Статус интеграции'),
       el('div', { id: 'pulseGraphicsPipeline', className: 'pulse-graphics-muted' },
@@ -178,6 +191,69 @@
     if (capability && capability.supportedAbis) node.appendChild(el('p', { className: 'pulse-graphics-muted' }, 'ABI: ' + capability.supportedAbis));
   }
 
+  function renderModelState() {
+    const node = document.getElementById('pulseGraphicsModelState');
+    const load = document.getElementById('pulseGraphicsModelLoad');
+    const unload = document.getElementById('pulseGraphicsModelUnload');
+    if (!node || !load || !unload) return;
+    const packageState = String(capability && capability.modelPackage || 'MODEL_WEIGHTS_NOT_BUNDLED');
+    const packagePresent = packageState.startsWith('SIGNED_PACKAGE_PRESENT');
+    const modelState = capability && capability.modelState || {};
+    if (modelState.loaded) {
+      node.textContent = 'Модель загружена и проверена подписью. Execution provider: ' + (modelState.provider || 'неизвестен') + '.';
+    } else if (modelState.state === 'MODEL_PACKAGE_REJECTED') {
+      node.textContent = 'Пакет модели отклонён проверкой подписи или ABI. Запуск запрещён.';
+    } else if (modelState.state === 'MODEL_LOAD_FAILED') {
+      node.textContent = 'Пакет найден, но ONNX Runtime не смог открыть модель (' + (modelState.reason || 'ошибка') + ').';
+    } else if (packagePresent) {
+      node.textContent = 'Пакет найден. Перед использованием будет проверена ECDSA-подпись, SHA-256 и ABI модели.';
+    } else {
+      node.textContent = 'Обученных весов пока нет. Загрузить нечего: сначала нужен обученный ONNX-пакет с подписью.';
+    }
+    load.disabled = !packagePresent || Boolean(modelState.loaded);
+    unload.disabled = !Boolean(modelState.loaded);
+  }
+
+  async function loadModel() {
+    const bridge = window.PulseGraphicsNative;
+    if (!bridge || typeof bridge.loadModel !== 'function') {
+      setStatus('Нативная загрузка модели недоступна в этой сборке.', true);
+      return;
+    }
+    const button = document.getElementById('pulseGraphicsModelLoad');
+    if (button) button.disabled = true;
+    setStatus('Проверяем подпись и загружаем PULSE-модель в ONNX Runtime…');
+    try {
+      const result = await bridge.loadModel();
+      capability.modelState = await bridge.getModelState();
+      if (result && result.loaded) {
+        setStatus('PULSE-модель проверена и загружена через ' + result.provider + '. Это подтверждает inference session, но не игровую интеграцию рендерера.');
+      } else {
+        setStatus('Модель не загружена: ' + (result && result.state ? result.state : 'ошибка') +
+          (result && result.reason ? ' (' + result.reason + ')' : ''), true);
+      }
+    } catch (error) {
+      setStatus('Ошибка загрузки PULSE-модели: ' + (error && error.message ? error.message : 'неизвестная ошибка'), true);
+    }
+    renderModelState();
+  }
+
+  async function unloadModel() {
+    const bridge = window.PulseGraphicsNative;
+    if (!bridge || typeof bridge.unloadModel !== 'function') {
+      setStatus('Нативная выгрузка модели недоступна в этой сборке.', true);
+      return;
+    }
+    try {
+      await bridge.unloadModel();
+      capability.modelState = await bridge.getModelState();
+      renderModelState();
+      setStatus('PULSE-модель выгружена; память inference session освобождена.');
+    } catch (error) {
+      setStatus('Не удалось выгрузить модель: ' + (error && error.message ? error.message : 'ошибка'), true);
+    }
+  }
+
   function syncControls() {
     const select = document.getElementById('pulseGraphicsMode');
     if (select) select.value = preferences.mode;
@@ -209,11 +285,15 @@
           if (state && typeof state[nativeKey] === 'boolean') preferences[feature.key] = state[nativeKey];
         });
       }
+      if (bridge && typeof bridge.getModelState === 'function') {
+        capability.modelState = await bridge.getModelState();
+      }
     } catch (error) {
       setStatus('Нативная диагностика недоступна: ' + (error && error.message ? error.message : 'ошибка моста') +
         '. Показаны только возможности WebView; данные не подменяются.', true);
     }
     renderDevice();
+    renderModelState();
     syncControls();
     const connected = Boolean(capability.rendererIntegrated);
     document.getElementById('pulseGraphicsPipeline').textContent = connected
