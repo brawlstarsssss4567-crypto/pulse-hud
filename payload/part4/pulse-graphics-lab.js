@@ -203,6 +203,12 @@
       node.textContent = 'Модель загружена и проверена подписью. Execution provider: ' + (modelState.provider || 'неизвестен') + '.';
     } else if (modelState.state === 'MODEL_PACKAGE_REJECTED') {
       node.textContent = 'Пакет модели отклонён проверкой подписи или ABI. Запуск запрещён.';
+    } else if (modelState.state === 'THERMAL_GUARD_BLOCKED') {
+      node.textContent = 'Загрузка остановлена Thermal Guard: температура устройства слишком высокая. Дайте телефону остыть и повторите попытку.';
+    } else if (modelState.state === 'MEMORY_BUDGET_EXCEEDED') {
+      node.textContent = 'Недостаточно свободной памяти для безопасной загрузки модели. Закройте тяжёлые приложения и повторите попытку.';
+    } else if (modelState.state === 'MEMORY_INFO_UNAVAILABLE') {
+      node.textContent = 'Android не предоставил сведения о свободной памяти. Для безопасности загрузка модели отменена.';
     } else if (modelState.state === 'MODEL_LOAD_FAILED') {
       node.textContent = 'Пакет найден, но ONNX Runtime не смог открыть модель (' + (modelState.reason || 'ошибка') + ').';
     } else if (packagePresent) {
