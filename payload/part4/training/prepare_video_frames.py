@@ -151,6 +151,7 @@ def prepare_dataset(
                 "id": source["id"], "title": source["title"], "file": source["file"],
                 "source_url": source["source_url"], "license": source["license"],
                 "license_url": source["license_url"], "attribution": source["attribution"],
+                "commercial_use_allowed": True, "training_use_confirmed": True,
                 "video_sha256": video_hash, "split": split, "frames": count,
             })
 

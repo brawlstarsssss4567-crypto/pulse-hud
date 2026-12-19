@@ -45,8 +45,22 @@ class FrameGenerationDatasetTests(unittest.TestCase):
             "split_policy": "whole-source-video; no source video crosses train/val",
             "extraction_fps": 30.0,
             "sources": [
-                {"id": "training-clip", "split": "train", "video_sha256": train_hash},
-                {"id": "validation-clip", "split": "val", "video_sha256": val_hash},
+                {
+                    "id": "training-clip", "split": "train", "video_sha256": train_hash,
+                    "file": "training-clip.mp4", "title": "Training clip",
+                    "source_url": "https://example.org/training", "license": "CC BY 4.0",
+                    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+                    "attribution": "Example creator",
+                    "commercial_use_allowed": True, "training_use_confirmed": True,
+                },
+                {
+                    "id": "validation-clip", "split": "val", "video_sha256": val_hash,
+                    "file": "validation-clip.mp4", "title": "Validation clip",
+                    "source_url": "https://example.org/validation", "license": "CC BY 4.0",
+                    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+                    "attribution": "Example creator",
+                    "commercial_use_allowed": True, "training_use_confirmed": True,
+                },
             ],
         }
         (root / "dataset_sources.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -71,6 +85,28 @@ class FrameGenerationDatasetTests(unittest.TestCase):
             self.make_dataset(root)
             (root / "dataset_sources.json").unlink()
             with self.assertRaisesRegex(RuntimeError, "Source-group manifest"):
+                audit_video_sources(root, "Licensed video sources with training rights confirmed.")
+
+    def test_rejects_unconfirmed_training_rights_in_source_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            manifest_path = root / "dataset_sources.json"
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+            payload["sources"][0]["training_use_confirmed"] = False
+            manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "training-use rights attestation"):
+                audit_video_sources(root, "Licensed video sources with training rights confirmed.")
+
+    def test_rejects_missing_license_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            manifest_path = root / "dataset_sources.json"
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+            del payload["sources"][0]["license_url"]
+            manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "license_url"):
                 audit_video_sources(root, "Licensed video sources with training rights confirmed.")
 
     def test_rejects_source_group_overlap(self) -> None:

@@ -78,6 +78,19 @@ def audit_source_groups(data_root: Path) -> dict[str, Any] | None:
             raise RuntimeError(f"Source '{source_id}' has invalid split '{split}'.")
         if not isinstance(digest, str) or not SHA256_RE.fullmatch(digest):
             raise RuntimeError(f"Source '{source_id}' has no valid video SHA-256.")
+        required_rights = ("file", "title", "source_url", "license", "license_url", "attribution")
+        for field in required_rights:
+            if not isinstance(source.get(field), str) or not source[field].strip():
+                raise RuntimeError(f"Source '{source_id}' is missing required rights metadata: {field}.")
+        for field in ("source_url", "license_url"):
+            if not source[field].startswith(("https://", "http://")):
+                raise RuntimeError(f"Source '{source_id}' has an invalid {field}.")
+        if source.get("commercial_use_allowed") is not True:
+            raise RuntimeError(f"Source '{source_id}' has no commercial-use rights attestation.")
+        if source.get("training_use_confirmed") is not True:
+            raise RuntimeError(f"Source '{source_id}' has no training-use rights attestation.")
+        if Path(source["file"]).name != source["file"]:
+            raise RuntimeError(f"Source '{source_id}' has an unsafe source filename.")
         if digest in hashes:
             raise RuntimeError("Source-group leakage: identical source video content registered more than once.")
         ids.add(source_id)
@@ -117,6 +130,7 @@ def audit_source_groups(data_root: Path) -> dict[str, Any] | None:
         "source_count": len(ids),
         "train_sources": len(expected["train"]),
         "validation_sources": len(expected["val"]),
+        "rights_attested_sources": len(ids),
         "source_group_overlap": 0,
     }
 
