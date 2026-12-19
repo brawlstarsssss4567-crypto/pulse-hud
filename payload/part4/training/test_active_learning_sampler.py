@@ -50,8 +50,10 @@ class ActiveLearningSamplerTests(unittest.TestCase):
         sampler.update(torch.arange(100), errors)
         sampler.set_epoch(3)
         draws = list(sampler)
-        replay = draws[100:]
-        self.assertGreater(replay.count(0), 0)
+        draw_counts = torch.bincount(torch.tensor(draws), minlength=100)
+        replay_counts = draw_counts - 1  # the base permutation contains each tile once
+        self.assertGreater(replay_counts[0].item(), 0)
+        self.assertEqual(int(replay_counts.sum().item()), 50)
         self.assertGreater(sampler.difficulty_ema[0].item(), sampler.difficulty_ema[1].item())
 
     def test_ema_updates_repeated_indices_by_batch_average(self):
