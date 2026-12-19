@@ -208,6 +208,8 @@ def evaluate(
         "dataset_provenance": provenance.strip(),
         "device": str(device),
         "scale_factor": 2,
+        "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
+        "tile_size": 64,
         "images_evaluated": len(per_image),
         "pulse_global_psnr_db": psnr_from_mse(pulse_total_mse / total_pixels),
         "bicubic_global_psnr_db": psnr_from_mse(bicubic_total_mse / total_pixels),
