@@ -379,12 +379,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python payload/part4/training/record_sr_benchmark.py \\
-            --metrics "$MODEL_ARTIFACTS/lucid_val_metrics.json" \\
-            --training-metrics "$MODEL_ARTIFACTS/training_metrics.json" \\
-            --checkpoint "$MODEL_ARTIFACTS/best.pt" \\
-            --ledger "$MODEL_ARTIFACTS/experiment_ledger.jsonl" \\
-            --gate-output "$MODEL_ARTIFACTS/quality_gate.json" \\
+          python payload/part4/training/record_sr_benchmark.py \
+            --metrics "$MODEL_ARTIFACTS/lucid_val_metrics.json" \
+            --training-metrics "$MODEL_ARTIFACTS/training_metrics.json" \
+            --checkpoint "$MODEL_ARTIFACTS/best.pt" \
+            --ledger "$MODEL_ARTIFACTS/experiment_ledger.jsonl" \
+            --gate-output "$MODEL_ARTIFACTS/quality_gate.json" \
             --git-commit "$GITHUB_SHA"
 
       - name: Export ONNX and verify CPU parity
