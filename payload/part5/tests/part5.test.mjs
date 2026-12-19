@@ -19,8 +19,14 @@ test('Part 5 installer adds presentation assets and script tags', async () => {
     const html = await readFile(path.join(root, 'www/index.html'), 'utf8');
     const js = await readFile(path.join(root, 'www/js/onboarding/pulse-whats-new.js'), 'utf8');
     const css = await readFile(path.join(root, 'www/css/pulse-whats-new.css'), 'utf8');
+    const refreshCss = await readFile(path.join(root, 'www/css/pulse-black-hole-refresh.css'), 'utf8');
     const aiLab = await readFile(path.join(root, 'www/js/ai/pulse-ai-lab.js'), 'utf8');
     assert.ok(html.includes('css/pulse-whats-new.css'));
+    assert.ok(html.includes('css/pulse-black-hole-refresh.css'));
+    assert.ok(refreshCss.includes('--pulse-cyan'));
+    assert.ok(refreshCss.includes('.pai-panel'));
+    assert.ok(refreshCss.includes('.pulse-graphics-panel'));
+    assert.ok(refreshCss.includes('prefers-reduced-motion'));
     assert.ok(html.includes('js/onboarding/pulse-whats-new.js'));
     assert.ok(html.includes('js/ai/pulse-ai-lab.js'));
     assert.ok(js.includes('role="dialog"'));
@@ -47,6 +53,7 @@ test('Part 5 installer is idempotent', async () => {
     }
     const html = await readFile(path.join(root, 'www/index.html'), 'utf8');
     assert.equal(html.split('css/pulse-whats-new.css').length - 1, 1);
+    assert.equal(html.split('css/pulse-black-hole-refresh.css').length - 1, 1);
     assert.equal(html.split('js/onboarding/pulse-whats-new.js').length - 1, 1);
     assert.equal(html.split('js/ai/pulse-ai-lab.js').length - 1, 1);
   } finally { await rm(root, { recursive: true, force: true }); }

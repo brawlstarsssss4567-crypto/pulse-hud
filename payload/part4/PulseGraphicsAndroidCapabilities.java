@@ -6,6 +6,9 @@ import android.content.pm.FeatureInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ConfigurationInfo;
 import android.os.Build;
+import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.WindowManager;
 import com.getcapacitor.JSObject;
 
 /** Public, non-identifying Android graphics capability snapshot. */
@@ -54,6 +57,40 @@ public final class PulseGraphicsAndroidCapabilities {
         out.put("vulkanLevel", vulkanLevel);
         out.put("vulkanVersion", vulkanVersion);
         out.put("supportedAbis", abiList.toString());
+        out.put("manufacturer", Build.MANUFACTURER == null ? "unknown" : Build.MANUFACTURER);
+        out.put("deviceModel", Build.MODEL == null ? "unknown" : Build.MODEL);
+        out.put("androidRelease", Build.VERSION.RELEASE == null ? "unknown" : Build.VERSION.RELEASE);
+        out.put("cpuCores", Runtime.getRuntime().availableProcessors());
+
+        try {
+            ActivityManager activityManager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (activityManager != null) {
+                ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+                activityManager.getMemoryInfo(memory);
+                out.put("totalMemoryBytes", memory.totalMem);
+                out.put("availableMemoryBytes", memory.availMem);
+                out.put("usedMemoryBytes", Math.max(0L, memory.totalMem - memory.availMem));
+            }
+        } catch (RuntimeException ignored) { }
+
+        try {
+            WindowManager windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+            if (windowManager != null) {
+                Display display = windowManager.getDefaultDisplay();
+                if (display != null) {
+                    DisplayMetrics metrics = new DisplayMetrics();
+                    display.getRealMetrics(metrics);
+                    out.put("displayWidthPixels", metrics.widthPixels);
+                    out.put("displayHeightPixels", metrics.heightPixels);
+                    out.put("displayDensityDpi", metrics.densityDpi);
+                    float refreshRate = display.getRefreshRate();
+                    if (refreshRate > 0f && !Float.isNaN(refreshRate) && !Float.isInfinite(refreshRate)) {
+                        out.put("displayRefreshRateHz", refreshRate);
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) { }
+
         out.put("computeFeatureDeclared", vulkanLevelDeclared || isAtLeastGles31(glEsVersion));
         out.put("rayQueryRuntimeProbe", "REQUIRES_NATIVE_VULKAN_RENDERER_PROBE");
         out.put("rendererIntegrated", false);

@@ -45,6 +45,12 @@
     document.head.appendChild(style);
   }
 
+  function formatBytes(value) {
+    const bytes = Number(value);
+    if (!Number.isFinite(bytes) || bytes <= 0) return 'Недоступно';
+    return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+  }
+
   function row(label, value) {
     const node = el('div', { className: 'pai-row' });
     node.append(el('span', {}, label), el('strong', {}, value == null || value === '' ? 'Недоступно' : String(value)));
@@ -79,11 +85,19 @@
     const m = snapshot.model || {};
     target.append(
       card('Вычислительная платформа', [
+        ['Устройство', [c.manufacturer, c.deviceModel].filter(Boolean).join(' ') || 'Недоступно'],
         ['Android API', c.androidApiLevel ?? 'Недоступно'],
+        ['Версия Android', c.androidRelease || 'Недоступно'],
+        ['Архитектура ABI', c.supportedAbis || 'Недоступно'],
+        ['CPU cores', c.cpuCores ?? 'Недоступно'],
+        ['RAM всего', formatBytes(c.totalMemoryBytes)],
+        ['RAM свободно', formatBytes(c.availableMemoryBytes)],
+        ['Экран', c.displayWidthPixels && c.displayHeightPixels ? c.displayWidthPixels + ' × ' + c.displayHeightPixels + ' px' : 'Недоступно'],
+        ['Частота дисплея', c.displayRefreshRateHz ? Number(c.displayRefreshRateHz).toFixed(1) + ' Hz' : 'Недоступно'],
         ['OpenGL ES', c.glEsVersion || 'Недоступно'],
         ['Vulkan feature declaration', c.vulkanFeatureDeclared === true ? 'Объявлено системой' : 'Не подтверждено'],
         ['Compute declaration', c.computeFeatureDeclared === true ? 'Есть декларация' : 'Не подтверждено'],
-        ['GPU memory', c.gpuMemory || 'UNAVAILABLE_SHARED_OR_DRIVER_MANAGED']
+        ['GPU memory', c.gpuMemory === 'UNAVAILABLE_SHARED_OR_DRIVER_MANAGED' ? 'Общая память; отдельная VRAM не раскрывается Android' : (c.gpuMemory || 'Недоступно')]
       ]),
       card('Нейросетевой runtime', [
         ['ONNX Runtime', c.onnxRuntimeAvailable ? (c.onnxRuntimeVersion || 'Подключён') : 'Недоступен'],

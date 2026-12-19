@@ -167,12 +167,28 @@
     return modal;
   }
 
+  function formatBytes(value) {
+    const bytes = Number(value);
+    if (!Number.isFinite(bytes) || bytes <= 0) return 'н/д';
+    return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+  }
+
   function renderDevice() {
     const node = document.getElementById('pulseGraphicsDevice');
     if (!node) return;
     node.textContent = '';
+    const deviceName = capability ? [capability.manufacturer, capability.deviceModel].filter(Boolean).join(' ') : '';
+    const display = capability && capability.displayWidthPixels && capability.displayHeightPixels
+      ? capability.displayWidthPixels + ' × ' + capability.displayHeightPixels + ' px' : 'н/д';
     const rows = [
+      ['Устройство', deviceName || 'н/д'],
       ['Android API', capability && capability.androidApiLevel != null ? capability.androidApiLevel : 'н/д'],
+      ['Версия Android', capability && capability.androidRelease || 'н/д'],
+      ['CPU cores', capability && capability.cpuCores != null ? capability.cpuCores : 'н/д'],
+      ['RAM всего', formatBytes(capability && capability.totalMemoryBytes)],
+      ['RAM свободно', formatBytes(capability && capability.availableMemoryBytes)],
+      ['Экран', display],
+      ['Частота дисплея', capability && capability.displayRefreshRateHz ? Number(capability.displayRefreshRateHz).toFixed(1) + ' Hz' : 'н/д'],
       ['OpenGL ES', capability && capability.glEsVersion || 'неизвестно'],
       ['Vulkan feature declaration', capability && capability.vulkanFeatureDeclared ? 'заявлена системой' : 'не обнаружена'],
       ['Vulkan ray query', 'нужен runtime probe в native renderer'],

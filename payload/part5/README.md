@@ -5,6 +5,7 @@ A first-run, animated onboarding presentation for PULSE: BLACK HOLE.
 ## Contents
 - `pulse-whats-new.js` — slide content, first-run display, replay trigger, keyboard navigation, skip/close and completion persistence.
 - `pulse-whats-new.css` — responsive visual system, subtle orbital/nebula motion, slide transitions and reduced-motion support.
+- `pulse-black-hole-refresh.css` — refreshed application-wide Black Hole visual system for dashboard cards, navigation, controls, AI Lab and Graphics Lab.
 - `apply-part5.mjs` — copies assets into the Android WebView app's `www/` folder and adds stylesheet/script references to `www/index.html`.
 - `tests/part5.test.mjs` — installer integration and idempotence tests.
 
