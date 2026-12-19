@@ -56,6 +56,8 @@ public final class PulseGraphicsAndroidCapabilities {
         out.put("supportedAbis", abiList.toString());
         out.put("computeFeatureDeclared", vulkanLevelDeclared || isAtLeastGles31(glEsVersion));
         out.put("rayQueryRuntimeProbe", "REQUIRES_NATIVE_VULKAN_RENDERER_PROBE");
+        out.put("neuralRuntimeProbe", "NO_INFERENCE_PROVIDER_CONNECTED");
+        out.put("modelWeights", "NOT_BUNDLED");
         out.put("rendererIntegrated", false);
         out.put("gpuMemory", "UNAVAILABLE_SHARED_OR_DRIVER_MANAGED");
         out.put("provenance", "ANDROID_PACKAGE_MANAGER_AND_CONFIGURATION_INFO");

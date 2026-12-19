@@ -21,6 +21,9 @@ static ModelManifest validModel() {
 int main() {
     ModelManifest model = validModel();
     assert(validModelManifest(model));
+    ModelManifest unsafeId = model;
+    unsafeId.modelId = "../untrusted";
+    assert(!validModelManifest(unsafeId));
     RuntimeCapabilities caps;
     caps.runtimeConnected = true;
     caps.signatureVerifierAvailable = true;

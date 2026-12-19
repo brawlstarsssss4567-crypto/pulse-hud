@@ -63,6 +63,20 @@ inline bool validModelManifest(const ModelManifest& model) {
         || model.inputHeight > kMaxTensorDimension || model.inputChannels == 0
         || model.inputChannels > 4 || model.precision == Precision::Unknown || model.sha256.size() != 64)
         return false;
+    for (char c : model.modelId) {
+        const bool allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+            || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        if (!allowed) return false;
+    }
+    if (!((model.modelId.front() >= 'a' && model.modelId.front() <= 'z')
+        || (model.modelId.front() >= 'A' && model.modelId.front() <= 'Z')
+        || (model.modelId.front() >= '0' && model.modelId.front() <= '9'))) return false;
+    std::uint32_t versionSeparators = 0;
+    for (char c : model.version) {
+        if (c == '.') { ++versionSeparators; continue; }
+        if (c < '0' || c > '9') return false;
+    }
+    if (versionSeparators != 2) return false;
     for (char c : model.sha256) {
         const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
         if (!hex) return false;

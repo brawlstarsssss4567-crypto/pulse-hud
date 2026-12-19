@@ -6,9 +6,9 @@
     { key: 'spatialReconstruction', title: 'PULSE Reconstruction · Spatial', desc: 'Catmull-Rom реконструкция с anti-ringing фильтром. Нужен собственный подключённый рендерер.' },
     { key: 'temporalReconstruction', title: 'PULSE Reconstruction · Temporal', desc: 'YCoCg clipping, относительная проверка depth и confidence по движению. Нужны color, depth, motion vectors и history.' },
     { key: 'frameGeneration', title: 'PULSE Frame Interpolation', desc: 'Экспериментальная интерполяция: двунаправленные motion vectors, depth и frame pacing.' },
-    { key: 'denoising', title: 'PULSE Depth-Aware Denoiser', desc: 'Есть depth-aware shader prototype; веса нейросети и production inference backend пока не включены.' },
+    { key: 'denoising', title: 'PULSE Neural Denoising', desc: 'Добавлен runtime-контракт для моделей и выбора NPU/GPU/CPU. Обученные веса и подключённый inference provider пока отсутствуют; depth-aware shader остаётся fallback-прототипом.' },
     { key: 'screenSpaceEffects', title: 'PULSE Lighting · AO / GI / Contact Shadows', desc: 'Первая стадия экранного освещения: AO, diffuse bounce и контактные тени. Это не аппаратная трассировка лучей; нужны depth, normals и интеграция рендерера.' },
-    { key: 'hardwareRayTracing', title: 'PULSE Hardware Ray Tracing', desc: 'Нужен Vulkan renderer и runtime-проверка ray-query extension на конкретном GPU.' }
+    { key: 'hardwareRayTracing', title: 'PULSE Hardware Ray Tracing', desc: 'Добавлен Vulkan ray-query shader для теней. Нужны совместимый GPU, runtime-probe, TLAS и подключённый Vulkan render graph.' }
   ];
   const MODES = [
     ['off', 'OFF — выключено'], ['quality', 'QUALITY — качество'],

@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Implementation Status
 
-Updated: 2026-12-18
+Updated: 2026-12-19
 
 ## Phase 0 — Source audit
 
@@ -85,3 +85,12 @@ Internal verification:
 2. Implement Part 3 Gaming Engine with real game-session detection, profile selection, thermal protection and measurable supported optimizations.
 4. Finish Part 4 validation: GLSL compilation, C++/Java/JS contracts, integrated Android package and renderer/device capability verification.: original reconstruction/upscaling, renderer-integrated frame generation research, RTX-style graphics research, Vulkan backends and SDK samples for owned/compatible renderers.
 5. Publish the coordinated four-part update only after all four parts pass their respective gates and the final integrated build is validated. The optional cosmic Part 5 is separate and is not included in this release.
+
+
+## Part 4 — second stage: Neural Runtime and Hardware Ray Query <in progress>
+
+- Added `pulse-graphics-runtime.js` and `runtime/pulse_runtime.h`: model manifest validation, ABI/dimension/precision/size checks, SHA-256 metadata, external signature-verification gate, capability-based NPU/GPU/CPU provider selection, severe/critical thermal blocking and a bounded resource budget with safety reserve.
+- Added a dedicated C++ runtime-contract test and CI compilation of all compute shaders against Vulkan 1.2.
+- Added `hardware_ray_query.comp`, which uses `GL_EXT_ray_query` and a renderer-owned TLAS to produce direct-light visibility. It requires a Vulkan 1.2-compatible ray-query device, acceleration-structure support, buffer device address and a live renderer integration.
+- The neural runtime is a contract and scheduler only. No trained weights, native signature-verification implementation, NNAPI/LiteRT/Vulkan inference provider or model dispatch has been bundled. Hardware ray query is a shader, not a connected native Vulkan backend or a full path tracer.
+- CI for this new stage is pending. No device performance, FPS uplift, power or thermal results are claimed.

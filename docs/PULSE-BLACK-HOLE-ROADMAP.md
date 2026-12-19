@@ -1,6 +1,6 @@
 # Pulse: Black Hole — Four-part Coordinated Update Roadmap
 
-Status: Parts 1–4 are implemented in the coordinated branch and internally CI-verified. Part 4 passed run `50381759479` (63/63 npm tests, Java/C++ contracts, six GLSL compiles, Android Gradle build and APK DEX/assets verification). Physical-device and production renderer gates remain open. No interim release or APK distribution.
+Status: Parts 1–3 are implemented; Part 4 first-stage reconstruction/lighting is implemented and its second-stage runtime/ray-query work is now in progress. Part 4 passed run `50381759479` (63/63 npm tests, Java/C++ contracts, six GLSL compiles, Android Gradle build and APK DEX/assets verification). Physical-device and production renderer gates remain open. No interim release or APK distribution.
 
 ## Part 1 — Core, telemetry and Device Profile <implemented; CI passed>
 
@@ -82,3 +82,12 @@ The user wants a cinematic launch and onboarding experience themed around the PU
 ## Final integrated release gate
 
 The four parts are one coordinated update. Keep all work on `pulse-black-hole-foundation`. Do not merge to `main`, tag, announce or distribute an update or APK until all four parts have passed tests, CI packaging, physical-device validation and final regression checks together.
+
+
+### Part 4 — second stage started (2026-12-19)
+
+- Added a versioned neural-runtime contract for signed model manifests, precision and tensor limits, NPU/GPU/CPU provider selection, thermal blocking and GPU-memory safety reserves.
+- Added a Vulkan ray-query compute shader for direct-light visibility/contact shadows. Unlike the first-stage screen-space shadow approximation, this shader traces against a renderer-owned top-level acceleration structure.
+- Extended CI to compile shaders against Vulkan 1.2 and run dedicated C++ runtime-contract tests, in addition to the existing SDK and Android checks.
+- Neural weights, a trusted native signature verifier, a production NPU/GPU inference provider, native Vulkan physical-device probing, TLAS construction and a live render-graph dispatch are not yet included. The new contracts do not report those features as active.
+- The second-stage work is not complete until runtime integration, shader validation on representative GPUs, objective performance/thermal measurements and physical-device tests pass.

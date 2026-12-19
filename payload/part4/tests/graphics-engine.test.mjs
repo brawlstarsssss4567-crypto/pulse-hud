@@ -151,3 +151,11 @@ test('PULSE GPU resource budget preserves an OEM safety reserve', async () => {
   assert.equal(accepted.usedBytes, 512);
   assert.equal(runtime.reserveBudget({ ...state, usedBytes: accepted.usedBytes }, 400).reason, 'budget-exceeded');
 });
+
+test('Part 4 apply script installs the second-stage runtime SDK', async () => {
+  const apply = await read('../apply-part4.mjs');
+  assert.ok(apply.includes("pulse-graphics-runtime.js"));
+  const capabilities = await read('../PulseGraphicsAndroidCapabilities.java');
+  assert.ok(capabilities.includes('NO_INFERENCE_PROVIDER_CONNECTED'));
+  assert.ok(capabilities.includes('REQUIRES_NATIVE_VULKAN_RENDERER_PROBE'));
+});
