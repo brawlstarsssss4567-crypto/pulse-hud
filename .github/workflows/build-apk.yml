@@ -253,6 +253,22 @@ jobs:
           grep -q 'getDeviceProfile' native/android/PulseTelemetryPlugin.java
           test -f tests/native-bridge.test.mjs
 
+      - name: Apply PULSE device diagnostics and mobile layout fixes
+        working-directory: pulsehud_work
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode ../scripts/apply-device-diagnostics-fix.mjs.gz.b64 | gzip -dc > /tmp/apply-device-diagnostics-fix.mjs
+          node --check /tmp/apply-device-diagnostics-fix.mjs
+          node /tmp/apply-device-diagnostics-fix.mjs
+          node --check www/js/device/telemetry.js
+          node --check www/js/app.js
+          node --check www/js/native-controls.js
+          node --check www/js/graphics/pulse-graphics-lab.js
+          node --check www/js/ai/pulse-ai-lab.js
+          node --check www/js/onboarding/pulse-whats-new.js
+          test -f tests/device-diagnostics-fix.test.mjs
+
       - name: Pin owner-trusted PULSE x2 public key in Android code
         if: ${{ github.event_name == 'workflow_dispatch' && vars.PULSE_GPU_RUNNER_LABEL != '' }}
         shell: bash
