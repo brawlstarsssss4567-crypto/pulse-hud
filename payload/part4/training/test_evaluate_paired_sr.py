@@ -111,6 +111,18 @@ class PairedSrEvaluationTests(unittest.TestCase):
         perturbed = torch.clamp(image + 0.1, 0.0, 1.0)
         self.assertLess(ssim_score(perturbed, image), 1.0)
 
+    @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
+    def test_ssim_is_finite_and_bounded_for_low_variance_images(self) -> None:
+        image = torch.full((1, 3, 32, 32), 0.5, dtype=torch.float32)
+        almost_identical = image + 1e-4
+        score = ssim_score(almost_identical, image)
+        self.assertTrue(torch.isfinite(torch.tensor(score)).item())
+        self.assertGreaterEqual(score, -1.0)
+        self.assertLessEqual(score, 1.0)
+
+        exact = ssim_score(image, image)
+        self.assertAlmostEqual(exact, 1.0, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

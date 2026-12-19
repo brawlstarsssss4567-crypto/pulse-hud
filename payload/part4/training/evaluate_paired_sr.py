@@ -75,14 +75,17 @@ def ssim_score(prediction, target) -> float:
     y = F.pad(target.clamp(0, 1), (5, 5, 5, 5), mode="reflect")
     mu_x = F.conv2d(x, window, groups=channels)
     mu_y = F.conv2d(y, window, groups=channels)
-    sigma_x = F.conv2d(x * x, window, groups=channels) - mu_x.square()
-    sigma_y = F.conv2d(y * y, window, groups=channels) - mu_y.square()
+    # Floating-point cancellation can make the variance of a flat patch slightly
+    # negative. Clamp each variance before forming the SSIM denominator; finally
+    # constrain the metric to its mathematical range to prevent scores > 1.
+    sigma_x = (F.conv2d(x * x, window, groups=channels) - mu_x.square()).clamp_min(0.0)
+    sigma_y = (F.conv2d(y * y, window, groups=channels) - mu_y.square()).clamp_min(0.0)
     sigma_xy = F.conv2d(x * y, window, groups=channels) - mu_x * mu_y
     c1, c2 = 0.01 ** 2, 0.03 ** 2
     score = ((2 * mu_x * mu_y + c1) * (2 * sigma_xy + c2)) / (
         (mu_x.square() + mu_y.square() + c1) * (sigma_x + sigma_y + c2)
     )
-    return float(score.mean().item())
+    return float(score.clamp(-1.0, 1.0).mean().item())
 
 
 def psnr(prediction, target) -> float:
