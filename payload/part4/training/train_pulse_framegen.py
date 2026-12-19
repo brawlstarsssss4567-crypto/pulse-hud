@@ -17,6 +17,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
+from active_learning_sampler import ActiveLearningReplaySampler
 from audit_dataset import audit_dataset
 from evaluate_paired_sr import percentile, ssim_score
 from frame_interpolation_model import FRAMEGEN_ARCHITECTURE_VERSION, PULSEFrameInterpolationNet
@@ -37,6 +38,7 @@ class VideoFrameTriplets(Dataset):
         patch_size: int = 128,
         training: bool = True,
         max_triplets: int = 0,
+        return_index: bool = False,
     ) -> None:
         if patch_size < 32 or patch_size % 8:
             raise ValueError("patch_size must be >= 32 and divisible by 8")
@@ -46,6 +48,7 @@ class VideoFrameTriplets(Dataset):
             raise RuntimeError(f"Video split directory is missing: {folder}")
         self.patch_size = patch_size
         self.training = training
+        self.return_index = bool(return_index)
         self.triplets: list[tuple[Path, Path, Path]] = []
         clip_dirs = sorted(path for path in folder.iterdir() if path.is_dir())
         for clip_dir in clip_dirs:
@@ -99,7 +102,8 @@ class VideoFrameTriplets(Dataset):
         for image in images:
             array = np.asarray(image, dtype=np.float32).copy() / 255.0
             tensors.append(torch.from_numpy(array).permute(2, 0, 1).contiguous())
-        return tensors[0], tensors[1], tensors[2]
+        triplet = (tensors[0], tensors[1], tensors[2])
+        return (*triplet, index) if self.return_index else triplet
 
 
 def edge_loss(prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
@@ -332,6 +336,10 @@ def main() -> None:
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--max-train-triplets", type=int, default=0)
     parser.add_argument("--max-validation-triplets", type=int, default=0)
+    parser.add_argument("--active-learning-replay-fraction", type=float, default=0.10)
+    parser.add_argument("--active-learning-warmup-epochs", type=int, default=2)
+    parser.add_argument("--active-learning-ema-decay", type=float, default=0.90)
+    parser.add_argument("--active-learning-difficulty-power", type=float, default=1.0)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--amp", action=argparse.BooleanOptionalAction, default=None,
                         help="Use CUDA mixed precision (default: enabled only on CUDA).")
@@ -345,6 +353,13 @@ def main() -> None:
         parser.error("epochs, batch-size and learning-rate must be positive; workers cannot be negative")
     if args.patch_size < 32 or args.patch_size % 8 or args.max_train_triplets < 0 or args.max_validation_triplets < 0:
         parser.error("patch-size must be >=32 and divisible by 8; triplet limits cannot be negative")
+    if (
+        not 0.0 <= args.active_learning_replay_fraction <= 1.0
+        or args.active_learning_warmup_epochs < 0
+        or not 0.0 <= args.active_learning_ema_decay < 1.0
+        or not 0.0 < args.active_learning_difficulty_power <= 4.0
+    ):
+        parser.error("active-learning replay fraction must be in [0,1], warmup non-negative, EMA in [0,1), and power in (0,4].")
     if args.max_epochs_this_run < 0:
         parser.error("max-epochs-this-run cannot be negative")
     if len(args.dataset_provenance.strip()) < 12:
@@ -365,7 +380,7 @@ def main() -> None:
     audit_hash = sha256_file(audit_path)
 
     train_data = VideoFrameTriplets(
-        args.data / "train", args.patch_size, True, args.max_train_triplets
+        args.data / "train", args.patch_size, True, args.max_train_triplets, return_index=True
     )
     val_data = VideoFrameTriplets(
         args.data / "val", args.patch_size, False, args.max_validation_triplets
@@ -385,7 +400,15 @@ def main() -> None:
         options["prefetch_factor"] = 2
     generator = torch.Generator()
     generator.manual_seed(args.seed)
-    train_loader = DataLoader(train_data, shuffle=True, generator=generator, **options)
+    train_sampler = ActiveLearningReplaySampler(
+        len(train_data),
+        replay_fraction=args.active_learning_replay_fraction,
+        warmup_epochs=args.active_learning_warmup_epochs,
+        ema_decay=args.active_learning_ema_decay,
+        difficulty_power=args.active_learning_difficulty_power,
+        generator=generator,
+    )
+    train_loader = DataLoader(train_data, sampler=train_sampler, generator=generator, **options)
     val_loader = DataLoader(val_data, shuffle=False, **options)
 
     model = PULSEFrameInterpolationNet().to(device)
@@ -427,6 +450,12 @@ def main() -> None:
             raise RuntimeError("Resume checkpoint dataset audit hash does not match the current dataset.")
         if checkpoint.get("epochs_planned") != args.epochs:
             raise RuntimeError("Resume checkpoint epochs_planned must match --epochs.")
+        saved_active_config = checkpoint.get("active_learning_config")
+        if saved_active_config is not None and saved_active_config != train_sampler.config:
+            raise RuntimeError("Resume checkpoint active-learning configuration must match the current run.")
+        saved_sampler_state = checkpoint.get("active_learning_sampler_state")
+        if saved_sampler_state is not None:
+            train_sampler.load_state_dict(saved_sampler_state)
         if bool(checkpoint.get("amp_enabled", False)) != use_amp:
             raise RuntimeError("Resume checkpoint AMP mode must match the current training run.")
         completed_epoch = int(checkpoint.get("epoch", 0))
@@ -473,10 +502,14 @@ def main() -> None:
         stop_epoch = min(args.epochs, start_epoch + args.max_epochs_this_run - 1)
 
     for epoch in range(start_epoch, stop_epoch + 1):
+        train_sampler.set_epoch(epoch)
         model.train()
+        epoch_error_sum = torch.zeros(len(train_data), dtype=torch.float32, device=device)
+        epoch_error_count = torch.zeros(len(train_data), dtype=torch.float32, device=device)
         train_loss_total = 0.0
         samples_seen = 0
-        for frame0, target, frame2 in train_loader:
+        for frame0, target, frame2, sample_indices in train_loader:
+            sample_indices = sample_indices.to(device=device, dtype=torch.long, non_blocking=device.type == "cuda")
             frame0 = frame0.to(device, non_blocking=device.type == "cuda")
             target = target.to(device, non_blocking=device.type == "cuda")
             frame2 = frame2.to(device, non_blocking=device.type == "cuda")
@@ -498,6 +531,9 @@ def main() -> None:
                 pixel_weights = 1.0 + 3.0 * motion_mask
                 absolute_error = (prediction - target).abs()
                 squared_error = (prediction - target).square()
+                per_sample_mse = (
+                    squared_error.float() * pixel_weights.float()
+                ).mean(dim=(1, 2, 3))
                 weighted_l1 = (absolute_error * pixel_weights).mean()
                 weighted_mse = (squared_error * pixel_weights).mean()
                 loss = (
@@ -512,12 +548,24 @@ def main() -> None:
             scaler.step(optimizer)
             scaler.update()
             batch_size = int(target.shape[0])
+            epoch_error_sum.index_add_(0, sample_indices, per_sample_mse.detach())
+            epoch_error_count.index_add_(0, sample_indices, torch.ones_like(per_sample_mse))
             train_loss_total += float(loss.detach().item()) * batch_size
             samples_seen += batch_size
 
+        observed_indices = torch.nonzero(epoch_error_count > 0, as_tuple=False).flatten()
+        if observed_indices.numel():
+            observed_errors = epoch_error_sum[observed_indices] / epoch_error_count[observed_indices]
+            train_sampler.update(observed_indices.detach().cpu(), observed_errors.detach().cpu())
+        sampling_stats = dict(train_sampler.last_epoch_stats)
         metrics = validate(model, val_loader, device)
         metrics["epoch"] = float(epoch)
         metrics["train_loss"] = train_loss_total / max(1, samples_seen)
+        metrics["training_draws"] = samples_seen
+        metrics["active_learning_replay_draws"] = int(sampling_stats.get("replay_draw_count", 0))
+        metrics["active_learning_observed_triplets"] = int(train_sampler.observed.sum().item())
+        metrics["active_learning_coverage_fraction"] = float(train_sampler.observed.float().mean().item())
+        metrics["active_learning_replay_enabled"] = bool(sampling_stats.get("replay_enabled", False))
         history.append(metrics)
         print(json.dumps(metrics, ensure_ascii=False), flush=True)
 
@@ -543,6 +591,8 @@ def main() -> None:
             "best_validation_psnr_db": best_psnr,
             "best_checkpoint_source": best_checkpoint_source,
             "dataset_audit_sha256": audit_hash,
+            "active_learning_config": train_sampler.config,
+            "active_learning_sampler_state": train_sampler.state_dict(),
             "history": history,
             "rng_state": snapshot_rng(),
         }
@@ -562,6 +612,8 @@ def main() -> None:
             "epochs_planned": args.epochs,
             "device": str(device),
             "amp_enabled": use_amp,
+            "active_learning_config": train_sampler.config,
+            "active_learning_last_epoch": sampling_stats,
             "resume_checkpoint": str(args.resume) if args.resume is not None else None,
             "baseline_validation_metrics": baseline_metrics,
             "best_validation_psnr_db": best_psnr,
