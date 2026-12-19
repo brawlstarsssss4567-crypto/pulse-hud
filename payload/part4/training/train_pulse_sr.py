@@ -421,7 +421,7 @@ def main() -> None:
         "batch_size": args.batch_size,
     }
     (args.output / "training_metrics.json").write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     if start_epoch > args.epochs:
         print(f"Checkpoint already reached target epoch {args.epochs}; no training steps were needed.")
