@@ -204,3 +204,12 @@ After the RTX trainer has written best.pt, training_metrics.json and dataset_aud
     python export_rt_denoiser.py --data PATH_TO_RENDER_DATASET --training-metrics artifacts/rtx-neural/training_metrics.json --checkpoint artifacts/rtx-neural/best.pt --output artifacts/rtx-neural-export
 
 The exporter checks the checkpoint architecture and input ABI, verifies the training audit hash, validates the ONNX graph, and compares ONNX Runtime CPU output against PyTorch. Its manifest deliberately remains EXPERIMENTAL_ONLY, packageEligible=false and independentTestStatus=NOT_EVALUATED. ONNX parity is not a quality benchmark and does not qualify the model for Android packaging.
+
+
+### Independent RTX Neural test evaluation
+
+Only after a checkpoint is frozen, run the independent test evaluator:
+
+    python evaluate_rt_denoiser.py --data PATH_TO_RENDER_DATASET --checkpoint artifacts/rtx-neural/best.pt --output artifacts/rtx-neural-test.json --batch-size 8 --device auto
+
+The evaluator opens only the manifest test scenes, never updates model weights, and reports global/per-scene PSNR versus the noisy-input baseline, SSIM, lower-tail gains, host-side inference latency and (when CUDA is used) peak GPU memory. It appends stable quality evidence to the same experiment_ledger.jsonl beside the checkpoint. Host timing remains in the JSON report and is not mixed into deterministic quality ledger comparisons. LPIPS and Android latency/memory are explicitly marked NOT_MEASURED, so this evaluator never promotes the model or enables Android packaging.
