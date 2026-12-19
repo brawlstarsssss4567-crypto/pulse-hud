@@ -121,8 +121,10 @@ inline Availability evaluateFeature(Feature feature,
         case Feature::ScreenSpaceContactShadows:
             return inputs.hasDepth && inputs.hasNormals ? Availability::Experimental : Availability::MissingInputs;
         case Feature::HardwareRayQuery:
-            return caps.vulkan && caps.rayQuery && caps.accelerationStructures
-                ? Availability::Experimental : Availability::Unavailable;
+            if (!caps.vulkan || !caps.rayQuery || !caps.accelerationStructures)
+                return Availability::Unavailable;
+            return inputs.hasDepth && inputs.hasNormals
+                ? Availability::Experimental : Availability::MissingInputs;
         default:
             return Availability::Unavailable;
     }
