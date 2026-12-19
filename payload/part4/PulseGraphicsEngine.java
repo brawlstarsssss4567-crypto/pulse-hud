@@ -61,9 +61,10 @@ public final class PulseGraphicsEngine {
         if (SCREEN_SPACE_GI.equals(feature) || SCREEN_SPACE_CONTACT_SHADOWS.equals(feature)
             || SCREEN_SPACE_REFLECTIONS.equals(feature))
             return inputs.hasDepth && inputs.hasNormals ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
-        if (HARDWARE_RAY_TRACING.equals(feature))
-            return caps.vulkan && caps.rayQuery && caps.accelerationStructures
-                ? STATUS_EXPERIMENTAL : STATUS_UNSUPPORTED;
+        if (HARDWARE_RAY_TRACING.equals(feature)) {
+            if (!caps.vulkan || !caps.rayQuery || !caps.accelerationStructures) return STATUS_UNSUPPORTED;
+            return inputs.hasDepth && inputs.hasNormals ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
+        }
         return STATUS_UNSUPPORTED;
     }
     public static String modeDescription(String mode) {

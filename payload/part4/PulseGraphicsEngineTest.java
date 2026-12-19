@@ -61,6 +61,13 @@ public final class PulseGraphicsEngineTest {
         check(PulseGraphicsEngine.STATUS_UNSUPPORTED.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT requirements");
         caps.accelerationStructures=true;
+        inputs.hasDepth=false;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT requires depth");
+        inputs.hasDepth=true; inputs.hasNormals=false;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT requires normals");
+        inputs.hasNormals=true;
         check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT gated");
         check(!PulseGraphicsEngine.modeDescription("off").isEmpty(),"mode description");
