@@ -25,7 +25,7 @@ void main(){
     vec3 n=rawNormal/normalLength;
     int count=int(clamp(params.settings.y,4.0,24.0));
     float radiusUv=clamp(params.settings.x,0.0005,0.25),aspect=max(params.settings.z,0.1);
-    float maxViewDistance=max(centerDepth*radiusUv*4.0,0.1);
+    float maxViewDistance=max(depth*radiusUv*4.0,0.1);
     float rotation=fract(sin(dot(vec2(p),vec2(12.9898,78.233)))*43758.5453)*6.2831853;
     vec3 sum=vec3(0);float total=0.0;
     for(int i=0;i<24;++i){
