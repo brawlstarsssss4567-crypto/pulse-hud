@@ -9,13 +9,6 @@ import math
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from PIL import Image
-import torch
-from torch.nn import functional as F
-
-from model import PULSEReconstructionNet
-
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
@@ -27,7 +20,19 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def choose_device(name: str) -> torch.device:
+def image_tensor(path: Path):
+    import numpy as np
+    import torch
+    from PIL import Image
+
+    with Image.open(path) as image:
+        array = np.asarray(image.convert("RGB"), dtype=np.float32).copy() / 255.0
+    return torch.from_numpy(array).permute(2, 0, 1).unsqueeze(0).contiguous()
+
+
+def choose_device(name: str):
+    import torch
+
     if name != "auto":
         return torch.device(name)
     if torch.cuda.is_available():
@@ -37,15 +42,14 @@ def choose_device(name: str) -> torch.device:
     return torch.device("cpu")
 
 
-def image_tensor(path: Path) -> torch.Tensor:
-    with Image.open(path) as image:
-        array = np.asarray(image.convert("RGB"), dtype=np.float32).copy() / 255.0
-    return torch.from_numpy(array).permute(2, 0, 1).unsqueeze(0).contiguous()
+def psnr_from_mse(mse: float) -> float:
+    return -10.0 * math.log10(max(float(mse), 1e-12))
 
 
-def psnr(prediction: torch.Tensor, target: torch.Tensor) -> float:
-    mse = F.mse_loss(prediction.clamp(0, 1), target).item()
-    return -10.0 * math.log10(max(mse, 1e-12))
+def psnr(prediction, target) -> float:
+    from torch.nn import functional as F
+
+    return psnr_from_mse(F.mse_loss(prediction.clamp(0, 1), target).item())
 
 
 def pair_files(hr_dir: Path, lr_dir: Path) -> list[tuple[Path, Path, str]]:
@@ -64,7 +68,6 @@ def pair_files(hr_dir: Path, lr_dir: Path) -> list[tuple[Path, Path, str]]:
     return [(hr_files[name], lr_files[name], name) for name in sorted(hr_files)]
 
 
-@torch.inference_mode()
 def evaluate(
     checkpoint: Path,
     hr_dir: Path,
@@ -74,6 +77,11 @@ def evaluate(
     device_name: str = "auto",
     max_images: int = 0,
 ) -> dict[str, Any]:
+    import torch
+    from torch.nn import functional as F
+
+    from model import PULSEReconstructionNet
+
     if len(provenance.strip()) < 12:
         raise RuntimeError("Evaluation provenance must identify the benchmark and its licence.")
     if max_images < 0:
@@ -93,34 +101,35 @@ def evaluate(
     pulse_total_mse = 0.0
     bicubic_total_mse = 0.0
     total_pixels = 0
-    for hr_path, lr_path, relative_name in pairs:
-        target = image_tensor(hr_path).to(device)
-        low = image_tensor(lr_path).to(device)
-        expected = (low.shape[-2] * 2, low.shape[-1] * 2)
-        if tuple(target.shape[-2:]) != expected:
-            raise RuntimeError(
-                f"Pair '{relative_name}' is not x2: LR={tuple(low.shape[-2:])}, HR={tuple(target.shape[-2:])}."
-            )
-        prediction = model(low).clamp(0, 1)
-        bicubic = F.interpolate(
-            low, size=expected, mode="bicubic", align_corners=False
-        ).clamp(0, 1)
-        if prediction.shape != target.shape or bicubic.shape != target.shape:
-            raise RuntimeError(f"Output shape mismatch for '{relative_name}'.")
-        pulse_mse = F.mse_loss(prediction, target).item()
-        bicubic_mse = F.mse_loss(bicubic, target).item()
-        image_pixels = target.numel()
-        pulse_total_mse += pulse_mse * image_pixels
-        bicubic_total_mse += bicubic_mse * image_pixels
-        total_pixels += image_pixels
-        pulse_psnr = psnr(prediction, target)
-        bicubic_psnr = psnr(bicubic, target)
-        per_image.append({
-            "image": relative_name,
-            "pulse_psnr_db": pulse_psnr,
-            "bicubic_psnr_db": bicubic_psnr,
-            "gain_db": pulse_psnr - bicubic_psnr,
-        })
+    with torch.inference_mode():
+        for hr_path, lr_path, relative_name in pairs:
+            target = image_tensor(hr_path).to(device)
+            low = image_tensor(lr_path).to(device)
+            expected = (low.shape[-2] * 2, low.shape[-1] * 2)
+            if tuple(target.shape[-2:]) != expected:
+                raise RuntimeError(
+                    f"Pair '{relative_name}' is not x2: LR={tuple(low.shape[-2:])}, HR={tuple(target.shape[-2:])}."
+                )
+            prediction = model(low).clamp(0, 1)
+            bicubic = F.interpolate(
+                low, size=expected, mode="bicubic", align_corners=False
+            ).clamp(0, 1)
+            if prediction.shape != target.shape or bicubic.shape != target.shape:
+                raise RuntimeError(f"Output shape mismatch for '{relative_name}'.")
+            pulse_mse = F.mse_loss(prediction, target).item()
+            bicubic_mse = F.mse_loss(bicubic, target).item()
+            image_pixels = target.numel()
+            pulse_total_mse += pulse_mse * image_pixels
+            bicubic_total_mse += bicubic_mse * image_pixels
+            total_pixels += image_pixels
+            pulse_psnr = psnr_from_mse(pulse_mse)
+            bicubic_psnr = psnr_from_mse(bicubic_mse)
+            per_image.append({
+                "image": relative_name,
+                "pulse_psnr_db": pulse_psnr,
+                "bicubic_psnr_db": bicubic_psnr,
+                "gain_db": pulse_psnr - bicubic_psnr,
+            })
 
     if total_pixels == 0:
         raise RuntimeError("No images were evaluated.")
@@ -132,8 +141,8 @@ def evaluate(
         "device": str(device),
         "scale_factor": 2,
         "images_evaluated": len(per_image),
-        "pulse_global_psnr_db": -10.0 * math.log10(max(pulse_total_mse / total_pixels, 1e-12)),
-        "bicubic_global_psnr_db": -10.0 * math.log10(max(bicubic_total_mse / total_pixels, 1e-12)),
+        "pulse_global_psnr_db": psnr_from_mse(pulse_total_mse / total_pixels),
+        "bicubic_global_psnr_db": psnr_from_mse(bicubic_total_mse / total_pixels),
         "pulse_mean_image_psnr_db": sum(x["pulse_psnr_db"] for x in per_image) / len(per_image),
         "bicubic_mean_image_psnr_db": sum(x["bicubic_psnr_db"] for x in per_image) / len(per_image),
         "mean_image_gain_db": sum(x["gain_db"] for x in per_image) / len(per_image),
