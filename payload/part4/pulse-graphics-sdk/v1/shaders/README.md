@@ -1,6 +1,6 @@
 # PULSE Graphics shader contracts
 
-All compute passes use GLSL 4.50 for a Vulkan-style renderer. They are renderer-facing research kernels, not yet wired to an Android production render loop.
+Most compute passes use GLSL 4.50 for a Vulkan-style renderer. The hardware ray-query pass uses GLSL 4.60 with \`GL_EXT_ray_query\`. They are renderer-facing research kernels, not yet wired to an Android production render loop.
 
 ## Shared conventions
 - The renderer owns GPU allocation, barriers, layouts, queue ownership, resource lifetime, descriptors and presentation.

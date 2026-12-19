@@ -115,6 +115,7 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   const gi = await read(base + 'screen_space_indirect.comp');
   const shadows = await read(base + 'screen_space_contact_shadows.comp');
   const lightingComposite = await read(base + 'screen_space_lighting_composite.comp');
+  const rayQuery = await read(base + 'hardware_ray_query.comp');
   assert.ok(temporal.includes('motionVectors') && temporal.includes('historyLinearDepth'));
   assert.ok(temporal.includes('vec4 current = texture(currentColor,uv)'));
   assert.ok(!temporal.includes('texelFetch(currentColor,pixel,0)'), 'temporal pass must support output sizes larger than the input');
