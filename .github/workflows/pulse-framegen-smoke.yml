@@ -103,7 +103,7 @@ jobs:
             --source-manifest "$RUNNER_TEMP/video-sources.json" \
             --output "$RUNNER_TEMP/pulse-framegen-data" \
             --validation-source sintel \
-            --fps 30 \
+            --fps 15 \
             --max-frames 160
 
       - name: Run a five-epoch CPU training and motion-aware held-out video evaluation
@@ -116,8 +116,6 @@ jobs:
             --batch-size 4 \
             --patch-size 128 \
             --num-workers 0 \
-            --max-train-triplets 128 \
-            --max-validation-triplets 128 \
             --device cpu \
             --seed 20261219 \
             --dataset-provenance "Blender Foundation Big Buck Bunny and Sintel; CC BY 3.0; source and licence metadata recorded in dataset_sources.json."
