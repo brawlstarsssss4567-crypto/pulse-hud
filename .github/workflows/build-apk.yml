@@ -345,6 +345,13 @@ jobs:
           set -euo pipefail
           python3 -m py_compile $(find payload/part4/training -maxdepth 1 -name '*.py' -print)
 
+      - name: Test PULSE Android device lab report parsers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile payload/part4/device-lab/pulse_device_lab.py
+          python3 -m unittest discover -s payload/part4/device-lab -p 'test_*.py' -v
+
       - name: Test PULSE training dataset audit
         shell: bash
         run: |
