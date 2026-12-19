@@ -43,7 +43,7 @@
 - [x] Add pilot caps and configurable data-loader workers.
 - [x] Add mild multi-kernel/blur/quantization/noise training degradation; keep validation deterministic.
 - [x] Weight validation metrics by pixel count.
-- [x] Run a one-epoch CPU smoke training run on synthetic test-only images.
+- [x] Run a bounded CPU pilot on 128 real audited CC0 LUCID tiles and independently benchmark 136 held-out scenes through the exact Android 64x64 tile ABI. The pilot improved bicubic by +0.01585 dB PSNR and +0.000839 SSIM; the production gate correctly blocked signing for insufficient scale and sub-threshold PSNR.
 - [ ] Run real LUCID training and independent benchmark evaluation on suitable compute.
 
 ### Task 3: ONNX and Android deployment
@@ -59,5 +59,6 @@
 
 ### Task 5: Final internal release gate
 - [x] Run JS, Python, C++, shader and Android package tests on the integrated branch (50481995859).
-- [ ] Review measured quality/performance reports and known limitations.
-- [ ] Keep the branch unmerged; no APK distribution until the coordinated four-part release is approved.
+- [x] Review the measured CPU pilot quality report and record the missing target-device latency, memory, power and thermal measurements.
+
+- [x] Keep the branch unmerged and do not distribute an APK before the coordinated four-part release is approved (main remains unchanged; internal APK verification only).
