@@ -170,6 +170,49 @@ def atomic_torch_save(payload: object, path: Path) -> None:
     os.replace(temporary, path)
 
 
+def restore_training_scheduler(
+    optimizer: torch.optim.Optimizer,
+    saved_state: dict[str, object],
+    saved_planned_epochs: int,
+    target_epochs: int,
+    base_learning_rate: float,
+) -> tuple[torch.optim.lr_scheduler.CosineAnnealingLR, bool]:
+    """Restore a schedule or create a controlled cosine extension for more epochs."""
+    if target_epochs < saved_planned_epochs:
+        raise ValueError("A resumed training run cannot reduce its previous epoch target.")
+
+    if target_epochs == saved_planned_epochs:
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer,
+            T_max=int(saved_state.get("T_max", target_epochs)),
+            eta_min=float(saved_state.get("eta_min", base_learning_rate * 0.10)),
+        )
+        scheduler.load_state_dict(saved_state)
+        return scheduler, False
+
+    completed_epochs = int(saved_state.get("last_epoch", 0))
+    remaining_epochs = target_epochs - completed_epochs
+    if remaining_epochs < 1:
+        raise ValueError("The extended epoch target must exceed the completed epoch count.")
+
+    current_lrs = [float(group["lr"]) for group in optimizer.param_groups]
+    # Restart at a conservative fraction of the original LR, never above the
+    # configured base rate. Preserve AdamW moment state while giving the longer
+    # run enough learning-rate headroom to improve beyond its first training phase.
+    restart_lrs = [min(base_learning_rate, max(lr, base_learning_rate * 0.25)) for lr in current_lrs]
+    for group, learning_rate in zip(optimizer.param_groups, restart_lrs):
+        group["lr"] = learning_rate
+        group["initial_lr"] = learning_rate
+
+    eta_min = max(base_learning_rate * 0.005, min(restart_lrs) * 0.05)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer,
+        T_max=remaining_epochs,
+        eta_min=eta_min,
+    )
+    return scheduler, True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", type=Path, default=Path("dataset"))
@@ -266,6 +309,7 @@ def main() -> None:
     best_psnr = float("-inf")
     history: list[dict[str, float | int]] = []
     start_epoch = 1
+    schedule_extended = False
 
     if args.resume is not None:
         if not args.resume.is_file():
@@ -275,7 +319,20 @@ def main() -> None:
             parser.error("Resume checkpoint belongs to a different dataset or unsupported state schema.")
         model.load_state_dict(saved["model_state_dict"], strict=True)
         optimizer.load_state_dict(saved["optimizer_state_dict"])
-        scheduler.load_state_dict(saved["scheduler_state_dict"])
+        previous_plan = int(
+            saved.get("epochs_planned", saved["scheduler_state_dict"].get("T_max", args.epochs))
+        )
+        if args.epochs < previous_plan:
+            parser.error(
+                f"Resume target cannot decrease from {previous_plan} epochs to {args.epochs}."
+            )
+        scheduler, schedule_extended = restore_training_scheduler(
+            optimizer,
+            saved["scheduler_state_dict"],
+            previous_plan,
+            args.epochs,
+            args.learning_rate,
+        )
         scaler.load_state_dict(saved.get("scaler_state_dict", {}))
         best_psnr = float(saved.get("best_validation_psnr_db", float("-inf")))
         history = list(saved.get("history", []))
@@ -356,6 +413,7 @@ def main() -> None:
         resume_state = {
             "schema_version": 1,
             "epoch": epoch,
+            "epochs_planned": args.epochs,
             "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
             "optimizer_state_dict": optimizer.state_dict(),
             "scheduler_state_dict": scheduler.state_dict(),
@@ -388,6 +446,7 @@ def main() -> None:
             "torch_version": torch.__version__,
             "device": str(device),
             "amp_enabled": use_amp,
+            "schedule_extended": schedule_extended,
             "batch_size": args.batch_size,
         }
         (args.output / "training_metrics.json").write_text(
