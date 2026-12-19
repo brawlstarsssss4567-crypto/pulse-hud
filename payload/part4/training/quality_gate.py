@@ -9,6 +9,9 @@ MIN_BENCHMARK_IMAGES = 100
 MIN_GAIN_DB = 0.05
 MIN_SSIM_GAIN = 0.0
 MIN_TRAIN_IMAGES = 1_000_000
+MIN_P10_IMAGE_GAIN_DB = -0.50
+MIN_P10_IMAGE_SSIM_GAIN = -0.02
+MAX_SIGNIFICANT_PSNR_REGRESSION_FRACTION = 0.25
 
 
 def assess_quality_gate(
@@ -86,6 +89,14 @@ def assess_quality_gate(
     if not all(-1.0 <= value <= 1.0 for value in (pulse_ssim, baseline_ssim)):
         raise ValueError("Benchmark SSIM values are outside the valid range.")
 
+    p10_image_gain = float(metrics.get("p10_image_gain_db", float("nan")))
+    p10_image_ssim_gain = float(metrics.get("p10_image_ssim_gain", float("nan")))
+    regression_fraction = float(metrics.get("psnr_regression_fraction", float("nan")))
+    if not all(math.isfinite(value) for value in (p10_image_gain, p10_image_ssim_gain, regression_fraction)):
+        raise ValueError("Per-scene benchmark distribution metrics must be finite.")
+    if not -1.0 <= p10_image_ssim_gain <= 2.0 or not 0.0 <= regression_fraction <= 1.0:
+        raise ValueError("Per-scene benchmark distribution metrics are outside the valid range.")
+
     gain = pulse - baseline
     ssim_gain = pulse_ssim - baseline_ssim
 
@@ -93,6 +104,12 @@ def assess_quality_gate(
         "images": images,
         "gain_db": gain,
         "ssim_gain": ssim_gain,
+        "p10_image_gain_db": p10_image_gain,
+        "p10_image_ssim_gain": p10_image_ssim_gain,
+        "psnr_regression_fraction": regression_fraction,
+        "minimum_p10_image_gain_db": MIN_P10_IMAGE_GAIN_DB,
+        "minimum_p10_image_ssim_gain": MIN_P10_IMAGE_SSIM_GAIN,
+        "maximum_significant_psnr_regression_fraction": MAX_SIGNIFICANT_PSNR_REGRESSION_FRACTION,
         "train_images": train_unique,
         "train_files": train_files,
         "epochs": epochs,
@@ -110,5 +127,13 @@ def assess_quality_gate(
     if images < min_images or validation_unique < min_images or images != validation_unique:
         return {"status": "INSUFFICIENT_VALIDATION_COVERAGE", **result}
 
-    status = "PASS" if gain >= min_gain_db and ssim_gain >= min_ssim_gain else "BELOW_BICUBIC"
+    scene_quality_ok = (
+        p10_image_gain >= MIN_P10_IMAGE_GAIN_DB
+        and p10_image_ssim_gain >= MIN_P10_IMAGE_SSIM_GAIN
+        and regression_fraction <= MAX_SIGNIFICANT_PSNR_REGRESSION_FRACTION
+    )
+    if not scene_quality_ok:
+        status = "SCENE_QUALITY_REGRESSION"
+    else:
+        status = "PASS" if gain >= min_gain_db and ssim_gain >= min_ssim_gain else "BELOW_BICUBIC"
     return {"status": status, **result}

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evaluate_paired_sr import pair_files, psnr_from_mse, ssim_score, run_x2_tiled
+from evaluate_paired_sr import pair_files, psnr_from_mse, percentile, ssim_score, run_x2_tiled
 try:
     import torch
 except ImportError:
@@ -86,6 +86,13 @@ class PairedSrEvaluationTests(unittest.TestCase):
         from torch import nn
         with self.assertRaisesRegex(ValueError, "fixed at 64x64"):
             run_x2_tiled(nn.Identity(), torch.rand(1, 3, 64, 64), tile_size=128)
+
+    def test_percentile_interpolates_between_ordered_values(self) -> None:
+        self.assertAlmostEqual(percentile([4.0, 1.0, 3.0, 2.0], 0.25), 1.75)
+
+    def test_percentile_rejects_empty_values(self) -> None:
+        with self.assertRaisesRegex(ValueError, "empty"):
+            percentile([], 0.5)
 
     def test_psnr_is_capped_for_exact_reconstruction(self) -> None:
         self.assertEqual(psnr_from_mse(0.0), 120.0)

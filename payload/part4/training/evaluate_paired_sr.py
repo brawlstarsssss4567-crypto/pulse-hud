@@ -46,6 +46,22 @@ def psnr_from_mse(mse: float) -> float:
     return -10.0 * math.log10(max(float(mse), 1e-12))
 
 
+def percentile(values: list[float], fraction: float) -> float:
+    """Return a linearly interpolated percentile in [0, 1]."""
+    if not values:
+        raise ValueError("Cannot calculate a percentile from an empty sequence.")
+    if not 0.0 <= fraction <= 1.0:
+        raise ValueError("Percentile fraction must be between zero and one.")
+    ordered = sorted(float(value) for value in values)
+    position = (len(ordered) - 1) * fraction
+    lower = math.floor(position)
+    upper = math.ceil(position)
+    if lower == upper:
+        return ordered[lower]
+    weight = position - lower
+    return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
+
+
 def ssim_score(prediction, target) -> float:
     import torch
     from torch.nn import functional as F
@@ -219,6 +235,13 @@ def evaluate(
         "pulse_mean_ssim": sum(x["pulse_ssim"] for x in per_image) / len(per_image),
         "bicubic_mean_ssim": sum(x["bicubic_ssim"] for x in per_image) / len(per_image),
         "mean_ssim_gain": sum(x["ssim_gain"] for x in per_image) / len(per_image),
+        # Lower-tail scene metrics prevent a strong average from hiding
+        # substantial regressions on a minority of held-out scenes.
+        "p10_image_gain_db": percentile([x["gain_db"] for x in per_image], 0.10),
+        "p10_image_ssim_gain": percentile([x["ssim_gain"] for x in per_image], 0.10),
+        "psnr_regression_fraction": (
+            sum(x["gain_db"] < -0.25 for x in per_image) / len(per_image)
+        ),
         "per_image": per_image,
     }
     output.parent.mkdir(parents=True, exist_ok=True)

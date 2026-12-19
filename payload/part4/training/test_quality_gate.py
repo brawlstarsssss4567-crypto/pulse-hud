@@ -16,6 +16,9 @@ class QualityGateTests(unittest.TestCase):
             "bicubic_global_psnr_db": 31.0,
             "pulse_mean_ssim": 0.91,
             "bicubic_mean_ssim": 0.90,
+            "p10_image_gain_db": -0.05,
+            "p10_image_ssim_gain": -0.001,
+            "psnr_regression_fraction": 0.05,
             "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
             "tile_size": 64,
             "dataset_provenance": "Phips/lucid-val-512 CC0-1.0 held-out validation.",
@@ -130,6 +133,36 @@ class QualityGateTests(unittest.TestCase):
         metrics = self.metrics()
         metrics["dataset_provenance"] = ""
         with self.assertRaisesRegex(ValueError, "Benchmark provenance"):
+            assess_quality_gate(metrics, "a" * 64, self.training())
+
+    def test_blocks_bad_lower_tail_scene_quality(self):
+        metrics = self.metrics()
+        metrics["p10_image_gain_db"] = -0.51
+        self.assertEqual(
+            assess_quality_gate(metrics, "a" * 64, self.training())["status"],
+            "SCENE_QUALITY_REGRESSION",
+        )
+
+    def test_blocks_too_many_significant_scene_regressions(self):
+        metrics = self.metrics()
+        metrics["psnr_regression_fraction"] = 0.251
+        self.assertEqual(
+            assess_quality_gate(metrics, "a" * 64, self.training())["status"],
+            "SCENE_QUALITY_REGRESSION",
+        )
+
+    def test_blocks_ssim_regression_in_lower_tail(self):
+        metrics = self.metrics()
+        metrics["p10_image_ssim_gain"] = -0.021
+        self.assertEqual(
+            assess_quality_gate(metrics, "a" * 64, self.training())["status"],
+            "SCENE_QUALITY_REGRESSION",
+        )
+
+    def test_rejects_non_finite_distribution_metrics(self):
+        metrics = self.metrics()
+        metrics["p10_image_gain_db"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "Per-scene"):
             assess_quality_gate(metrics, "a" * 64, self.training())
 
     def test_rejects_non_finite_metrics(self):
