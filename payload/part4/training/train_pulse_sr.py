@@ -394,11 +394,40 @@ def main() -> None:
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
 
+    # Regenerate metrics after every invocation, including a resume that already
+    # reached its target epoch. This file is intentionally not cached, so a fresh
+    # runner can always continue to evaluation/export from the restored checkpoint.
+    if not (args.output / "best.pt").is_file():
+        raise RuntimeError("Training completed without a best.pt checkpoint.")
+    completed_epochs = int(history[-1]["epoch"]) if history else start_epoch - 1
+    metadata = {
+        "architecture": "PULSEReconstructionNet-x2",
+        "dataset_provenance": args.dataset_provenance.strip(),
+        "dataset_audit": "dataset_audit.json",
+        "dataset_audit_sha256": audit_hash,
+        "train_images_audited": audit["train_images"],
+        "validation_images_audited": audit["validation_images"],
+        "train_images_used": len(train_data),
+        "train_sample_unit": sample_unit,
+        "validation_images_used": len(val_data),
+        "seed": args.seed,
+        "epochs": completed_epochs,
+        "epochs_planned": args.epochs,
+        "best_validation_psnr_db": best_psnr,
+        "history": history,
+        "torch_version": torch.__version__,
+        "device": str(device),
+        "amp_enabled": use_amp,
+        "batch_size": args.batch_size,
+    }
+    (args.output / "training_metrics.json").write_text(
+        json.dumps(metadata, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+    )
     if start_epoch > args.epochs:
         print(f"Checkpoint already reached target epoch {args.epochs}; no training steps were needed.")
     print(
         f"Best checkpoint: {args.output / 'best.pt'} | "
-        f"validation PSNR: {best_psnr:.3f} dB | epochs completed: {len(history)}",
+        f"validation PSNR: {best_psnr:.3f} dB | epochs completed: {completed_epochs}",
         flush=True,
     )
 
