@@ -4,7 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evaluate_paired_sr import pair_files, psnr_from_mse
+from evaluate_paired_sr import pair_files, psnr_from_mse, ssim_score
+try:
+    import torch
+except ImportError:
+    torch = None
 
 
 class PairedSrEvaluationTests(unittest.TestCase):
