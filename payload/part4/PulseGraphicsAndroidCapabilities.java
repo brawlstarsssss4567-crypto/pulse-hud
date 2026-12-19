@@ -60,7 +60,12 @@ public final class PulseGraphicsAndroidCapabilities {
         out.put("modelWeights", "NOT_BUNDLED");
         out.put("rendererIntegrated", false);
         out.put("gpuMemory", "UNAVAILABLE_SHARED_OR_DRIVER_MANAGED");
-        out.put("provenance", "ANDROID_PACKAGE_MANAGER_AND_CONFIGURATION_INFO");
+        JSObject inference = PulseGraphicsInferenceRuntime.readCapabilities(context);
+        for (java.util.Iterator<String> it = inference.keys(); it.hasNext();) {
+            String key = it.next();
+            out.put(key, inference.opt(key));
+        }
+        out.put("provenance", "ANDROID_PACKAGE_MANAGER_CONFIGURATION_INFO_AND_ONNX_RUNTIME_PROVIDER_ENUMERATION");
         return out;
     }
 
