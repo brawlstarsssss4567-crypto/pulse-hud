@@ -50,6 +50,9 @@ static constexpr int PARAMS = 3 * 3 * 3 * 3;
 static constexpr UINT WM_APP_LOG = WM_APP + 10;
 static constexpr UINT WM_APP_PROGRESS = WM_APP + 11;
 static constexpr UINT WM_APP_DONE = WM_APP + 12;
+static constexpr UINT WM_APP_LIBRARY_DONE = WM_APP + 13;
+static constexpr size_t LIBRARY_PAGE_SIZE = 30;
+static constexpr size_t LIBRARY_SCAN_LIMIT = 10000;
 
 enum ControlId {
     ID_CHOOSE = 1001, ID_START, ID_STOP, ID_OPEN_FOLDER,
@@ -58,7 +61,12 @@ enum ControlId {
     ID_BRAND = 2000, ID_SUBTITLE, ID_DATA_TITLE, ID_DATA_HINT,
     ID_TRAIN_TITLE, ID_EPOCH_LABEL, ID_PATCH_LABEL, ID_LOG_TITLE,
     ID_STATUS_TITLE, ID_STATUS_VALUE, ID_STATUS_HINT, ID_SYNC_TITLE,
-    ID_SYNC_HINT, ID_TOKEN_LABEL, ID_TOKEN_STATUS, ID_UPLOAD_HINT
+    ID_SYNC_HINT, ID_TOKEN_LABEL, ID_TOKEN_STATUS, ID_UPLOAD_HINT,
+    ID_TAB_TRAIN = 2100, ID_TAB_LIBRARY, ID_LIBRARY_TITLE,
+    ID_LIBRARY_HINT, ID_LIBRARY_FOLDER, ID_LIBRARY_BROWSE,
+    ID_LIBRARY_SCAN, ID_LIBRARY_LIST, ID_LIBRARY_PREV,
+    ID_LIBRARY_NEXT, ID_LIBRARY_ADD, ID_LIBRARY_INFO,
+    ID_LIBRARY_SELECTED, ID_LIBRARY_STATUS
 };
 
 HWND g_main = nullptr;
@@ -68,6 +76,13 @@ HWND g_count = nullptr;
 HWND g_start = nullptr;
 HWND g_stop = nullptr;
 HWND g_choose = nullptr;
+HWND g_tabTrain = nullptr;
+HWND g_tabLibrary = nullptr;
+HWND g_libraryList = nullptr;
+HWND g_libraryFolder = nullptr;
+HWND g_libraryInfo = nullptr;
+HWND g_librarySelected = nullptr;
+HWND g_libraryStatus = nullptr;
 HWND g_statusValue = nullptr;
 HWND g_tokenStatus = nullptr;
 HWND g_upload = nullptr;
@@ -76,6 +91,16 @@ HWND g_patchEdit = nullptr;
 HWND g_tokenEdit = nullptr;
 HWND g_progressText = nullptr;
 HBRUSH g_backgroundBrush = nullptr;
+HIMAGELIST g_libraryImages = nullptr;
+std::vector<std::wstring> g_libraryFiles;
+std::vector<std::wstring> g_librarySelectedPaths;
+std::wstring g_libraryRoot;
+std::thread g_libraryWorker;
+std::atomic<bool> g_libraryScanning{false};
+std::atomic<bool> g_libraryCancel{false};
+size_t g_libraryPage = 0;
+enum class TrainerPage { Training, Library };
+TrainerPage g_activePage = TrainerPage::Training;
 HBRUSH g_editBrush = nullptr;
 HFONT g_fontBody = nullptr;
 HFONT g_fontSmall = nullptr;
