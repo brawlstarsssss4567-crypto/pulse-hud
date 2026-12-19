@@ -108,3 +108,11 @@ The four parts are one coordinated update. Keep all work on `pulse-black-hole-fo
 - Model loading verifies the external ECDSA signature, manifest ABI, model size and SHA-256 digest before creating the session. No model weights are currently available, so no training or quality gain is claimed.
 - Final internal CI run 50450168753 passed: 69 JavaScript tests, C++ contracts, Python syntax, Vulkan/SPIR-V validation, Android Gradle build and APK/DEX checks.
 - Physical-device tests, licensed-data training and a live renderer/TLAS integration remain release gates.
+
+
+### Thermal and memory safety gate (2026-12-19)
+
+- The model loader checks Android thermal status before copying/staging the model package. On Android 10+ it refuses a load at SEVERE or CRITICAL thermal status.
+- Before allocating the ONNX session it checks ActivityManager low-memory state and available RAM. It reserves twice the model file size plus 128 MiB for runtime/tensor overhead.
+- The Graphics Lab reports a user-readable reason when Thermal Guard or the RAM budget blocks a load.
+- CI run 50450676093 passed with 70/70 JS tests, Android debug build, Vulkan/SPIR-V checks and DEX verification.
