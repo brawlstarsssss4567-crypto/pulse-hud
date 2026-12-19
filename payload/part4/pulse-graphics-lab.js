@@ -209,6 +209,8 @@
       node.textContent = 'Недостаточно свободной памяти для безопасной загрузки модели. Закройте тяжёлые приложения и повторите попытку.';
     } else if (modelState.state === 'MEMORY_INFO_UNAVAILABLE') {
       node.textContent = 'Android не предоставил сведения о свободной памяти. Для безопасности загрузка модели отменена.';
+    } else if (modelState.state === 'THERMAL_STATUS_UNAVAILABLE') {
+      node.textContent = 'Android не предоставил сведения о температурном состоянии. Для безопасности загрузка модели отменена.';
     } else if (modelState.state === 'MODEL_LOAD_FAILED') {
       node.textContent = 'Пакет найден, но ONNX Runtime не смог открыть модель (' + (modelState.reason || 'ошибка') + ').';
     } else if (packagePresent) {

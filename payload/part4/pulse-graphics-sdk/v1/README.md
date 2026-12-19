@@ -51,6 +51,8 @@ The integration directories are versioned boundary examples. A real engine plugi
 - ONNX Runtime Android 1.18.0 is connected through the native Android plugin. This version was selected to preserve the app's minimum Android API 22.
 - Graphics Lab provides explicit load/unload controls for a signed model package. The app verifies the P-256 ECDSA manifest signature, SHA-256 model digest, size limits and x2 tensor ABI before opening an inference session.
 - The fixed inference interface is RGB FP32 NCHW 64x64 to 128x128. Renderer-owned code can access the loaded native session; per-frame tile inference is intentionally not proxied through JavaScript.
+- \`LoadedModel.runX2TileInto(input, output)\` accepts caller-owned output storage and reuses a serialized direct input buffer; use it in allocation-sensitive native render loops. \`runX2Tile\` remains a convenience method that allocates its result array.
+- Model loading performs the signed manifest's conservative RAM preflight before staging the ONNX file. On Android 10+, if thermal status cannot be queried, loading fails closed instead of silently bypassing Thermal Guard.
 - No trained PULSE model package is bundled yet. The included PyTorch training/export/signing pipeline requires an owned/licensed dataset and a real training run.
 - The Vulkan ray-query shader is compiled and SPIR-V-validated by CI, but there is no native Vulkan render-graph/TLAS dispatch in the app shell.
 
