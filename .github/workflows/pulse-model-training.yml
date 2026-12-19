@@ -71,6 +71,11 @@ jobs:
           set -euo pipefail
           python -m py_compile $(find payload/part4/training -maxdepth 1 -name '*.py' -print)
           python -m unittest discover -s payload/part4/training -p 'test_*.py' -v
+      - name: Cache Hugging Face dataset archives
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: hf-lucid-${{ runner.os }}-cc0-v1
       - name: Download pinned LUCID CC0 data
         shell: bash
         run: |

@@ -94,7 +94,10 @@ def prepare_lucid_dataset(output:Path,train_shards:int=1,max_train_images:int=20
             xa=get_archive(download,VAL_REPO,xn,vr,cache_dir)
             gkeys=extract_images(ga,root/"val"/shard,"gt")
             xkeys=extract_images(xa,root/"benchmark"/"x2"/shard,"x2")
-            if set(gkeys)!=set(xkeys): raise RuntimeError(f"HR/LR keys mismatch in validation shard {shard}.")
+            if set(gkeys)!=set(xkeys):
+                missing_x2=sorted(set(gkeys)-set(xkeys))[:12]
+                missing_hr=sorted(set(xkeys)-set(gkeys))[:12]
+                raise RuntimeError(f"HR/LR keys mismatch in {shard}: gt={len(gkeys)} x2={len(xkeys)} missing_x2={missing_x2} missing_hr={missing_hr}")
             for key in gkeys:
                 with Image.open(root/"val"/shard/key) as hi, Image.open(root/"benchmark"/"x2"/shard/key) as lo:
                     if (hi.width,hi.height)!=(lo.width*2,lo.height*2):
