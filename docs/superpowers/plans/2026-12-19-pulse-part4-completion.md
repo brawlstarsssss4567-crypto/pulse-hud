@@ -35,7 +35,7 @@
 - [x] Add mocked tests for pinned revisions, CC0 metadata, TAR extraction, exact x2 pairs and output safety.
 - [x] Implement the downloader and immutable revision manifest.
 - [x] Extend the audit to verify manifest/file consistency and record the upstream split-claim limitation.
-- [x] Run the complete test suite in CI against the integrated branch (latest completed internal verification: 50490902823).
+- [x] Run the complete test suite in CI against the integrated branch (latest completed internal verification: 50491916755).
 
 ### Task 2: Training quality and reproducibility
 **Files:** modify train_pulse_sr.py and README.md.
@@ -54,13 +54,14 @@
 - [ ] Run real Android tile inference on target hardware and profile latency, memory and thermal behavior.
 
 ### Task 4: Renderer integration and RTX-like features
+- [x] Define fail-closed SDK v1.3 input contracts and tests for temporal reconstruction, adjacent-frame interpolation and renderer-owned TLAS ray query (internal verification: 50491916755).
 - [ ] Test frame lifetime, synchronization, resource ownership and format conversions.
 - [ ] Integrate with an actual Unity/Unreal renderer and supply color/depth/normals/motion/history.
 - [ ] Verify temporal reconstruction and frame interpolation quality/latency on target hardware.
 - [ ] Verify ray queries only with a real renderer-owned TLAS and Vulkan runtime probes.
 
 ### Task 5: Final internal release gate
-- [x] Run JS, Python, C++, shader and Android package tests on the integrated branch (50482890685).
+- [x] Run JS, Python, C++, shader and Android package tests on the integrated branch (50491916755).
 - [x] Review the measured CPU pilot quality report and record the missing target-device latency, memory, power and thermal measurements.
 
 - [x] Keep the branch unmerged and do not distribute an APK before the coordinated four-part release is approved (main remains unchanged; internal APK verification only).
