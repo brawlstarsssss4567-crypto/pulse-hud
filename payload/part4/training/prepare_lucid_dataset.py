@@ -87,29 +87,33 @@ def prepare_lucid_dataset(output:Path,train_shards:int=1,max_train_images:int=20
             train_keys.extend(f"{shard}/{k}" for k in keys)
             train_report.append({"file":name,"sha256":sha256_file(archive)})
             if max_train_images and len(train_keys)>=max_train_images: break
-        val_keys=[]; gt_report=[]; x2_report=[]
+        val_keys=[]; gt_report=[]; x2_report=[]; excluded_x2=[]
         for gn,xn in zip(gt,x2):
             shard=Path(gn).stem
             ga=get_archive(download,VAL_REPO,gn,vr,cache_dir)
             xa=get_archive(download,VAL_REPO,xn,vr,cache_dir)
             gkeys=extract_images(ga,root/"val"/shard,"gt")
             xkeys=extract_images(xa,root/"benchmark"/"x2"/shard,"x2")
-            if set(gkeys)!=set(xkeys):
-                missing_x2=sorted(set(gkeys)-set(xkeys))[:12]
-                missing_hr=sorted(set(xkeys)-set(gkeys))[:12]
-                raise RuntimeError(f"HR/LR keys mismatch in {shard}: gt={len(gkeys)} x2={len(xkeys)} missing_x2={missing_x2} missing_hr={missing_hr}")
+            missing_x2=sorted(set(gkeys)-set(xkeys))
+            extra_x2=sorted(set(xkeys)-set(gkeys))
+            if missing_x2:
+                raise RuntimeError(f"Validation GT images have no x2 counterpart in {shard}: {missing_x2[:12]}")
+            x2_dir=root/"benchmark"/"x2"/shard
+            for extra in extra_x2:
+                (x2_dir/extra).unlink()
             for key in gkeys:
                 with Image.open(root/"val"/shard/key) as hi, Image.open(root/"benchmark"/"x2"/shard/key) as lo:
                     if (hi.width,hi.height)!=(lo.width*2,lo.height*2):
                         raise RuntimeError(f"Validation pair {shard}/{key} is not exact x2.")
             val_keys.extend(f"{shard}/{k}" for k in gkeys)
+            excluded_x2.extend(f"{shard}/{k}" for k in extra_x2)
             gt_report.append({"file":gn,"sha256":sha256_file(ga)})
             x2_report.append({"file":xn,"sha256":sha256_file(xa)})
         if not train_keys or not val_keys: raise RuntimeError("Prepared LUCID dataset is empty.")
         manifest={
           "schema_version":1,
           "training":{"repo_id":TRAIN_REPO,"revision":tr,"license":tl,"dataset_card_url":f"https://huggingface.co/datasets/{TRAIN_REPO}","shards":train_report,"samples":sorted(train_keys)},
-          "validation":{"repo_id":VAL_REPO,"revision":vr,"license":vl,"dataset_card_url":f"https://huggingface.co/datasets/{VAL_REPO}","ground_truth_shards":gt_report,"x2_shards":x2_report,"samples":sorted(val_keys)},
+          "validation":{"repo_id":VAL_REPO,"revision":vr,"license":vl,"dataset_card_url":f"https://huggingface.co/datasets/{VAL_REPO}","ground_truth_shards":gt_report,"x2_shards":x2_report,"samples":sorted(val_keys),"unpaired_x2_excluded":sorted(excluded_x2)},
           "split_policy":{"status":"UPSTREAM_DATASET_CARD_ASSERTION","description":"LUCID val-512 identifies UHD-IQA validation/test photos and reports source separation from LUCID training stages. The training corpus is PxHere CC0. Original-photo IDs are not independently re-derived here."}
         }
         (root/"lucid_ingestion.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")

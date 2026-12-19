@@ -15,7 +15,7 @@ The LUCID validation card reports source-level separation from its training stag
     pip install -r requirements.txt
     python prepare_lucid_dataset.py --output /absolute/path/to/pulse-lucid --train-shards 1 --max-train-images 2048
 
-The downloader checks CC0-1.0 on both dataset cards, pins exact revisions, verifies matching validation HR/x2 keys and exact 2:1 dimensions, and writes lucid_ingestion.json plus ATTRIBUTION.txt.
+The downloader checks CC0-1.0 on both dataset cards, pins exact revisions, verifies every validation HR image has an exact 2:1 x2 counterpart, excludes and records unpaired extra LR files, and checks exact dimensions, and writes lucid_ingestion.json plus ATTRIBUTION.txt.
 
 For all images in selected training shards, pass --max-train-images 0. To select the full 146-shard LUCID v2 corpus, pass --train-shards 146 --max-train-images 0; this requires roughly 158 GB plus cache and working space. Do not attempt the full corpus on a small CI runner.
 

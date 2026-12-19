@@ -45,6 +45,18 @@ class PrepareLucidDatasetTests(unittest.TestCase):
             root=Path(d); mapping=self.fixture(root)
             def download(**kw): return str(mapping[(kw["repo_id"],kw["filename"])])
             with self.assertRaisesRegex(RuntimeError,"Expected CC0-1.0"): prepare_lucid_dataset(root/"out",api=FakeApi("cc-by-4.0"),download=download)
+    def test_excludes_unpaired_extra_lr_images_but_keeps_all_gt_pairs(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); mapping=self.fixture(root)
+            extra=root/"cache"/"extra-x2.tar"
+            make_tar(extra,{"001.png":png((80,90,100)),"002.png":png((100,110,120)),"003.png":png((120,130,140))})
+            mapping[("Phips/lucid-val-512","x2/shard-00000.tar")]=extra
+            def download(**kw): return str(mapping[(kw["repo_id"],kw["filename"])])
+            out=root/"out"; result=prepare_lucid_dataset(out,api=FakeApi(),download=download)
+            self.assertEqual(len(result["validation"]["samples"]),2)
+            self.assertEqual(result["validation"]["unpaired_x2_excluded"],["shard-00000/003.png"])
+            self.assertFalse((out/"benchmark/x2/shard-00000/003.png").exists())
+
     def test_rejects_missing_lr_key(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); mapping=self.fixture(root,mismatch=True)
