@@ -39,3 +39,8 @@ PULSE x2 now uses a prioritized replay sampler during training. Each epoch first
 The sampler state (per-tile MSE EMA, observed mask, current epoch, and sampler configuration) is stored in the resumable training checkpoint. It is restored on an unchanged dataset. On an audited append-only dataset extension, per-tile priorities are reset because the sorted tile-to-index mapping may have changed; the model and optimizer resume state remain intact.
 
 The trainer exports replay count, tile coverage, and active-learning state metadata. Every completed SR run also appends a record to `experiment_ledger.jsonl` with the checkpoint SHA-256, dataset audit fingerprint, configuration, and validation score. The ledger marks the result as pending independent benchmark; validation PSNR alone cannot promote a model.
+
+
+## Motion-track integration
+
+FrameGen uses the same prioritized replay control. Each epoch covers every source-isolated training triplet once, then adds a 10% replay pool weighted by a per-triplet motion-weighted MSE. Replay priorities are updated only from training frames; source-disjoint validation videos remain untouched. The sampler EMA and configuration are stored in the FrameGen resume checkpoint alongside model, optimizer and RNG state, preserving reproducibility when training is resumed.
