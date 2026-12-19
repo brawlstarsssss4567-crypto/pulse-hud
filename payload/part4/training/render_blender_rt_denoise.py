@@ -148,7 +148,7 @@ def create_output_nodes(
         )
         render_layers = tree.nodes.new("CompositorNodeRLayers")
         group_output = tree.nodes.new("NodeGroupOutput")
-        tree.links.new(render_layers.outputs["Image"], group_output.inputs["Image"])
+        tree.links.new(group_output.inputs["Image"], render_layers.outputs["Image"])
     else:
         # Blender 4.x legacy Scene.use_nodes / Scene.node_tree API.
         scene.use_nodes = True
@@ -184,7 +184,7 @@ def create_output_nodes(
         node.format.color_mode = color_mode
         node.location = (320, -index * 180)
         node.save_as_render = False
-        tree.links.new(render_layers.outputs[socket_name], input_socket)
+        tree.links.new(input_socket, render_layers.outputs[socket_name])
 
 
 def render_pass_set(
