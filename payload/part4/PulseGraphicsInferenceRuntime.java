@@ -24,6 +24,8 @@ public final class PulseGraphicsInferenceRuntime {
     private static final String SIGNATURE=ROOT+"manifest.sig";
     private static final String PUBLIC_KEY=ROOT+"keys/pulse-reconstruction-public.der";
     private static final String MODEL_ID="pulse.reconstruction.mobile";
+    // Replaced by the internal Android build from the repository's owner-pinned Actions variable.
+    private static final String PINNED_MODEL_PUBLIC_KEY_SHA256="__PULSE_MODEL_PUBLIC_KEY_SHA256__";
     private static final long MAX_MODEL_BYTES=512L*1024L*1024L;
     private static final int LOW=64, HIGH=128, MAX_METADATA=65536;
     private static LoadedModel activeModel;
@@ -221,6 +223,10 @@ public final class PulseGraphicsInferenceRuntime {
         }
         try(InputStream in=context.getAssets().open(PUBLIC_KEY)) { keyBytes=readLimited(in,16384); }
 
+        String actualPublicKeySha256=toHex(MessageDigest.getInstance("SHA-256").digest(keyBytes));
+        if(!PINNED_MODEL_PUBLIC_KEY_SHA256.matches("[a-fA-F0-9]{64}")
+            || !PINNED_MODEL_PUBLIC_KEY_SHA256.equalsIgnoreCase(actualPublicKeySha256))
+            throw new SecurityException("MODEL_PUBLIC_KEY_PIN_MISMATCH");
         PublicKey key=KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(keyBytes));
         Signature verifier=Signature.getInstance("SHA256withECDSA");
         verifier.initVerify(key); verifier.update(manifestBytes);
