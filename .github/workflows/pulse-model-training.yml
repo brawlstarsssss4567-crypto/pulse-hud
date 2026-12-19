@@ -48,6 +48,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: pulse-model-training-${{ github.ref }}-${{ github.event.inputs.profile || 'cpu_smoke' }}
@@ -240,3 +241,16 @@ jobs:
           path: /tmp/pulse-model-artifacts/
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Dispatch internal Android verification with signed PULSE x2
+        if: ${{ env.PROFILE == 'full_gpu' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh workflow run build-apk.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref "$GITHUB_REF_NAME" \
+            -f training_artifact_run_id="$GITHUB_RUN_ID"
+          echo "Requested internal Android verification for signed PULSE x2 artifact from run $GITHUB_RUN_ID."
