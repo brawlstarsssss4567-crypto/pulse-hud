@@ -104,7 +104,7 @@ function updateSelection() {
   $("selectionMessage").textContent = state.selected.size < 5
     ? "Нужно минимум 5 изображений"
     : "Набор можно проверить";
-  $("trainBtn").disabled = state.selected.size < 5 || state.loading;
+  $("trainBtn").disabled = state.selected.size < 5 || state.loading || currentTrack() !== "vision_sr";
   $("clearSelectionBtn").disabled = state.selected.size === 0;
   const list = $("selectedList");
   list.replaceChildren();
@@ -216,6 +216,9 @@ function updateTrackState() {
 async function connectDataset() {
   const dataset = $("datasetId").value.trim();
   const token = $("hfToken").value.trim();
+  if (state.controller) state.controller.abort();
+  state.loading = false;
+  $("stopBtn").disabled = true;
   $("connectBtn").disabled = true;
   setConnection(false, "ПОДКЛЮЧЕНИЕ…");
   setStatus("Подключаюсь напрямую к Hub API и индексирую TAR-файлы. Dataset Viewer /rows не используется.");
@@ -423,6 +426,7 @@ async function onValidate() {
   setProgress(8, "Проверяю изображения и метаданные…");
   try { await validateSelection(); }
   catch (error) {
+    resetPrepared();
     setProgress(0, "Проверка не пройдена");
     setStatus(error.message, "bad");
     log("Проверка набора: " + error.message);
@@ -468,6 +472,7 @@ async function boot() {
   $("clearTokenBtn").addEventListener("click", () => {
     $("hfToken").value = "";
     state.token = "";
+    if (state.loader) state.loader.token = "";
     setStatus("Поле токена очищено. Для публичного CC0 датасета токен обычно не нужен.");
   });
   $("loadPageBtn").addEventListener("click", loadSamples);
