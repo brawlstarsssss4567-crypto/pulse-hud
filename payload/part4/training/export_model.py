@@ -49,7 +49,7 @@ def main() -> None:
     torch.onnx.export(
         model, example, str(model_path), opset_version=17,
         input_names=["lr_rgb"], output_names=["sr_rgb"],
-        do_constant_folding=True,
+        do_constant_folding=True, dynamo=False,
     )
     graph = onnx.load(str(model_path))
     onnx.checker.check_model(graph)
