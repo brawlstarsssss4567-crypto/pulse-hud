@@ -33,6 +33,9 @@ Reset history after camera cuts, resize, render-scale changes or broken frame co
 
 Screen-space effects cannot see off-screen geometry, hidden surfaces or full scene acceleration structures. Contact-shadow output is intended for the renderer's direct-light term; do not multiply the already shaded final scene by that mask. Indirect lighting is an approximation, not complete global illumination. None of these passes is hardware ray tracing.
 
+
+Frame interpolation uses three fixed-point inverse-warp iterations at each endpoint and checks forward/backward motion agreement in output pixels. When flow is inconsistent, depth disagrees, or an endpoint is invalid, it selects a valid source frame (preferring the nearer surface at depth discontinuities) instead of blending unrelated surfaces. This reduces, but cannot eliminate, occlusion holes and ghosting. The pass is motion-compensated interpolation, not a learned frame-generation model; it also requires renderer-provided frame pacing and two adjacent frames.
+
 ## Mobile performance
 - Clamp sample counts and radii on the host; begin with low counts on mobile GPUs.
 - Prefer half-resolution AO/GI with depth-aware upsampling, then benchmark against full-resolution.

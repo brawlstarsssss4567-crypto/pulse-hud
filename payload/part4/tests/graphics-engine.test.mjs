@@ -123,6 +123,9 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(temporal.includes('vec4 current = texture(currentColor, uv)'));
   assert.ok(!temporal.includes('texelFetch(currentColor,pixel,0)'), 'temporal pass must support output sizes larger than the input');
   assert.ok(frameGen.includes('motion0') && frameGen.includes('motion1'));
+  assert.ok(frameGen.includes('flowConsistencyLimitPixels') && frameGen.includes('forwardErrorPixels'));
+  assert.ok(frameGen.includes('iteration < 3') && frameGen.includes('depthConsistent'),
+    'frame interpolation must inverse-warp and reject inconsistent flow/depth');
   assert.ok(denoise.includes('linearDepth'));
   assert.ok(upscale.includes('catmullRom'));
   assert.ok(reflections.includes('linearDepth') && reflections.includes('viewNormal'));
