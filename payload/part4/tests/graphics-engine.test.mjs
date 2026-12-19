@@ -7,6 +7,21 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relative => readFile(path.join(root, relative), 'utf8');
 
+test('ONNX Runtime Android dependency and native signed-model runner are wired', async () => {
+  const apply = await read('../apply-part4.mjs');
+  const native = await read('../PulseGraphicsInferenceRuntime.java');
+  const capabilities = await read('../PulseGraphicsAndroidCapabilities.java');
+  assert.ok(apply.includes('onnxruntime-android:1.32.0'));
+  assert.ok(apply.includes('PulseGraphicsInferenceRuntime.java'));
+  assert.ok(native.includes('OrtEnvironment.getAvailableProviders'));
+  assert.ok(native.includes('options.addNnapi()'));
+  assert.ok(native.includes('options.addXnnpack'));
+  assert.ok(native.includes('SHA256withECDSA'));
+  assert.ok(native.includes('SHA-256'));
+  assert.ok(native.includes('runX2Tile'));
+  assert.ok(capabilities.includes('PulseGraphicsInferenceRuntime.readCapabilities'));
+});
+
 test('Graphics Lab is wired into the existing Astra UI without replacing the app shell', async () => {
   const html = await read('www/index.html');
   const controls = await read('www/js/native-controls.js');
@@ -133,14 +148,14 @@ test('PULSE neural runtime validates signed model manifests and applies safe bac
   };
   assert.deepEqual(runtime.validateModelManifest(model), { valid: true, errors: [] });
   const caps = { runtimeConnected: true, signatureVerifierAvailable: true, providers: {
-    npu: { available: false, maxAllocationBytes: 0 },
-    gpu: { available: true, fp16: true, maxAllocationBytes: 64 * 1024 * 1024 },
+    nnapi: { available: true, fp16: true, maxAllocationBytes: 64 * 1024 * 1024 },
+    xnnpack: { available: true, fp16: true, maxAllocationBytes: 64 * 1024 * 1024 },
     cpu: { available: true, fp16: true, maxAllocationBytes: 64 * 1024 * 1024 }
   } };
-  assert.equal(runtime.selectInferenceBackend(caps, model, {}).backend, 'gpu');
+  assert.equal(runtime.selectInferenceBackend(caps, model, {}).backend, 'nnapi');
   assert.equal(runtime.selectInferenceBackend(caps, model, { thermal: 'critical' }).status, 'THERMAL_BLOCKED');
   assert.equal(runtime.selectInferenceBackend(caps, { ...model, signatureVerified: false }, {}).status, 'INVALID_MODEL');
-  assert.equal(runtime.selectInferenceBackend(caps, model, { preference: ['npu'] }).status, 'NO_COMPATIBLE_BACKEND');
+  assert.equal(runtime.selectInferenceBackend(caps, model, { preference: ['nnapi'] }).status, 'NO_COMPATIBLE_BACKEND');
 });
 
 test('PULSE GPU resource budget preserves an OEM safety reserve', async () => {
