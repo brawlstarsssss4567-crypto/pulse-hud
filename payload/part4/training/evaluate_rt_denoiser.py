@@ -225,7 +225,7 @@ def evaluate_checkpoint(
         f"pulse-rtx-neural-test-v{MODEL_ARCHITECTURE_VERSION}-"
         f"{checkpoint_hash[:12]}-{metrics['dataset_manifest_sha256'][:12]}"
     )
-    ledger_path = (output_path.parent if output_path is not None else checkpoint_path.parent) / "experiment_ledger.jsonl"
+    ledger_path = checkpoint_path.parent / "experiment_ledger.jsonl"
     ledger_metrics = {
         "checkpoint_sha256": checkpoint_hash,
         "test_manifest_sha256": metrics["dataset_manifest_sha256"],
