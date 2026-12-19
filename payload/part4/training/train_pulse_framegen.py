@@ -22,6 +22,7 @@ from evaluate_paired_sr import percentile, ssim_score
 from frame_interpolation_model import PULSEFrameInterpolationNet
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+MIN_UNIQUE_FRAMES_PER_SPLIT = 16
 
 
 class VideoFrameTriplets(Dataset):
@@ -126,6 +127,14 @@ def sha256_file(path: Path) -> str:
 
 def audit_video_sources(data: Path, provenance: str) -> dict[str, Any]:
     report = audit_dataset(data, provenance)
+    for split_name, count_key in (("train", "train_images"), ("validation", "validation_images")):
+        unique_frames = int(report.get(count_key, 0))
+        if unique_frames < MIN_UNIQUE_FRAMES_PER_SPLIT:
+            raise RuntimeError(
+                f"Frame interpolation requires at least {MIN_UNIQUE_FRAMES_PER_SPLIT} unique frames "
+                f"in the {split_name} split; found {unique_frames}. "
+                "Choose a more active source-video time window and re-extract the dataset."
+            )
     groups = report.get("source_groups")
     if groups is None:
         raise RuntimeError("Source-group manifest is required for leakage-safe frame interpolation training.")

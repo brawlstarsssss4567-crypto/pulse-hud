@@ -25,7 +25,7 @@ class FrameGenerationDatasetTests(unittest.TestCase):
     def create_split(self, root: Path, split: str, source_id: str, offset: int) -> str:
         clip = root / split / source_id
         clip.mkdir(parents=True)
-        for index in range(4):
+        for index in range(20):
             image = Image.new("RGB", (160, 128))
             pixels = image.load()
             for y in range(128):
@@ -72,8 +72,8 @@ class FrameGenerationDatasetTests(unittest.TestCase):
             self.make_dataset(root)
             train_data = VideoFrameTriplets(root / "train", patch_size=128, training=True)
             val_data = VideoFrameTriplets(root / "val", patch_size=128, training=False)
-            self.assertEqual(len(train_data), 2)
-            self.assertEqual(len(val_data), 2)
+            self.assertEqual(len(train_data), 18)
+            self.assertEqual(len(val_data), 18)
             frame0, target, frame2 = val_data[0]
             self.assertEqual(tuple(frame0.shape), (3, 128, 128))
             self.assertEqual(tuple(target.shape), (3, 128, 128))
@@ -146,6 +146,18 @@ class FrameGenerationDatasetTests(unittest.TestCase):
                 report["best_checkpoint_source"],
                 ("linear_blend_baseline", "trained_epoch_1"),
             )
+
+    def test_rejects_validation_split_with_duplicate_static_frames(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            validation_clip = root / "val" / "validation-clip"
+            with Image.open(validation_clip / "frame_00000001.png") as image:
+                still_frame = image.convert("RGB")
+            for frame_path in validation_clip.glob("frame_*.png"):
+                still_frame.save(frame_path)
+            with self.assertRaisesRegex(RuntimeError, "at least 16 unique frames"):
+                audit_video_sources(root, "Licensed video sources with training rights confirmed.")
 
     def test_rejects_source_group_overlap(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
