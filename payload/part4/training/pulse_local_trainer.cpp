@@ -381,7 +381,8 @@ LRESULT onControlColor(HWND hwnd, HDC hdc, UINT message) {
         else if (id == ID_STATUS_VALUE) color = g_training ? RGB(255, 166, 112) : RGB(132, 218, 164);
         else if (id == ID_TOKEN_STATUS) color = RGB(153, 165, 179);
         SetTextColor(hdc, color);
-        return reinterpret_cast<LRESULT>(g_backgroundBrush);
+        // Keep static labels transparent so they sit directly on the card surface.
+        return reinterpret_cast<LRESULT>(GetStockObject(NULL_BRUSH));
     }
     return reinterpret_cast<LRESULT>(g_backgroundBrush);
 }
@@ -792,7 +793,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         HWND brand = makeLabel(hwnd, L"PULSE  /  LOCAL TRAINER", ID_BRAND, g_fontBrand);
         HWND subtitle = makeLabel(hwnd, L"АВТОНОМНОЕ ОБУЧЕНИЕ МОДЕЛИ ВОССТАНОВЛЕНИЯ ИЗОБРАЖЕНИЙ", ID_SUBTITLE, g_fontSmall);
         HWND dataTitle = makeLabel(hwnd, L"01  ·  ДАННЫЕ ОБУЧЕНИЯ", ID_DATA_TITLE, g_fontHeading);
-        g_choose = makeUiControl(hwnd, 0, L"BUTTON", L"ВЫБРАТЬ ФОТОГРАФИИ",
+        g_choose = makeUiControl(hwnd, 0, L"BUTTON", L"ВЫБРАТЬ ФОТО",
             BS_OWNERDRAW | WS_TABSTOP, ID_CHOOSE, g_fontBody);
         g_count = makeLabel(hwnd, L"Фотографии не выбраны", ID_COUNT, g_fontBody);
         HWND dataHint = makeLabel(hwnd, L"Минимум 5 фото. Исходники остаются на ноутбуке.",
@@ -821,7 +822,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         g_statusValue = makeLabel(hwnd, L"ГОТОВО К РАБОТЕ", ID_STATUS_VALUE, g_fontBody);
         HWND statusHint = makeLabel(hwnd, L"Обработка выполняется локально на CPU. Данные не отправляются без твоего разрешения.",
             ID_STATUS_HINT, g_fontSmall);
-        HWND openFolder = makeUiControl(hwnd, 0, L"BUTTON", L"ОТКРЫТЬ ПАПКУ РЕЗУЛЬТАТОВ",
+        HWND openFolder = makeUiControl(hwnd, 0, L"BUTTON", L"ПАПКА РЕЗУЛЬТАТОВ",
             BS_OWNERDRAW | WS_TABSTOP, ID_OPEN_FOLDER, g_fontSmall);
 
         HWND syncTitle = makeLabel(hwnd, L"GITHUB SYNC", ID_SYNC_TITLE, g_fontHeading);
@@ -832,10 +833,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             ES_PASSWORD | ES_AUTOHSCROLL | WS_TABSTOP, ID_TOKEN, g_fontBody);
         HWND saveTokenButton = makeUiControl(hwnd, 0, L"BUTTON", L"СОХРАНИТЬ ТОКЕН",
             BS_OWNERDRAW | WS_TABSTOP, ID_SAVE_TOKEN, g_fontSmall);
-        HWND tokenHelp = makeUiControl(hwnd, 0, L"BUTTON", L"СОЗДАТЬ ТОКЕН НА GITHUB",
+        HWND tokenHelp = makeUiControl(hwnd, 0, L"BUTTON", L"СОЗДАТЬ ТОКЕН",
             BS_OWNERDRAW | WS_TABSTOP, ID_TOKEN_HELP, g_fontSmall);
         g_upload = makeUiControl(hwnd, 0, L"BUTTON",
-            L"АВТОМАТИЧЕСКИ ОТПРАВЛЯТЬ РЕЗУЛЬТАТЫ ПОСЛЕ ОБУЧЕНИЯ",
+            L"АВТООТПРАВКА РЕЗУЛЬТАТОВ В GITHUB",
             BS_AUTOCHECKBOX | BS_OWNERDRAW | WS_TABSTOP, ID_UPLOAD, g_fontSmall);
         g_tokenStatus = makeLabel(hwnd, L"Токен хранится локально в зашифрованном виде Windows.",
             ID_TOKEN_STATUS, g_fontSmall);
