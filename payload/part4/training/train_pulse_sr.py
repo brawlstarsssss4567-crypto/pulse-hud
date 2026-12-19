@@ -763,6 +763,7 @@ def main() -> None:
     completed_epochs = int(history[-1]["epoch"]) if history else start_epoch - 1
     metadata = {
         "architecture": "PULSEReconstructionNet-x2",
+        "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
         "dataset_provenance": args.dataset_provenance.strip(),
         "dataset_audit": "dataset_audit.json",
         "dataset_audit_sha256": audit_hash,
