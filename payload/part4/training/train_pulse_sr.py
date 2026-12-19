@@ -176,6 +176,7 @@ def restore_training_scheduler(
     saved_planned_epochs: int,
     target_epochs: int,
     base_learning_rate: float,
+    saved_completed_epochs: int | None = None,
 ) -> tuple[torch.optim.lr_scheduler.CosineAnnealingLR, bool]:
     """Restore a schedule or create a controlled cosine extension for more epochs."""
     if target_epochs < saved_planned_epochs:
@@ -195,7 +196,11 @@ def restore_training_scheduler(
             group["lr"] = learning_rate
         return scheduler, False
 
-    completed_epochs = int(saved_state.get("last_epoch", 0))
+    completed_epochs = (
+        int(saved_completed_epochs)
+        if saved_completed_epochs is not None
+        else int(saved_state.get("last_epoch", 0))
+    )
     remaining_epochs = target_epochs - completed_epochs
     if remaining_epochs < 1:
         raise ValueError("The extended epoch target must exceed the completed epoch count.")
@@ -337,6 +342,7 @@ def main() -> None:
             previous_plan,
             args.epochs,
             args.learning_rate,
+            saved_completed_epochs=int(saved["epoch"]),
         )
         scaler.load_state_dict(saved.get("scaler_state_dict", {}))
         best_psnr = float(saved.get("best_validation_psnr_db", float("-inf")))
