@@ -111,6 +111,7 @@ def prepare_dataset(
     fps: float = 1.0,
     max_frames: int = 0,
     ffmpeg: str = "ffmpeg",
+    test_sources: set[str] | None = None,
 ) -> dict[str, Any]:
     if fps <= 0 or max_frames < 0:
         raise RuntimeError("fps must be positive and max_frames cannot be negative.")
@@ -121,9 +122,14 @@ def prepare_dataset(
 
     sources = load_source_manifest(manifest_path)
     source_ids = {source["id"] for source in sources}
+    test_sources = set(test_sources or ())
     if not validation_sources or not validation_sources <= source_ids:
         raise RuntimeError("Validation sources must be a non-empty subset of the manifest source ids.")
-    if validation_sources == source_ids:
+    if not test_sources <= source_ids:
+        raise RuntimeError("Test sources must be a subset of the manifest source ids.")
+    if validation_sources.intersection(test_sources):
+        raise RuntimeError("Validation and independent test sources must be disjoint.")
+    if validation_sources.union(test_sources) == source_ids:
         raise RuntimeError("At least one source video must remain in the training split.")
 
     available: dict[str, list[Path]] = {}
@@ -139,7 +145,12 @@ def prepare_dataset(
         matches = available.get(source["file"].casefold(), [])
         if not matches:
             raise RuntimeError(f"Missing video '{source['file']}'.")
-        split = "val" if source["id"] in validation_sources else "train"
+        if source["id"] in test_sources:
+            split = "test"
+        elif source["id"] in validation_sources:
+            split = "val"
+        else:
+            split = "train"
         planned.append((source, matches[0], split))
     extras = sorted(set(available) - {source["file"].casefold() for source in sources})
     if extras:
@@ -150,6 +161,8 @@ def prepare_dataset(
         staging = Path(temp) / "dataset"
         reports: list[dict[str, Any]] = []
         totals = {"train": 0, "val": 0}
+        if test_sources:
+            totals["test"] = 0
         video_hashes: set[str] = set()
         for source, video, split in planned:
             video_hash = sha256_file(video)
@@ -173,9 +186,14 @@ def prepare_dataset(
 
         if not totals["train"] or not totals["val"]:
             raise RuntimeError("Both train and validation must contain frames.")
+        if test_sources and not totals.get("test"):
+            raise RuntimeError("Independent test sources did not produce any frames.")
+        split_policy = "whole-source-video; no source video crosses train/val"
+        if test_sources:
+            split_policy += "/test"
         report = {
-            "schema_version": 1,
-            "split_policy": "whole-source-video; no source video crosses train/val",
+            "schema_version": 2 if test_sources else 1,
+            "split_policy": split_policy,
             "extraction_fps": fps,
             "max_frames_per_source": max_frames or None,
             "minimum_frame_size": [128, 128],
@@ -209,13 +227,15 @@ def main() -> None:
     parser.add_argument("--source-manifest", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--validation-source", action="append", required=True)
+    parser.add_argument("--test-source", action="append", default=[],
+                        help="Optional source video IDs reserved exclusively for a final independent test.")
     parser.add_argument("--fps", type=float, default=1.0)
     parser.add_argument("--max-frames", type=int, default=0)
     parser.add_argument("--ffmpeg", default="ffmpeg")
     args = parser.parse_args()
     result = prepare_dataset(
         args.videos, args.output, args.source_manifest, set(args.validation_source),
-        args.fps, args.max_frames, args.ffmpeg,
+        args.fps, args.max_frames, args.ffmpeg, set(args.test_source),
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
