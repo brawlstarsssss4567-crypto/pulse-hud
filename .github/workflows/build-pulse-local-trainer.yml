@@ -28,7 +28,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          cl.exe /nologo /std:c++17 /EHsc /O2 /MT /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN payload\part4\training\pulse_local_trainer.cpp /Fe:dist\PULSE-Local-Trainer.exe /link /SUBSYSTEM:WINDOWS
+          cl.exe /nologo /std:c++17 /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN payload\part4\training\pulse_local_trainer.cpp /Fe:dist\PULSE-Local-Trainer.exe /link /SUBSYSTEM:WINDOWS
           if ($LASTEXITCODE -ne 0) { throw "MSVC compilation failed with exit code $LASTEXITCODE" }
           if (!(Test-Path dist\PULSE-Local-Trainer.exe)) { throw "EXE was not produced" }
           Get-Item dist\PULSE-Local-Trainer.exe | Format-List Name,Length
