@@ -54,6 +54,9 @@
 - [ ] Run real Android tile inference on target hardware and profile latency, memory and thermal behavior.
 
 ### Task 4: Renderer integration and RTX-like features
+- [x] Add an experimental neural midpoint-frame model and source-video triplet training pipeline; unit tests cover the linear-blend starting baseline and whole-source-video train/validation isolation. Model remains untrained and not Android-package eligible.
+- [ ] Obtain reviewed licensed source videos and run source-isolated neural frame-generation training plus a held-out video benchmark.
+- [ ] Add independent ONNX parity/export and an Android model package only after the video quality gate passes.
 - [x] Define fail-closed SDK v1.3 input contracts and tests for temporal reconstruction, adjacent-frame interpolation and renderer-owned TLAS ray query (internal verification: 50491916755).
 - [ ] Test frame lifetime, synchronization, resource ownership and format conversions.
 - [ ] Integrate with an actual Unity/Unreal renderer and supply color/depth/normals/motion/history.

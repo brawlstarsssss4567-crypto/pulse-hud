@@ -48,6 +48,23 @@ Export requires the independent paired benchmark. The model must beat bicubic by
 - Do not claim successful production training until a real checkpoint, dataset audit, independent benchmark metrics, ONNX parity, signed model package and target-device performance/thermal tests all exist. The Android loader and internal APK verification re-check the unique-tile declaration, audit digest, signature and ONNX SHA-256.
 
 
+
+## Experimental neural Frame Generation training
+
+The separate frame-interpolation prototype trains a middle-frame predictor from licensed video triplets. It does not reuse the natural-image LUCID x2 set: Frame Generation needs temporally adjacent frames from a source video. The extractor requires a source manifest with a source ID, local video filename, source URL, exact licence and licence URL, attribution, and explicit commercial_use_allowed=true and training_use_confirmed=true attestations. Do not mark those fields true unless the source rights have been reviewed.
+
+Prepare frames by whole source video so no source video crosses train/validation:
+
+    python prepare_video_frames.py --videos /absolute/path/to/licensed-videos --source-manifest /absolute/path/to/video-sources.json --output /absolute/path/to/pulse-video-frames --validation-source held-out-video-01 --fps 30
+
+The extractor writes separate train/<source-id>/ and val/<source-id>/ frame folders, a source-video SHA-256 manifest and attribution records. It rejects duplicate source bytes, duplicate basenames, unregistered files, unconfirmed training rights and source IDs shared across splits. Keep original videos and extracted frames outside Git.
+
+Train the experimental midpoint model:
+
+    python train_pulse_framegen.py --data /absolute/path/to/pulse-video-frames --output artifacts/framegen --epochs 40 --batch-size 8 --patch-size 128 --dataset-provenance 'Reviewed source videos; training rights and attribution recorded in dataset_sources.json.'
+
+The training sample is three adjacent frames from one source video: frame 0 and frame 2 are model inputs, frame 1 is the target. All three receive the same crop and spatial augmentation. The network starts as a linear-blend baseline with a zero-initialized learned residual, then records PSNR/SSIM against that baseline, p10 triplet gain and regression fraction. The output metadata is deliberately marked EXPERIMENTAL_TRAINING_ONLY and android_package_eligible=false; there is currently no ONNX export, signed Android package, motion-vector input ABI or renderer dispatch for this neural model. The shader-based bidirectional interpolation remains a separate non-neural prototype. Never claim smoother gameplay or FPS gains until the trained model has been evaluated on independent source videos and measured in an integrated renderer.
+
 ## Full GPU training workflow
 
 The Actions workflow keeps its small CPU smoke profile for regression checks. To run the full profile without merging this branch into `main`, open the existing **PULSE Black Hole — Internal Four-Part Update Verification** workflow, select branch `pulse-black-hole-foundation`, and run it manually. The workflow automatically calls this training workflow when the repository variable `PULSE_GPU_RUNNER_LABEL` is set; no new input fields or merge to `main` are required. The configured runner label must match a real GPU runner available to this repository. When the variable is absent, the manual run performs source-only verification and does not start training.

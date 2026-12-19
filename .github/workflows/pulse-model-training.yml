@@ -71,6 +71,9 @@ on:
       - "payload/part4/training/audit_dataset.py"
       - "payload/part4/training/train_pulse_sr.py"
       - "payload/part4/training/model.py"
+      - "payload/part4/training/prepare_video_frames.py"
+      - "payload/part4/training/frame_interpolation_model.py"
+      - "payload/part4/training/train_pulse_framegen.py"
       - "payload/part4/training/test_*.py"
       - ".github/workflows/pulse-model-training.yml"
 
