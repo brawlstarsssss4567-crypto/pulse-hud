@@ -10,7 +10,8 @@ public final class PulseGraphicsEngineTest {
     private static PulseGraphicsEngine.FrameInputs fullInputs() {
         PulseGraphicsEngine.FrameInputs i = new PulseGraphicsEngine.FrameInputs();
         i.hasColor=true; i.hasDepth=true; i.hasNormals=true; i.hasMotionVectors=true;
-        i.hasReverseMotionVectors=true; i.hasHistory=true; i.hasPreviousFrame=true; i.hasNextFrame=true; return i;
+        i.hasReverseMotionVectors=true; i.hasHistory=true; i.hasPreviousFrame=true; i.hasNextFrame=true;
+        i.hasTopLevelAccelerationStructure=true; return i;
     }
     public static void main(String[] args) {
         check(PulseGraphicsEngine.isValidMode("balanced"),"balanced mode");
@@ -83,7 +84,10 @@ public final class PulseGraphicsEngineTest {
         inputs.hasDepth=true; inputs.hasNormals=false;
         check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT requires normals");
-        inputs.hasNormals=true;
+        inputs.hasNormals=true; inputs.hasTopLevelAccelerationStructure=false;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT requires scene TLAS");
+        inputs.hasTopLevelAccelerationStructure=true;
         check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.HARDWARE_RAY_TRACING,caps,inputs)),"RT gated");
         check(!PulseGraphicsEngine.modeDescription("off").isEmpty(),"mode description");

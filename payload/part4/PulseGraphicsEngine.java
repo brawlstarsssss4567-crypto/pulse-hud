@@ -30,6 +30,7 @@ public final class PulseGraphicsEngine {
     public static final class FrameInputs {
         public boolean hasColor, hasDepth, hasNormals, hasMotionVectors, hasReverseMotionVectors;
         public boolean hasHistory, hasPreviousFrame, hasNextFrame;
+        public boolean hasTopLevelAccelerationStructure;
     }
     private PulseGraphicsEngine() { }
 
@@ -66,7 +67,8 @@ public final class PulseGraphicsEngine {
         if (HARDWARE_RAY_TRACING.equals(feature)) {
             if (!caps.vulkan || !caps.vulkan12OrNewer || !caps.rayQuery || !caps.accelerationStructures
                 || !caps.bufferDeviceAddress || !caps.accelerationStructureBuild) return STATUS_UNSUPPORTED;
-            return inputs.hasDepth && inputs.hasNormals ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
+            return inputs.hasDepth && inputs.hasNormals && inputs.hasTopLevelAccelerationStructure
+                ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
         }
         return STATUS_UNSUPPORTED;
     }

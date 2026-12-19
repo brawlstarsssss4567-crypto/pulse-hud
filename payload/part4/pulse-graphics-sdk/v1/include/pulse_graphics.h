@@ -75,6 +75,7 @@ struct FeatureInputs {
     bool hasHistory = false;
     bool hasPreviousFrame = false;
     bool hasNextFrame = false;
+    bool hasTopLevelAccelerationStructure = false;
 };
 
 struct ValidationResult { bool valid = false; const char* reason = "invalid"; };
@@ -173,7 +174,7 @@ inline Availability evaluateFeature(Feature feature,
             if (!caps.vulkan || !caps.vulkan12OrNewer || !caps.rayQuery
                 || !caps.accelerationStructures || !caps.bufferDeviceAddress
                 || !caps.accelerationStructureBuild) return Availability::Unavailable;
-            return inputs.hasDepth && inputs.hasNormals
+            return inputs.hasDepth && inputs.hasNormals && inputs.hasTopLevelAccelerationStructure
                 ? Availability::Experimental : Availability::MissingInputs;
         default:
             return Availability::Unavailable;

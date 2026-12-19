@@ -100,6 +100,9 @@ int main() {
     inputs.hasNormals = false;
     assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::MissingInputs);
     inputs.hasNormals = true;
+    inputs.hasTopLevelAccelerationStructure = false;
+    assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::MissingInputs);
+    inputs.hasTopLevelAccelerationStructure = true;
     assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::Experimental);
     assert(evaluateFeature(Feature::ScreenSpaceGi, caps, inputs) == Availability::Experimental);
     assert(evaluateFeature(Feature::ScreenSpaceAo, caps, inputs) == Availability::Experimental);
