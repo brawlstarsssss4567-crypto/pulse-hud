@@ -18,7 +18,8 @@ def main()->None:
     data=json.loads(manifest_path.read_text(encoding="utf-8"))
     gain=data.get("benchmarkGainDb"); ssim_gain=data.get("benchmarkSsimGain")
     benchmark_provenance=data.get("benchmarkDataset")
-    if (data.get("qualityGate")!="PASS" or data.get("benchmarkImages",0)<100
+    if (data.get("qualityGate")!="PASS" or data.get("trainingImagesUsed",0)<1_000_000
+            or data.get("trainingEpochs",0)<20 or data.get("benchmarkImages",0)<100
             or not isinstance(benchmark_provenance,str) or len(benchmark_provenance.strip())<12
             or not isinstance(gain,(int,float)) or not math.isfinite(gain) or gain<0.05
             or not isinstance(ssim_gain,(int,float)) or not math.isfinite(ssim_gain) or ssim_gain<0.0):

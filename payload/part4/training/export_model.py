@@ -29,7 +29,7 @@ def main()->None:
     provenance=str(training.get("dataset_provenance","")).strip()
     if len(provenance)<12: p.error("training metadata must include documented dataset provenance")
     checkpoint_hash=sha256_file(a.checkpoint)
-    try: gate=assess_quality_gate(benchmark,checkpoint_hash)
+    try: gate=assess_quality_gate(benchmark,checkpoint_hash,training)
     except (TypeError,ValueError) as error: p.error(str(error))
     a.output.mkdir(parents=True,exist_ok=True)
     model=PULSEReconstructionNet().cpu().eval()
@@ -47,7 +47,7 @@ def main()->None:
       "fileName":"model.onnx","modelBytes":model_path.stat().st_size,"maxTensorBytes":3*128*128*4,
       "inputWidth":64,"inputHeight":64,"inputChannels":3,"outputWidth":128,"outputHeight":128,
       "precision":"fp32","scaleFactor":2,"sha256":sha256_file(model_path),
-      "datasetProvenance":provenance,"validationPsnrDb":training["best_validation_psnr_db"],
+      "datasetProvenance":provenance,"trainingImagesUsed":training["train_images_used"],"trainingEpochs":training["epochs"],"validationPsnrDb":training["best_validation_psnr_db"],
       "validationMetricType":"SYNTHETIC_BICUBIC_PATCH_VALIDATION",
       "benchmarkDataset":benchmark.get("dataset_provenance",""),"benchmarkImages":gate["images"],
       "benchmarkPulsePsnrDb":benchmark.get("pulse_global_psnr_db"),
@@ -55,7 +55,9 @@ def main()->None:
       "benchmarkGainDb":gate["gain_db"],"benchmarkPulseSsim":benchmark.get("pulse_mean_ssim"),
       "benchmarkBicubicSsim":benchmark.get("bicubic_mean_ssim"),"benchmarkSsimGain":gate["ssim_gain"],
       "qualityGate":gate["status"],"qualityGateMinimumGainDb":gate["minimum_gain_db"],
-      "qualityGateMinimumSsimGain":gate["minimum_ssim_gain"],"onnxOpset":17,
+      "qualityGateMinimumSsimGain":gate["minimum_ssim_gain"],
+      "qualityGateMinimumTrainImages":gate["minimum_train_images"],
+      "qualityGateMinimumTrainEpochs":gate["minimum_train_epochs"],"onnxOpset":17,
       "onnxRuntimeParityMaxAbsError":max_error}
     manifest_path=a.output/"manifest.json"
     manifest_path.write_text(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=False)+"\n",encoding="utf-8")

@@ -228,6 +228,8 @@ public final class PulseGraphicsInferenceRuntime {
             || m.optInt("outputHeight",-1)!=HIGH || !"fp32".equals(m.optString("precision",""))
             || !m.optString("sha256","").matches("[a-fA-F0-9]{64}")
             || !"PASS".equals(m.optString("qualityGate",""))
+            || m.optInt("trainingImagesUsed",0) < 1000000
+            || m.optInt("trainingEpochs",0) < 20
             || m.optInt("benchmarkImages",0) < 100
             || !Double.isFinite(m.optDouble("benchmarkGainDb",Double.NaN))
             || m.optDouble("benchmarkGainDb",-1.0) < 0.05
