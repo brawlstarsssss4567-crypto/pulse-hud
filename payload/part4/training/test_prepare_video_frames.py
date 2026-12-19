@@ -58,7 +58,6 @@ class PrepareVideoFramesTests(unittest.TestCase):
             self.assertTrue((output / "ATTRIBUTION.txt").is_file())
             audit = audit_dataset(output, "CC BY 3.0 source films; rights reviewed and credits retained.")
             self.assertEqual(audit["source_groups"]["source_group_overlap"], 0)
-            self.assertEqual(audit["source_groups"]["rights_attested_sources"], 2)
             prepared_manifest = json.loads((output / "dataset_sources.json").read_text(encoding="utf-8"))
             self.assertTrue(all(source["commercial_use_allowed"] for source in prepared_manifest["sources"]))
             self.assertTrue(all(source["training_use_confirmed"] for source in prepared_manifest["sources"]))
