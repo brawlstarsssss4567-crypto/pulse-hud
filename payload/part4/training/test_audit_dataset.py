@@ -96,6 +96,31 @@ class DatasetAuditTests(unittest.TestCase):
         report = audit_dataset(self.root, self.provenance())
         self.assertEqual(report["source_groups"]["source_group_overlap"], 0)
 
+    def test_accepts_three_way_source_disjoint_train_val_test_manifest(self):
+        self.write_image("train/train-source/frame.png", "train.png", (10, 20, 30))
+        self.write_image("val/validation-source/frame.png", "val.png", (30, 20, 10))
+        self.write_image("test/test-source/frame.png", "test.png", (80, 90, 100))
+        self.write_source_manifest([
+            self.source("train-source", "train", self.digest("a")),
+            self.source("validation-source", "val", self.digest("b")),
+            self.source("test-source", "test", self.digest("c")),
+        ])
+        report = audit_dataset(self.root, self.provenance())
+        self.assertEqual(report["test_images"], 1)
+        self.assertEqual(report["source_groups"]["train_sources"], 1)
+        self.assertEqual(report["source_groups"]["validation_sources"], 1)
+        self.assertEqual(report["source_groups"]["test_sources"], 1)
+        self.assertEqual(report["source_groups"]["source_group_overlap"], 0)
+
+    def test_rejects_pixel_identical_content_crossing_into_independent_test(self):
+        self.write_image("train/train.png", "train.png", (10, 20, 30))
+        self.write_image("val/val.png", "val.png", (30, 20, 10))
+        train_image = self.root / "train/train.png"
+        (self.root / "test").mkdir()
+        (self.root / "test/copy.png").write_bytes(train_image.read_bytes())
+        with self.assertRaisesRegex(RuntimeError, "test contains images already present in train"):
+            audit_dataset(self.root, self.provenance())
+
     def test_rejects_source_group_present_in_both_splits(self):
         self.write_image("train", "same-source/frame.png", (10, 20, 30))
         self.write_image("val", "same-source/frame.png", (30, 20, 10))
