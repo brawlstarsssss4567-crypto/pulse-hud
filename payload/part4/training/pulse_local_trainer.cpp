@@ -26,6 +26,8 @@
 #include <memory>
 #include <cmath>
 #include <ctime>
+#include <cwctype>
+#include <cwchar>
 #include <stdexcept>
 #include <iterator>
 #include <cstdlib>
@@ -53,6 +55,7 @@ static constexpr UINT WM_APP_DONE = WM_APP + 12;
 static constexpr UINT WM_APP_LIBRARY_DONE = WM_APP + 13;
 static constexpr size_t LIBRARY_PAGE_SIZE = 30;
 static constexpr size_t LIBRARY_SCAN_LIMIT = 10000;
+static constexpr size_t MAX_TRAIN_IMAGES = 128;
 
 enum ControlId {
     ID_CHOOSE = 1001, ID_START, ID_STOP, ID_OPEN_FOLDER,
@@ -428,12 +431,15 @@ void addLibrarySelectionToTraining() {
         size_t index = static_cast<size_t>(info.lParam);
         if (index >= g_libraryFiles.size()) continue;
         const auto& path = g_libraryFiles[index];
-        if (std::find(g_selected.begin(), g_selected.end(), path) == g_selected.end()) {
+        if (std::find(g_selected.begin(), g_selected.end(), path) == g_selected.end() &&
+            g_selected.size() < MAX_TRAIN_IMAGES) {
             g_selected.push_back(path);
             ++added;
         }
     }
     updateLibraryCounts();
+    if (g_selected.size() >= MAX_TRAIN_IMAGES)
+        appendLog(L"Достигнут лимит лёгкого тренера: 128 изображений на запуск.");
     if (added > 0) {
         appendLog(L"Из библиотеки добавлено к обучению: " + std::to_wstring(added));
         setActivePage(TrainerPage::Training);
@@ -1041,11 +1047,13 @@ void chooseImages() {
             fs::path file = dir / std::wstring(buffer.data() + pos);
             chosen.push_back(file.wstring());
             pos += wcslen(buffer.data() + pos) + 1;
+            if (chosen.size() >= MAX_TRAIN_IMAGES) break;
         }
     }
+    if (chosen.size() > MAX_TRAIN_IMAGES) chosen.resize(MAX_TRAIN_IMAGES);
     g_selected = std::move(chosen);
-    SetWindowTextW(g_count, (L"Выбрано фотографий: " + std::to_wstring(g_selected.size()) +
-        L" (минимум 5)").c_str());
+    SetWindowTextW(g_count, (L"Выбрано изображений для обучения: " +
+        std::to_wstring(g_selected.size()) + L" / 128").c_str());
     appendLog(L"Выбрано файлов: " + std::to_wstring(g_selected.size()));
 }
 void startTraining() {
