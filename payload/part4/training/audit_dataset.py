@@ -63,7 +63,7 @@ def audit_source_groups(data_root: Path) -> dict[str, Any] | None:
 
     ids: set[str] = set()
     hashes: set[str] = set()
-    expected = {"train": set(), "val": set()}
+    expected = {"train": set(), "val": set(), "test": set()}
     for source in sources:
         if not isinstance(source, dict):
             raise RuntimeError("Source-group manifest entries must be objects.")
@@ -85,8 +85,12 @@ def audit_source_groups(data_root: Path) -> dict[str, Any] | None:
         expected[split].add(source_id)
 
         source_dir = data_root / split / source_id
-        other_dir = data_root / ("val" if split == "train" else "train") / source_id
-        if not source_dir.is_dir() or other_dir.exists():
+        other_dirs = [
+            data_root / other_split / source_id
+            for other_split in expected
+            if other_split != split
+        ]
+        if not source_dir.is_dir() or any(other_dir.exists() for other_dir in other_dirs):
             raise RuntimeError(f"Source-group leakage or missing frames for '{source_id}'.")
         usable = 0
         for path in source_dir.rglob("*"):
@@ -106,6 +110,10 @@ def audit_source_groups(data_root: Path) -> dict[str, Any] | None:
         raise RuntimeError("Source-group manifest must keep sources in both train and val.")
     for split, expected_ids in expected.items():
         folder = data_root / split
+        if not folder.exists():
+            if expected_ids:
+                raise RuntimeError(f"Source-group manifest declares missing {split} frames.")
+            continue
         actual_ids = {path.name for path in folder.iterdir() if path.is_dir()}
         root_images = [path for path in folder.iterdir()
                        if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS]
@@ -117,6 +125,7 @@ def audit_source_groups(data_root: Path) -> dict[str, Any] | None:
         "source_count": len(ids),
         "train_sources": len(expected["train"]),
         "validation_sources": len(expected["val"]),
+        "test_sources": len(expected["test"]),
         "source_group_overlap": 0,
     }
 
@@ -231,14 +240,26 @@ def audit_dataset(data_root: Path, provenance: str) -> dict[str, Any]:
     overlap = set(train).intersection(validation)
     if overlap:
         raise RuntimeError(f"Dataset leakage: {len(overlap)} byte-identical image(s) occur in train and val.")
+    test: dict[str, str] = {}
+    test_rejected: list[dict[str, Any]] = []
+    test_dir = data_root / "test"
+    if test_dir.exists():
+        test, test_rejected = scan_split(test_dir)
+        if set(test).intersection(train):
+            raise RuntimeError("Dataset leakage: test contains images already present in train.")
+        if set(test).intersection(validation):
+            raise RuntimeError("Dataset leakage: test contains images already present in val.")
     report: dict[str, Any] = {
         "schema_version": 1,
         "train_images": len(train),
         "validation_images": len(validation),
+        "test_images": len(test),
         "train_content_sha256": hashlib.sha256("".join(sorted(train)).encode()).hexdigest(),
         "validation_content_sha256": hashlib.sha256("".join(sorted(validation)).encode()).hexdigest(),
+        "test_content_sha256": hashlib.sha256("".join(sorted(test)).encode()).hexdigest(),
         "train_rejected": train_rejected,
         "validation_rejected": val_rejected,
+        "test_rejected": test_rejected,
         "dataset_provenance": provenance.strip(),
         "exact_content_overlap": 0,
     }
