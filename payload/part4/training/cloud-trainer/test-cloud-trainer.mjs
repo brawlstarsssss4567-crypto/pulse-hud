@@ -66,8 +66,47 @@ test("cloud UI exports Training Core v4 data, not a fake browser-trained model",
   assert.match(html, /pulse-cloud-trainer-v2\.mjs/);
   assert.match(html, /PULSE TRAINING CORE v4/);
   assert.match(app, /PULSEReconstructionNet/);
-  assert.match(app, /"version": 3/);
+  assert.match(app, /version:\s*3/);
   assert.match(app, /pulse\.training\.dataset\.v4/);
   assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB|document\.cookie/);
   assert.doesNotMatch(app, /PSNR|trainSample|createModel/);
+});
+
+
+test("Hub loader connects with a pinned revision and samples an image from a TAR range", async () => {
+  const { PulseWebDatasetLoader } = await import("./pulse-webdataset-loader.mjs");
+  const sourceImage = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 44, 55, 66]);
+  const archive = await buildTarArchive([{ path: "images/sample.png", data: sourceImage }]);
+  const pinnedRevision = "a".repeat(40);
+  const calls = { info: 0, list: 0, download: 0 };
+  const hubApi = {
+    async datasetInfo(options) {
+      calls.info++;
+      assert.equal(options.name, "Phips/lucid-cc0-v2");
+      return { sha: pinnedRevision, cardData: { license: "cc0-1.0" } };
+    },
+    async *listFiles(options) {
+      calls.list++;
+      assert.equal(options.revision, pinnedRevision);
+      yield { type: "file", path: "shard-00000.tar", size: archive.size };
+    },
+    async downloadFile(options) {
+      calls.download++;
+      assert.equal(options.revision, pinnedRevision);
+      return archive;
+    }
+  };
+  const loader = new PulseWebDatasetLoader({ hubApi });
+  const connected = await loader.connect({ dataset: "Phips/lucid-cc0-v2" });
+  assert.equal(connected.revision, pinnedRevision);
+  assert.equal(connected.license, "cc0-1.0");
+  assert.equal(connected.shardCount, 1);
+  const samples = await loader.sample({ limit: 1 });
+  assert.equal(samples.length, 1);
+  assert.equal(samples[0].memberPath, "images/sample.png");
+  assert.equal(samples[0].sha256.length, 64);
+  assert.deepEqual(new Uint8Array(await samples[0].blob.arrayBuffer()), sourceImage);
+  assert.equal(calls.info, 1);
+  assert.equal(calls.list, 1);
+  assert.equal(calls.download, 1);
 });
