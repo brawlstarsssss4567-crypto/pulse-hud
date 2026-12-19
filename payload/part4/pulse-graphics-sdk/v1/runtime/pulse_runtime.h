@@ -10,7 +10,7 @@ constexpr std::uint64_t kMaxModelBytes = 512ull * 1024ull * 1024ull;
 constexpr std::uint32_t kMaxTensorDimension = 8192;
 
 enum class Precision : std::uint8_t { Int8, Float16, Float32, Unknown };
-enum class Backend : std::uint8_t { None, Npu, Gpu, Cpu };
+enum class Backend : std::uint8_t { None, Nnapi, Xnnpack, Cpu };
 enum class ThermalTier : std::uint8_t { Nominal, Light, Moderate, Severe, Critical, Unknown };
 enum class RuntimeStatus : std::uint8_t {
     Ready, InvalidModel, SignatureUnverified, RuntimeUnavailable, ThermalBlocked, NoCompatibleBackend
@@ -46,7 +46,7 @@ struct RuntimeCapabilities {
 
 struct InferencePolicy {
     ThermalTier thermal = ThermalTier::Unknown;
-    std::array<Backend, 3> preference{Backend::Npu, Backend::Gpu, Backend::Cpu};
+    std::array<Backend, 3> preference{Backend::Nnapi, Backend::Xnnpack, Backend::Cpu};
 };
 
 struct BackendSelection {
