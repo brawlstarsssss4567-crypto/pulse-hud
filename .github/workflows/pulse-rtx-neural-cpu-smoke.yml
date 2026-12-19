@@ -137,6 +137,7 @@ jobs:
               --license "PULSE owner-granted commercial-use and ML-training permission (internal pilot)" \
               --commercial-use-allowed \
               --training-use-confirmed \
+              --seed "$seed" \
               --noisy-spp 4 \
               --reference-spp 32 \
               --resolution-x 128 \
