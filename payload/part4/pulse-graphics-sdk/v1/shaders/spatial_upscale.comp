@@ -18,12 +18,26 @@ void main() {
     ivec2 outPixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 actualSourceSize = textureSize(sourceColor, 0);
     ivec2 actualTargetSize = imageSize(targetColor);
-    // The host must bind resources that exactly match the declared dispatch contract.
-    if (any(lessThanEqual(params.sourceSize, ivec2(0)))
-        || any(lessThanEqual(params.targetSize, ivec2(0)))
-        || any(notEqual(params.sourceSize, actualSourceSize))
-        || any(notEqual(params.targetSize, actualTargetSize))
-        || any(greaterThanEqual(outPixel, actualTargetSize))) return;
+    if (any(greaterThanEqual(outPixel, actualTargetSize))) return;
+    bool resourcesMatch = all(greaterThan(params.sourceSize, ivec2(0)))
+        && all(greaterThan(params.targetSize, ivec2(0)))
+        && all(equal(params.sourceSize, actualSourceSize))
+        && all(equal(params.targetSize, actualTargetSize));
+    if (!resourcesMatch) {
+        // Never leave the destination texel undefined on a host contract mismatch.
+        if (all(greaterThan(actualSourceSize, ivec2(0)))) {
+            ivec2 safePixel = clamp(
+                ivec2((vec2(outPixel) + 0.5) * vec2(actualSourceSize)
+                    / vec2(max(actualTargetSize, ivec2(1)))),
+                ivec2(0), actualSourceSize - 1);
+            vec4 fallbackColor = texelFetch(sourceColor, safePixel, 0);
+            if (!finite4(fallbackColor)) fallbackColor = vec4(0.0);
+            imageStore(targetColor, outPixel, fallbackColor);
+        } else {
+            imageStore(targetColor, outPixel, vec4(0.0));
+        }
+        return;
+    }
     vec2 sourcePosition = (vec2(outPixel) + 0.5) * vec2(actualSourceSize)
         / vec2(actualTargetSize) - 0.5;
     ivec2 basePixel = ivec2(floor(sourcePosition));
