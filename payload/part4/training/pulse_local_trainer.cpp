@@ -329,18 +329,40 @@ void drawOwnerButton(const DRAWITEMSTRUCT* item) {
     else if (id == ID_TOKEN_HELP || id == ID_OPEN_FOLDER) { fill = Color(255, 36, 45, 57); }
     if (pressed) fill = Color(255, 105, 61, 43);
     if (disabled) { fill = Color(255, 37, 42, 50); text = Color(255, 118, 126, 137); }
-    roundedRect(graphics, box, 8.0f, fill);
-
-    std::wstring label(128, L'\0');
+    std::wstring label(256, L'\0');
     GetWindowTextW(item->hwndItem, label.data(), static_cast<int>(label.size()));
     label.resize(wcsnlen_s(label.c_str(), label.size()));
     SolidBrush textBrush(text);
-    Font font(L"Segoe UI", 10.5f, FontStyleBold, UnitPoint);
-    RectF textRect(box.X + 8, box.Y + 2, box.Width - 16, box.Height - 4);
-    StringFormat format;
-    format.SetAlignment(StringAlignmentCenter);
-    format.SetLineAlignment(StringAlignmentCenter);
-    graphics.DrawString(label.c_str(), static_cast<INT>(label.size()), &font, textRect, &format, &textBrush);
+    Font font(L"Segoe UI", 10.0f, FontStyleBold, UnitPoint);
+    if (id == ID_UPLOAD) {
+        roundedRect(graphics, box, 7.0f, Color(255, 31, 39, 49));
+        RectF checkBox(box.X + 10, box.Y + (box.Height - 18.0f) / 2.0f, 18.0f, 18.0f);
+        roundedRect(graphics, checkBox, 4.0f,
+            SendMessageW(item->hwndItem, BM_GETCHECK, 0, 0) == BST_CHECKED
+                ? Color(255, 232, 99, 52) : Color(255, 52, 62, 75));
+        if (SendMessageW(item->hwndItem, BM_GETCHECK, 0, 0) == BST_CHECKED) {
+            Pen check(Color(255, 255, 255, 255), 2.0f);
+            graphics.DrawLine(&check, checkBox.X + 4, checkBox.Y + 9,
+                checkBox.X + 7, checkBox.Y + 13);
+            graphics.DrawLine(&check, checkBox.X + 7, checkBox.Y + 13,
+                checkBox.X + 14, checkBox.Y + 5);
+        }
+        RectF textRect(box.X + 36, box.Y + 2, box.Width - 44, box.Height - 4);
+        StringFormat format;
+        format.SetAlignment(StringAlignmentNear);
+        format.SetLineAlignment(StringAlignmentCenter);
+        format.SetTrimming(StringTrimmingEllipsisWord);
+        graphics.DrawString(label.c_str(), static_cast<INT>(label.size()), &font,
+            textRect, &format, &textBrush);
+    } else {
+        roundedRect(graphics, box, 8.0f, fill);
+        RectF textRect(box.X + 8, box.Y + 2, box.Width - 16, box.Height - 4);
+        StringFormat format;
+        format.SetAlignment(StringAlignmentCenter);
+        format.SetLineAlignment(StringAlignmentCenter);
+        graphics.DrawString(label.c_str(), static_cast<INT>(label.size()), &font,
+            textRect, &format, &textBrush);
+    }
 
 }
 LRESULT onControlColor(HWND hwnd, HDC hdc, UINT message) {
@@ -773,7 +795,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         g_choose = makeUiControl(hwnd, 0, L"BUTTON", L"ВЫБРАТЬ ФОТОГРАФИИ",
             BS_OWNERDRAW | WS_TABSTOP, ID_CHOOSE, g_fontBody);
         g_count = makeLabel(hwnd, L"Фотографии не выбраны", ID_COUNT, g_fontBody);
-        HWND dataHint = makeLabel(hwnd, L"Минимум 5 изображений. Исходные фотографии остаются на вашем компьютере.",
+        HWND dataHint = makeLabel(hwnd, L"Минимум 5 фото. Исходники остаются на ноутбуке.",
             ID_DATA_HINT, g_fontSmall);
 
         HWND trainTitle = makeLabel(hwnd, L"02  ·  ПАРАМЕТРЫ ОБУЧЕНИЯ", ID_TRAIN_TITLE, g_fontHeading);
@@ -803,7 +825,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             BS_OWNERDRAW | WS_TABSTOP, ID_OPEN_FOLDER, g_fontSmall);
 
         HWND syncTitle = makeLabel(hwnd, L"GITHUB SYNC", ID_SYNC_TITLE, g_fontHeading);
-        HWND syncHint = makeLabel(hwnd, L"Можно автоматически публиковать веса модели и метрики в рабочую ветку PULSE. Фотографии не загружаются.",
+        HWND syncHint = makeLabel(hwnd, L"Отправляй веса и метрики в PULSE. Фотографии не загружаются.",
             ID_SYNC_HINT, g_fontSmall);
         HWND tokenLabel = makeLabel(hwnd, L"FINE-GRAINED TOKEN", ID_TOKEN_LABEL, g_fontSmall);
         g_tokenEdit = makeUiControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT", L"",
