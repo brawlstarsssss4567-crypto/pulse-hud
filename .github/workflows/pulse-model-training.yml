@@ -29,6 +29,8 @@ on:
       - "payload/part4/training/prepare_lucid_dataset.py"
       - "payload/part4/training/audit_dataset.py"
       - "payload/part4/training/train_pulse_sr.py"
+      - "payload/part4/training/test_prepare_lucid_dataset.py"
+      - ".github/workflows/pulse-model-training.yml"
 
 permissions:
   contents: read
