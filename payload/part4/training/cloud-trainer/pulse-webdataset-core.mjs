@@ -127,7 +127,7 @@ export function trainingImagePath(index, sourceName) {
     throw new TypeError("Source image name must be non-empty text.");
   }
   const basename = sourceName.split(/[\\/]/).pop();
-  const match = /\\.([a-z0-9]+)$/i.exec(basename);
+  const match = /\.([a-z0-9]+)$/i.exec(basename);
   const extension = match ? match[1].toLowerCase() : "";
   if (!["png", "jpg", "jpeg", "webp", "bmp"].includes(extension)) {
     throw new TypeError("Unsupported training image extension: " + (extension || "(none)"));
