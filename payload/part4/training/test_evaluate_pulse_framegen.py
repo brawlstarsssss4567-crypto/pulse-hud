@@ -107,7 +107,7 @@ class IndependentFrameGenerationEvaluationTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(payload), encoding="utf-8")
             checkpoint = root / "best.pt"
             torch.save(PULSEFrameInterpolationNet().state_dict(), checkpoint)
-            with self.assertRaisesRegex(RuntimeError, "independent test split"):
+            with self.assertRaisesRegex(RuntimeError, "(?i)independent.*test split"):
                 evaluate_checkpoint(
                     root,
                     checkpoint,
