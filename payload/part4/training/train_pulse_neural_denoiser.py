@@ -25,6 +25,60 @@ from neural_denoiser import (
 from recursive_learning import append_experiment, read_experiment_ledger
 
 
+NORMAL_X_CHANNEL = 4
+NORMAL_Y_CHANNEL = 5
+
+
+def augment_view_guides(
+    guides: torch.Tensor,
+    target: torch.Tensor,
+    *,
+    horizontal_flip: bool = False,
+    vertical_flip: bool = False,
+    rotate_quarters: int = 0,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Apply aligned image transforms and the matching view-space normal rotation.
+
+    The 10-channel guide ABI stores normals at channels 4..6. Spatially flipping
+    or rotating a G-buffer without transforming normal X/Y would create
+    physically inconsistent supervision.
+    """
+    if (
+        guides.ndim != 3
+        or guides.shape[0] != 10
+        or target.ndim != 3
+        or target.shape[0] != 3
+        or guides.shape[1:] != target.shape[1:]
+    ):
+        raise ValueError("Expected aligned CHW guides (10 channels) and RGB target (3 channels).")
+    if isinstance(rotate_quarters, bool) or not isinstance(rotate_quarters, int):
+        raise ValueError("rotate_quarters must be an integer.")
+    rotation = rotate_quarters % 4
+    if not (horizontal_flip or vertical_flip or rotation):
+        return guides, target
+
+    guides = guides.clone()
+    target = target.clone()
+    if horizontal_flip:
+        guides = torch.flip(guides, dims=(2,))
+        target = torch.flip(target, dims=(2,))
+        guides[NORMAL_X_CHANNEL].neg_()
+    if vertical_flip:
+        guides = torch.flip(guides, dims=(1,))
+        target = torch.flip(target, dims=(1,))
+        guides[NORMAL_Y_CHANNEL].neg_()
+    if rotation:
+        guides = torch.rot90(guides, k=rotation, dims=(1, 2))
+        target = torch.rot90(target, k=rotation, dims=(1, 2))
+        for _ in range(rotation):
+            normal_x = guides[NORMAL_X_CHANNEL].clone()
+            normal_y = guides[NORMAL_Y_CHANNEL].clone()
+            # A counter-clockwise image rotation maps (nx, ny) -> (-ny, nx).
+            guides[NORMAL_X_CHANNEL].copy_(-normal_y)
+            guides[NORMAL_Y_CHANNEL].copy_(normal_x)
+    return guides, target
+
+
 class RTDenoiseTileDataset(Dataset):
     """Load paired linear-HDR tiles and aligned G-buffer guides from the manifest."""
 
@@ -80,15 +134,13 @@ class RTDenoiseTileDataset(Dataset):
             target = torch.from_numpy(np.ascontiguousarray(clean)).permute(2, 0, 1).contiguous()
 
         if self.training:
-            if random.random() < 0.5:
-                guides = torch.flip(guides, dims=(2,))
-                target = torch.flip(target, dims=(2,))
-            if random.random() < 0.5:
-                guides = torch.flip(guides, dims=(1,))
-                target = torch.flip(target, dims=(1,))
-            if random.random() < 0.5:
-                guides = torch.rot90(guides, k=1, dims=(1, 2))
-                target = torch.rot90(target, k=1, dims=(1, 2))
+            guides, target = augment_view_guides(
+                guides,
+                target,
+                horizontal_flip=random.random() < 0.5,
+                vertical_flip=random.random() < 0.5,
+                rotate_quarters=1 if random.random() < 0.5 else 0,
+            )
 
         return (guides, target, index) if self.return_index else (guides, target)
 
