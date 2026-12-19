@@ -24,6 +24,9 @@ int main() {
     ModelManifest unsafeId = model;
     unsafeId.modelId = "../untrusted";
     assert(!validModelManifest(unsafeId));
+    ModelManifest unsafeVersion = model;
+    unsafeVersion.version = "1..2";
+    assert(!validModelManifest(unsafeVersion));
     RuntimeCapabilities caps;
     caps.runtimeConnected = true;
     caps.signatureVerifierAvailable = true;

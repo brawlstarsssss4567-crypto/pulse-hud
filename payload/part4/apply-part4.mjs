@@ -107,6 +107,7 @@ if (html.includes('js/graphics/pulse-graphics-lab.js')) {
 }
 html = replaceOnce(html, '</body>',
   `  <script src="js/graphics/pulse-graphics-sdk.js"></script>
+  <script src="js/graphics/pulse-graphics-runtime.js"></script>
   <script src="js/graphics/pulse-graphics-lab.js"></script>
 </body>`,
   'load versioned Graphics SDK and Lab');

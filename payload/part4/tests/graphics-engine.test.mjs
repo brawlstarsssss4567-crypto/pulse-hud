@@ -11,6 +11,7 @@ test('Graphics Lab is wired into the existing Astra UI without replacing the app
   const html = await read('www/index.html');
   const controls = await read('www/js/native-controls.js');
   assert.ok(html.includes('js/graphics/pulse-graphics-sdk.js'));
+  assert.ok(html.includes('js/graphics/pulse-graphics-runtime.js'));
   assert.ok(html.includes('js/graphics/pulse-graphics-lab.js'));
   assert.ok(html.includes('pulseGamingSession'), 'the Part 3 anchor must remain');
   assert.ok(controls.includes('window.PulseGraphicsNative'));

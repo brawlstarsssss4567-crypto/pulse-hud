@@ -72,11 +72,18 @@ inline bool validModelManifest(const ModelManifest& model) {
         || (model.modelId.front() >= 'A' && model.modelId.front() <= 'Z')
         || (model.modelId.front() >= '0' && model.modelId.front() <= '9'))) return false;
     std::uint32_t versionSeparators = 0;
+    bool versionComponentHasDigit = false;
     for (char c : model.version) {
-        if (c == '.') { ++versionSeparators; continue; }
-        if (c < '0' || c > '9') return false;
+        if (c == '.') {
+            if (!versionComponentHasDigit) return false;
+            ++versionSeparators;
+            versionComponentHasDigit = false;
+        } else {
+            if (c < '0' || c > '9') return false;
+            versionComponentHasDigit = true;
+        }
     }
-    if (versionSeparators != 2) return false;
+    if (versionSeparators != 2 || !versionComponentHasDigit) return false;
     for (char c : model.sha256) {
         const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
         if (!hex) return false;
