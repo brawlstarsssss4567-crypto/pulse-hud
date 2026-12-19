@@ -44,3 +44,12 @@ The trainer exports replay count, tile coverage, and active-learning state metad
 ## Motion-track integration
 
 FrameGen uses the same prioritized replay control. Each epoch covers every source-isolated training triplet once, then adds a 10% replay pool weighted by a per-triplet motion-weighted MSE. Replay priorities are updated only from training frames; source-disjoint validation videos remain untouched. The sampler EMA and configuration are stored in the FrameGen resume checkpoint alongside model, optimizer and RNG state, preserving reproducibility when training is resumed.
+
+
+## RTX Neural denoising track
+
+The third track is a guide-conditioned linear-HDR reconstruction network. Its 10-channel input ABI is noisy RGB radiance + normalized view depth + signed view normals + diffuse albedo; its output is clean RGB radiance at the same 64×64 tile size. The zero-initialized residual head starts from the noisy-input identity baseline, so a candidate must demonstrate validation improvement before replacing it.
+
+The RTX data audit requires paired low-SPP / high-SPP renders from the same scene and aligned G-buffer guides. It checks hashes, exact tile shapes, finite float32 values, rights attestations and source-group isolation across train/validation/test. Ordinary photographs, SR tiles, and unpaired game screenshots are not valid substitutes for path-traced noisy/clean references.
+
+The RTX trainer uses prioritized replay over per-tile training MSE, stores the sampler state in resumable checkpoints, and records validation results in the experiment ledger as PENDING_INDEPENDENT_TEST. It does not open test tiles during training. This prototype is not yet integrated with the Android graphics SDK.
