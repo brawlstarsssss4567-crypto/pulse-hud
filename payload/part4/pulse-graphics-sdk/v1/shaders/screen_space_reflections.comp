@@ -96,7 +96,8 @@ void main() {
         if (!finite2(sampleUv) || any(lessThan(sampleUv, vec2(0.0)))
             || any(greaterThanEqual(sampleUv, vec2(1.0)))) break;
 
-        float sceneDepth = texture(linearDepth, sampleUv).r;
+        ivec2 samplePixel = clamp(ivec2(sampleUv * vec2(targetExtent)), ivec2(0), targetExtent - 1);
+        float sceneDepth = texelFetch(linearDepth, samplePixel, 0).r;
         float rayDepth = -rayPosition.z;
         if (stepIndex > 2 && finite1(sceneDepth) && sceneDepth > 0.0
             && finite1(rayDepth) && rayDepth >= sceneDepth

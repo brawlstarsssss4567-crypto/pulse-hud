@@ -56,7 +56,8 @@ void main() {
         return;
     }
 
-    float nowDepth = texture(currentLinearDepth, uv).r;
+    // Depth is a surface identifier: point-sample it to avoid blending foreground/background at silhouettes.
+    float nowDepth = texelFetch(currentLinearDepth, pixel, 0).r;
     vec2 motion = texture(motionVectors, uv).xy;
     bool depthInputValid = finite1(nowDepth) && nowDepth > 0.0 && finite2(motion);
     vec2 previousUv = depthInputValid ? uv - motion : vec2(-1.0);
@@ -64,7 +65,8 @@ void main() {
         && all(greaterThanEqual(previousUv, vec2(0.0)))
         && all(lessThan(previousUv, vec2(1.0)));
 
-    float oldDepth = inBounds ? texture(historyLinearDepth, previousUv).r : 0.0;
+    ivec2 previousPixel = clamp(ivec2(previousUv * vec2(targetExtent)), ivec2(0), targetExtent - 1);
+    float oldDepth = inBounds ? texelFetch(historyLinearDepth, previousPixel, 0).r : 0.0;
     float absoluteThreshold = finite1(params.absoluteDepthThreshold)
         ? max(params.absoluteDepthThreshold, 0.0) : 0.0;
     float relativeThreshold = finite1(params.relativeDepthThreshold)

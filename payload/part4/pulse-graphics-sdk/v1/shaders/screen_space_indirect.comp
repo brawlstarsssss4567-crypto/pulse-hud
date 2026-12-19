@@ -46,9 +46,10 @@ void main(){
         float r=sqrt((float(i)+0.5)/float(count)),a=rotation+float(i)*2.39996323;
         vec2 sampleUv=uv+vec2(cos(a)*aspect,sin(a))*radiusUv*r;
         if(any(lessThan(sampleUv,vec2(0)))||any(greaterThanEqual(sampleUv,vec2(1))))continue;
-        float sampleDepth=texture(linearDepth,sampleUv).r;
+        ivec2 samplePixel=clamp(ivec2(sampleUv*vec2(size)),ivec2(0),size-1);
+        float sampleDepth=texelFetch(linearDepth,samplePixel,0).r;
         if(!(sampleDepth>0.0)||!finite1(sampleDepth))continue;
-        vec3 sampleNormal=texture(viewNormal,sampleUv).xyz;
+        vec3 sampleNormal=texelFetch(viewNormal,samplePixel,0).xyz;
         float sampleNormalLength=length(sampleNormal);
         if(!(sampleNormalLength>0.001)||!finite1(sampleNormalLength))continue;
         vec3 sn=sampleNormal/sampleNormalLength;

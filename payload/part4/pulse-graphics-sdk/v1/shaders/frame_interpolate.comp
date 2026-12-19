@@ -88,8 +88,11 @@ void main() {
     valid0 = valid0 && finite4(color0);
     valid1 = valid1 && finite4(color1);
 
-    float depth0Value = valid0 ? texture(depth0, uv0).r : 0.0;
-    float depth1Value = valid1 ? texture(depth1, uv1).r : 0.0;
+    // Point-sample depth so interpolation never invents a surface across a depth edge.
+    ivec2 depthPixel0 = clamp(ivec2(uv0 * vec2(targetExtent)), ivec2(0), targetExtent - 1);
+    ivec2 depthPixel1 = clamp(ivec2(uv1 * vec2(targetExtent)), ivec2(0), targetExtent - 1);
+    float depth0Value = valid0 ? texelFetch(depth0, depthPixel0, 0).r : 0.0;
+    float depth1Value = valid1 ? texelFetch(depth1, depthPixel1, 0).r : 0.0;
     valid0 = valid0 && finite1(depth0Value) && depth0Value > 0.0;
     valid1 = valid1 && finite1(depth1Value) && depth1Value > 0.0;
 

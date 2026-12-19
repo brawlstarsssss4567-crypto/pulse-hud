@@ -131,11 +131,20 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(temporal.includes('resourcesMatch') && temporal.includes('imageSize(outputColor)'), 'temporal inputs must match dispatch extents');
   assert.ok(temporal.includes('depthConfidence') && temporal.includes('motionConfidence'), 'history weight must react to disocclusion and motion');
   assert.ok(temporal.includes('vec4 current = texture(currentColor, uv)'));
+  assert.ok(temporal.includes('texelFetch(currentLinearDepth, pixel, 0)')
+    && temporal.includes('texelFetch(historyLinearDepth, previousPixel, 0)'),
+    'temporal depth rejection must use point samples so silhouettes do not blend depth layers');
+  assert.ok(!/texture\\(\\s*(currentLinearDepth|historyLinearDepth)\\s*,/.test(temporal),
+    'temporal reconstruction must not bilinearly filter depth');
   assert.ok(!temporal.includes('texelFetch(currentColor,pixel,0)'), 'temporal pass must support output sizes larger than the input');
   assert.ok(frameGen.includes('motion0') && frameGen.includes('motion1'));
   assert.ok(frameGen.includes('flowConsistencyLimitPixels') && frameGen.includes('forwardErrorPixels'));
   assert.ok(frameGen.includes('iteration < 3') && frameGen.includes('depthConsistent'),
     'frame interpolation must inverse-warp and reject inconsistent flow/depth');
+  assert.ok(frameGen.includes('texelFetch(depth0, depthPixel0, 0)')
+    && frameGen.includes('texelFetch(depth1, depthPixel1, 0)')
+    && !/texture\\(\\s*depth[01]\\s*,/.test(frameGen),
+    'frame interpolation must point-sample endpoint depth at disocclusion edges');
   assert.ok(denoise.includes('linearDepth'));
   assert.ok(denoise.includes('imageSize(cleanColor)') && denoise.includes('resourcesMatch'),
     'denoising must validate input/output extents before texel fetches');
@@ -145,14 +154,24 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(upscale.includes('resourcesMatch') && upscale.includes('Never leave the destination texel undefined'),
     'spatial reconstruction must write a safe fallback when host extents disagree');
   assert.ok(reflections.includes('linearDepth') && reflections.includes('viewNormal'));
+  assert.ok(reflections.includes('texelFetch(linearDepth, samplePixel, 0)')
+    && !/texture\\(linearDepth\\s*,/.test(reflections), 'SSR depth taps must preserve surface boundaries');
   assert.ok(sharpen.includes('contrast-adaptive'));
   assert.ok(sharpen.includes('imageSize(sharpenedColor)') && sharpen.includes('resourcesMatch'),
     'sharpening must validate input/output extents');
   assert.ok(sharpen.includes('finite4(sampleColor)') && sharpen.includes('finite1(params.amount)'),
     'sharpening must reject non-finite samples and settings');
   assert.ok(ao.includes('inverseProjection') && ao.includes('viewNormal'));
+  assert.ok(ao.includes('texelFetch(linearDepth,samplePixel,0)')
+    && !/texture\\(linearDepth\\s*,/.test(ao), 'AO depth taps must preserve surface boundaries');
   assert.ok(gi.includes('sceneColor') && gi.includes('inverseProjection'));
+  assert.ok(gi.includes('texelFetch(linearDepth,samplePixel,0)')
+    && gi.includes('texelFetch(viewNormal,samplePixel,0)')
+    && !/texture\\(linearDepth\\s*,/.test(gi),
+    'indirect-light depth and normal taps must stay on the same nearest surface sample');
   assert.ok(shadows.includes('lightDirectionMaxDistance') && shadows.includes('linearDepth'));
+  assert.ok(shadows.includes('texelFetch(linearDepth,samplePixel,0)')
+    && !/texture\\(linearDepth\\s*,/.test(shadows), 'contact-shadow depth taps must preserve surface boundaries');
   assert.ok(lightingComposite.includes('indirectLight') && lightingComposite.includes('aoTexture'));
   assert.ok(lightingComposite.includes('imageSize(litColor)') && lightingComposite.includes('resourcesMatch'),
     'lighting composite must validate every input extent before texelFetch');
