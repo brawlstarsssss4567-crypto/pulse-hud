@@ -6,7 +6,7 @@
     { key: 'spatialReconstruction', title: 'PULSE Reconstruction · Spatial', desc: 'Catmull-Rom реконструкция с anti-ringing фильтром. Нужен собственный подключённый рендерер.' },
     { key: 'temporalReconstruction', title: 'PULSE Reconstruction · Temporal', desc: 'YCoCg clipping, относительная проверка depth и confidence по движению. Нужны color, depth, motion vectors и history.' },
     { key: 'frameGeneration', title: 'PULSE Frame Interpolation', desc: 'Экспериментальная интерполяция: двунаправленные motion vectors, depth и frame pacing.' },
-    { key: 'denoising', title: 'PULSE Neural Denoising', desc: 'Добавлен runtime-контракт для моделей и выбора NPU/GPU/CPU. Обученные веса и подключённый inference provider пока отсутствуют; depth-aware shader остаётся fallback-прототипом.' },
+    { key: 'denoising', title: 'PULSE Neural Reconstruction', desc: 'Подключён ONNX Runtime Android. Система проверяет реальные NNAPI, XNNPACK и CPU providers; модель допускается к inference только после проверки ECDSA-подписи и SHA-256.' },
     { key: 'screenSpaceEffects', title: 'PULSE Lighting · AO / GI / Contact Shadows', desc: 'Первая стадия экранного освещения: AO, diffuse bounce и контактные тени. Это не аппаратная трассировка лучей; нужны depth, normals и интеграция рендерера.' },
     { key: 'hardwareRayTracing', title: 'PULSE Hardware Ray Tracing', desc: 'Добавлен Vulkan ray-query shader для теней. Нужны совместимый GPU, runtime-probe, TLAS и подключённый Vulkan render graph.' }
   ];
@@ -163,6 +163,10 @@
       ['OpenGL ES', capability && capability.glEsVersion || 'неизвестно'],
       ['Vulkan feature declaration', capability && capability.vulkanFeatureDeclared ? 'заявлена системой' : 'не обнаружена'],
       ['Vulkan ray query', 'нужен runtime probe в native renderer'],
+      ['ONNX Runtime', capability && capability.onnxRuntimeAvailable ? capability.onnxRuntimeVersion : 'недоступен'],
+      ['NNAPI delegate', capability && capability.nnapiProviderAvailable ? 'доступен; NPU не гарантирован' : 'не обнаружен'],
+      ['XNNPACK CPU', capability && capability.xnnpackProviderAvailable ? 'доступен' : 'не обнаружен'],
+      ['Model package', capability && capability.modelPackage || 'не проверен'],
       ['WebGL 2', capability && capability.webgl2 ? 'обнаружен в WebView' : 'не обнаружен'],
       ['WebGPU', capability && capability.webgpu ? 'обнаружен в WebView' : 'не обнаружен']
     ];
@@ -216,7 +220,7 @@
       ? 'Renderer зарегистрирован. Каждая функция всё равно должна пройти runtime validation.'
       : 'Renderer не подключён. Профиль сохраняет намерение пользователя; обработка кадров другой игры не выполняется.';
     setStatus(bridgeAvailable
-      ? 'Диагностика Android завершена. Hardware feature flags не заменяют runtime probe Vulkan и проверку входных GPU-буферов.'
+      ? 'Диагностика Android и ONNX Runtime завершена. NNAPI/XNNPACK подтверждены runtime; это ещё не означает, что обученные веса загружены или renderer передаёт кадры модели.'
       : 'Нативный мост недоступен. Отображается только диагностика WebView; графические функции не считаются активными.', !bridgeAvailable || !connected);
   }
 
