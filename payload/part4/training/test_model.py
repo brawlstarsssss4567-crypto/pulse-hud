@@ -38,7 +38,7 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         ) / 255.0
         source = torch.from_numpy(pixels.copy()).permute(2, 0, 1).unsqueeze(0).float() / 255.0
         actual = pillow_bicubic_downsample_x2(source).squeeze(0).permute(1, 2, 0).numpy()
-        self.assertLess(float(np.max(np.abs(actual - expected))), 1.0 / 255.0)
+        self.assertLessEqual(float(np.max(np.abs(actual - expected))), 1.0 / 255.0)
 
     def test_pillow_bicubic_downsample_rejects_invalid_shapes(self):
         from train_pulse_sr import pillow_bicubic_downsample_x2

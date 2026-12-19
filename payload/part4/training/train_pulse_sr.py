@@ -98,19 +98,32 @@ def _resize_axis_pillow_bicubic_x2(source: torch.Tensor, axis: int) -> torch.Ten
     input_size = int(source.shape[axis])
     if input_size < 2 or input_size % 2:
         raise ValueError("Pillow bicubic x2 downsampling requires positive even dimensions.")
+
     output_size = input_size // 2
     centers = (torch.arange(output_size, device=source.device, dtype=torch.float32) + 0.5) * 2.0 - 0.5
     offsets = torch.arange(-3, 5, device=source.device, dtype=torch.long)
     indices = torch.floor(centers).to(torch.long)[:, None] + offsets[None, :]
     distance = (indices.to(torch.float32) - centers[:, None]).abs() / 2.0
+
     first = ((1.5 * distance - 2.5) * distance) * distance + 1.0
     second = (((-0.5 * distance + 2.5) * distance - 4.0) * distance) + 2.0
-    weights = torch.where(distance < 1.0, first, torch.where(distance < 2.0, second, torch.zeros_like(distance)))
+    weights = torch.where(
+        distance < 1.0,
+        first,
+        torch.where(distance < 2.0, second, torch.zeros_like(distance)),
+    )
+    # Pillow truncates the filter support at image boundaries and renormalizes
+    # the remaining taps; clamping indices without masking changes edge pixels.
+    valid = (indices >= 0) & (indices < input_size)
+    weights = weights * valid.to(dtype=weights.dtype)
     weights = weights / weights.sum(dim=1, keepdim=True).clamp_min(1e-12)
-    indices = indices.clamp(0, input_size - 1)
+
+    safe_indices = indices.clamp(0, input_size - 1)
     moved = source.movedim(axis, -1)
-    resized = (moved[..., indices] * weights.to(dtype=source.dtype)).sum(dim=-1)
-    return resized.movedim(-1, axis)
+    resized = (moved[..., safe_indices] * weights.to(dtype=source.dtype)).sum(dim=-1)
+    resized = resized.movedim(-1, axis)
+    # Pillow's 8-bit resampling path rounds after each separable pass.
+    return (resized.mul(255.0).round().clamp(0.0, 255.0) / 255.0)
 
 
 def pillow_bicubic_downsample_x2(source: torch.Tensor) -> torch.Tensor:
@@ -119,7 +132,10 @@ def pillow_bicubic_downsample_x2(source: torch.Tensor) -> torch.Tensor:
         raise ValueError("Expected NCHW RGB tensors for Pillow bicubic x2 downsampling.")
     if source.shape[-2] % 2 or source.shape[-1] % 2:
         raise ValueError("Pillow bicubic x2 downsampling requires even image dimensions.")
-    return _resize_axis_pillow_bicubic_x2(_resize_axis_pillow_bicubic_x2(source, 2), 3)
+    # Pillow resizes horizontally first, then vertically, quantizing after
+    # each pass. Keep this order so the training degradation matches LUCID.
+    horizontal = _resize_axis_pillow_bicubic_x2(source, axis=3)
+    return _resize_axis_pillow_bicubic_x2(horizontal, axis=2)
 
 
 def make_low_resolution(target: torch.Tensor, training: bool) -> torch.Tensor:
