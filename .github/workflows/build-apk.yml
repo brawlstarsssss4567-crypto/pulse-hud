@@ -230,25 +230,9 @@ jobs:
           PULSE_MODEL_PUBLIC_KEY_SHA256: ${{ vars.PULSE_MODEL_PUBLIC_KEY_SHA256 }}
         run: |
           set -euo pipefail
-          python3 - "$PULSE_MODEL_PUBLIC_KEY_SHA256" <<'PY'
-          import pathlib, re, sys
-          expected = sys.argv[1].strip().lower()
-          if not re.fullmatch(r"[a-f0-9]{64}", expected):
-              raise SystemExit("PULSE_MODEL_PUBLIC_KEY_SHA256 must be a 64-character SHA-256 hex fingerprint.")
-          path = pathlib.Path("pulsehud_work/native/android/PulseGraphicsInferenceRuntime.java")
-          source = path.read_text(encoding="utf-8")
-          placeholder = 'PINNED_MODEL_PUBLIC_KEY_SHA256="__PULSE_MODEL_PUBLIC_KEY_SHA256__"'
-          if source.count(placeholder) != 1:
-              raise SystemExit("Expected exactly one Android model public-key pin placeholder.")
-          source = source.replace(
-              placeholder,
-              f'PINNED_MODEL_PUBLIC_KEY_SHA256="{expected}"',
-          )
-          path.write_text(source, encoding="utf-8")
-          if expected not in source:
-              raise SystemExit("Android model public-key pin was not applied.")
-          print("Owner-trusted model public-key fingerprint pinned in Android loader.")
-          PY
+          python3 payload/part4/training/pin_model_key.py \
+            pulsehud_work/native/android/PulseGraphicsInferenceRuntime.java \
+            "$PULSE_MODEL_PUBLIC_KEY_SHA256"
 
       - name: Inspect gaming engine integration points
         shell: bash
