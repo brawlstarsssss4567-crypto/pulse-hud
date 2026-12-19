@@ -11,17 +11,17 @@ on:
       max_train_images:
         description: Image cap (0 means all images in selected shards)
         required: true
-        default: "2048"
+        default: "128"
         type: string
       epochs:
         description: Training epochs
         required: true
-        default: "3"
+        default: "1"
         type: string
       batch_size:
         description: CPU batch size
         required: true
-        default: "8"
+        default: "4"
         type: string
   push:
     branches: [pulse-black-hole-foundation]
@@ -37,20 +37,20 @@ permissions:
 
 concurrency:
   group: pulse-model-training-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   train-and-evaluate:
     name: Download CC0 data, train x2 model and benchmark
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 60
     env:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
       TRAIN_SHARDS: ${{ github.event.inputs.train_shards || '1' }}
-      MAX_TRAIN_IMAGES: ${{ github.event.inputs.max_train_images || '2048' }}
-      EPOCHS: ${{ github.event.inputs.epochs || '3' }}
-      BATCH_SIZE: ${{ github.event.inputs.batch_size || '8' }}
+      MAX_TRAIN_IMAGES: ${{ github.event.inputs.max_train_images || '128' }}
+      EPOCHS: ${{ github.event.inputs.epochs || '1' }}
+      BATCH_SIZE: ${{ github.event.inputs.batch_size || '4' }}
     steps:
       - name: Checkout PULSE branch
         uses: actions/checkout@v4
