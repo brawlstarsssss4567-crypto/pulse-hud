@@ -16,6 +16,8 @@ class QualityGateTests(unittest.TestCase):
             "bicubic_global_psnr_db": 31.0,
             "pulse_mean_ssim": 0.91,
             "bicubic_mean_ssim": 0.90,
+            "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
+            "tile_size": 64,
             "dataset_provenance": "Phips/lucid-val-512 CC0-1.0 held-out validation.",
         }
 
