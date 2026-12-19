@@ -190,6 +190,7 @@ export class PulseWebDatasetLoader {
     if (!candidates.length) {
       throw new Error("В выбранных TAR-окнах не нашлись целые изображения. Нажми «Загрузить ещё» для других фрагментов; весь архив не скачивается.");
     }
+    for (const item of candidates) this.usedMembers.add(item.key);
     if (onProgress) onProgress({ stage: "done", current: candidates.length, total: target, bytes: batchBytes });
     return candidates;
   }
