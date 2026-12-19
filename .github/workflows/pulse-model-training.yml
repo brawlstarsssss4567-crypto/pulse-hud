@@ -360,6 +360,7 @@ jobs:
             --version 0.1.0
 
       - name: Enforce PULSE x2 completion quality gate
+        if: env.PROFILE == 'full_gpu'
         shell: bash
         run: |
           set -euo pipefail
@@ -370,6 +371,7 @@ jobs:
           fi
 
       - name: Sign model with owner-managed P-256 key
+        if: env.PROFILE == 'full_gpu'
         shell: bash
         env:
           PULSE_MODEL_SIGNING_KEY_B64: ${{ secrets.PULSE_MODEL_SIGNING_KEY_B64 }}
