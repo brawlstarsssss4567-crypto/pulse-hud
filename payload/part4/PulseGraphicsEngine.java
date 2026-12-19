@@ -55,7 +55,7 @@ public final class PulseGraphicsEngine {
                 ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
         if (FRAME_GENERATION.equals(feature))
             return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasReverseMotionVectors
-                && inputs.hasHistory && inputs.hasPreviousFrame && inputs.hasNextFrame && caps.framePacing
+                && inputs.hasPreviousFrame && inputs.hasNextFrame && caps.framePacing
                 ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
         if (DENOISING.equals(feature)) return inputs.hasDepth ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
         if (SCREEN_SPACE_AO.equals(feature))

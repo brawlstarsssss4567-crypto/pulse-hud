@@ -113,7 +113,7 @@ inline Availability evaluateFeature(Feature feature,
                 ? Availability::Experimental : Availability::MissingInputs;
         case Feature::FrameInterpolation:
             return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasReverseMotionVectors
-                && inputs.hasHistory && inputs.hasPreviousFrame && inputs.hasNextFrame && caps.framePacing
+                && inputs.hasPreviousFrame && inputs.hasNextFrame && caps.framePacing
                 ? Availability::Experimental : Availability::MissingInputs;
         case Feature::Denoising:
             return inputs.hasDepth ? Availability::Experimental : Availability::MissingInputs;
