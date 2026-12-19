@@ -60,6 +60,11 @@ int main() {
     assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::Unavailable);
     caps.accelerationStructures = true;
     assert(evaluateFeature(Feature::HardwareRayQuery, caps, inputs) == Availability::Experimental);
+    assert(evaluateFeature(Feature::ScreenSpaceGi, caps, inputs) == Availability::Experimental);
+    assert(evaluateFeature(Feature::ScreenSpaceContactShadows, caps, inputs) == Availability::Experimental);
+    inputs.hasNormals = false;
+    assert(evaluateFeature(Feature::ScreenSpaceGi, caps, inputs) == Availability::MissingInputs);
+    assert(evaluateFeature(Feature::ScreenSpaceContactShadows, caps, inputs) == Availability::MissingInputs);
 
     std::cout << "pulse_graphics_contract_test: PASS\n";
     return 0;

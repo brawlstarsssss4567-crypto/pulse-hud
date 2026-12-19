@@ -3,11 +3,11 @@
   const MODAL_ID = 'pulseGraphicsModal';
   const STORAGE_KEY = 'pulse.graphics.preferences.v1';
   const FEATURES = [
-    { key: 'spatialReconstruction', title: 'PULSE Spatial Reconstruction', desc: 'Пространственная реконструкция. Нужен подключённый рендерер и GPU compute.' },
-    { key: 'temporalReconstruction', title: 'PULSE Temporal Reconstruction', desc: 'Нужны color, linear depth, motion vectors и history.' },
+    { key: 'spatialReconstruction', title: 'PULSE Reconstruction · Spatial', desc: 'Catmull-Rom реконструкция с anti-ringing фильтром. Нужен собственный подключённый рендерер.' },
+    { key: 'temporalReconstruction', title: 'PULSE Reconstruction · Temporal', desc: 'YCoCg clipping, относительная проверка depth и confidence по движению. Нужны color, depth, motion vectors и history.' },
     { key: 'frameGeneration', title: 'PULSE Frame Interpolation', desc: 'Экспериментальная интерполяция: двунаправленные motion vectors, depth и frame pacing.' },
     { key: 'denoising', title: 'PULSE Depth-Aware Denoiser', desc: 'Есть depth-aware shader prototype; веса нейросети и production inference backend пока не включены.' },
-    { key: 'screenSpaceEffects', title: 'PULSE RTX-style Screen Space', desc: 'Экспериментальные экранные эффекты с depth; это не универсальный аппаратный ray tracing.' },
+    { key: 'screenSpaceEffects', title: 'PULSE Lighting · AO / GI / Contact Shadows', desc: 'Первая стадия экранного освещения: AO, diffuse bounce и контактные тени. Это не аппаратная трассировка лучей; нужны depth, normals и интеграция рендерера.' },
     { key: 'hardwareRayTracing', title: 'PULSE Hardware Ray Tracing', desc: 'Нужен Vulkan renderer и runtime-проверка ray-query extension на конкретном GPU.' }
   ];
   const MODES = [
@@ -90,7 +90,7 @@
       el('div', { className: 'pulse-graphics-eyebrow' }, 'PULSE BLACK HOLE · GRAPHICS'),
       el('div', { id: 'pulseGraphicsTitle', className: 'pulse-graphics-title' }, 'PULSE Graphics Lab'),
       el('div', { className: 'pulse-graphics-sub' },
-        'Собственный графический SDK: реконструкция, интерполяция и RTX-style эффекты для интегрированных рендереров. Настройки сохраняют профиль, но не включают обработку кадров в сторонней игре.')
+        'Собственный графический SDK: PULSE Reconstruction и PULSE Lighting для интегрированных рендереров. Настройки сохраняют профиль, но не включают обработку кадров в сторонней игре.')
     );
     const close = el('button', { type: 'button', className: 'pulse-graphics-close', 'aria-label': 'Закрыть Graphics Lab' }, 'Закрыть');
     close.addEventListener('click', closeModal);

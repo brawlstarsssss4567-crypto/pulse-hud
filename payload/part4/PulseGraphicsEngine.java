@@ -9,98 +9,62 @@ public final class PulseGraphicsEngine {
     public static final String KEY_DENOISING = "pulse_graphics_denoising";
     public static final String KEY_SCREEN_SPACE = "pulse_graphics_screen_space";
     public static final String KEY_HARDWARE_RT = "pulse_graphics_hardware_rt";
-
-    public static final String MODE_OFF = "off";
-    public static final String MODE_QUALITY = "quality";
-    public static final String MODE_BALANCED = "balanced";
-    public static final String MODE_PERFORMANCE = "performance";
-    public static final String MODE_ULTRA_PERFORMANCE = "ultra_performance";
+    public static final String MODE_OFF = "off", MODE_QUALITY = "quality", MODE_BALANCED = "balanced";
+    public static final String MODE_PERFORMANCE = "performance", MODE_ULTRA_PERFORMANCE = "ultra_performance";
     public static final String DEFAULT_MODE = MODE_BALANCED;
-
-    public static final String SPATIAL_SR = "spatial_sr";
-    public static final String TEMPORAL_SR = "temporal_sr";
-    public static final String FRAME_GENERATION = "frame_generation";
-    public static final String DENOISING = "denoising";
-    public static final String SCREEN_SPACE_AO = "screen_space_ao";
+    public static final String SPATIAL_SR = "spatial_sr", TEMPORAL_SR = "temporal_sr";
+    public static final String FRAME_GENERATION = "frame_generation", DENOISING = "denoising";
+    public static final String SCREEN_SPACE_AO = "screen_space_ao", SCREEN_SPACE_GI = "screen_space_gi";
+    public static final String SCREEN_SPACE_CONTACT_SHADOWS = "screen_space_contact_shadows";
     public static final String SCREEN_SPACE_REFLECTIONS = "screen_space_reflections";
     public static final String HARDWARE_RAY_TRACING = "hardware_ray_tracing";
-
-    public static final String STATUS_AVAILABLE = "AVAILABLE";
-    public static final String STATUS_EXPERIMENTAL = "EXPERIMENTAL";
+    public static final String STATUS_AVAILABLE = "AVAILABLE", STATUS_EXPERIMENTAL = "EXPERIMENTAL";
     public static final String STATUS_REQUIRES_RENDERER = "REQUIRES_RENDERER_INTEGRATION";
-    public static final String STATUS_MISSING_INPUTS = "MISSING_RENDER_INPUTS";
-    public static final String STATUS_UNSUPPORTED = "UNAVAILABLE";
+    public static final String STATUS_MISSING_INPUTS = "MISSING_RENDER_INPUTS", STATUS_UNSUPPORTED = "UNAVAILABLE";
 
     public static final class RendererCapabilities {
-        public boolean rendererIntegrated;
-        public boolean computeBackend;
-        public boolean vulkan;
-        public boolean rayQuery;
-        public boolean accelerationStructures;
-        public boolean framePacing;
+        public boolean rendererIntegrated, computeBackend, vulkan, rayQuery, accelerationStructures, framePacing;
     }
-
     public static final class FrameInputs {
-        public boolean hasColor;
-        public boolean hasDepth;
-        public boolean hasNormals;
-        public boolean hasMotionVectors;
-        public boolean hasReverseMotionVectors;
-        public boolean hasHistory;
-        public boolean hasPreviousFrame;
-        public boolean hasNextFrame;
+        public boolean hasColor, hasDepth, hasNormals, hasMotionVectors, hasReverseMotionVectors;
+        public boolean hasHistory, hasPreviousFrame, hasNextFrame;
     }
-
     private PulseGraphicsEngine() { }
 
     public static boolean isValidMode(String mode) {
-        return MODE_OFF.equals(mode) || MODE_QUALITY.equals(mode)
-            || MODE_BALANCED.equals(mode) || MODE_PERFORMANCE.equals(mode)
-            || MODE_ULTRA_PERFORMANCE.equals(mode);
+        return MODE_OFF.equals(mode) || MODE_QUALITY.equals(mode) || MODE_BALANCED.equals(mode)
+            || MODE_PERFORMANCE.equals(mode) || MODE_ULTRA_PERFORMANCE.equals(mode);
     }
-
-    public static String normalizeMode(String mode) {
-        return isValidMode(mode) ? mode : DEFAULT_MODE;
-    }
-
+    public static String normalizeMode(String mode) { return isValidMode(mode) ? mode : DEFAULT_MODE; }
     public static boolean isValidFeature(String feature) {
-        return SPATIAL_SR.equals(feature) || TEMPORAL_SR.equals(feature)
-            || FRAME_GENERATION.equals(feature) || DENOISING.equals(feature)
-            || SCREEN_SPACE_AO.equals(feature) || SCREEN_SPACE_REFLECTIONS.equals(feature)
+        return SPATIAL_SR.equals(feature) || TEMPORAL_SR.equals(feature) || FRAME_GENERATION.equals(feature)
+            || DENOISING.equals(feature) || SCREEN_SPACE_AO.equals(feature) || SCREEN_SPACE_GI.equals(feature)
+            || SCREEN_SPACE_CONTACT_SHADOWS.equals(feature) || SCREEN_SPACE_REFLECTIONS.equals(feature)
             || HARDWARE_RAY_TRACING.equals(feature);
     }
-
     /** Package feature declarations are not proof that the runtime pipeline is usable. */
-    public static String resolveFeatureStatus(
-        String feature, RendererCapabilities caps, FrameInputs inputs
-    ) {
+    public static String resolveFeatureStatus(String feature, RendererCapabilities caps, FrameInputs inputs) {
         if (!isValidFeature(feature)) return STATUS_UNSUPPORTED;
         if (caps == null || !caps.rendererIntegrated) return STATUS_REQUIRES_RENDERER;
         if (inputs == null || !inputs.hasColor || !caps.computeBackend) return STATUS_UNSUPPORTED;
-
         if (SPATIAL_SR.equals(feature)) return STATUS_EXPERIMENTAL;
-        if (TEMPORAL_SR.equals(feature)) {
+        if (TEMPORAL_SR.equals(feature))
             return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasHistory && inputs.hasPreviousFrame
                 ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
-        }
-        if (FRAME_GENERATION.equals(feature)) {
+        if (FRAME_GENERATION.equals(feature))
             return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasReverseMotionVectors
                 && inputs.hasPreviousFrame && inputs.hasNextFrame && caps.framePacing
                 ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
-        }
-        if (DENOISING.equals(feature) || SCREEN_SPACE_AO.equals(feature)) {
+        if (DENOISING.equals(feature) || SCREEN_SPACE_AO.equals(feature))
             return inputs.hasDepth ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
-        }
-        if (SCREEN_SPACE_REFLECTIONS.equals(feature)) {
+        if (SCREEN_SPACE_GI.equals(feature) || SCREEN_SPACE_CONTACT_SHADOWS.equals(feature)
+            || SCREEN_SPACE_REFLECTIONS.equals(feature))
             return inputs.hasDepth && inputs.hasNormals ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
-        }
-        if (HARDWARE_RAY_TRACING.equals(feature)) {
+        if (HARDWARE_RAY_TRACING.equals(feature))
             return caps.vulkan && caps.rayQuery && caps.accelerationStructures
                 ? STATUS_EXPERIMENTAL : STATUS_UNSUPPORTED;
-        }
         return STATUS_UNSUPPORTED;
     }
-
     public static String modeDescription(String mode) {
         switch (normalizeMode(mode)) {
             case MODE_OFF: return "Все графические эксперименты выключены.";

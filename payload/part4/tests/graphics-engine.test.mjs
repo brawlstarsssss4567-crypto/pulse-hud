@@ -46,11 +46,21 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   const denoise = await read(base + 'denoise.comp');
   const upscale = await read(base + 'spatial_upscale.comp');
   const reflections = await read(base + 'screen_space_reflections.comp');
+  const sharpen = await read(base + 'contrast_adaptive_sharpen.comp');
+  const ao = await read(base + 'screen_space_ao.comp');
+  const gi = await read(base + 'screen_space_indirect.comp');
+  const shadows = await read(base + 'screen_space_contact_shadows.comp');
+  const lightingComposite = await read(base + 'screen_space_lighting_composite.comp');
   assert.ok(temporal.includes('motionVectors') && temporal.includes('historyLinearDepth'));
   assert.ok(frameGen.includes('motion0') && frameGen.includes('motion1'));
   assert.ok(denoise.includes('linearDepth'));
   assert.ok(upscale.includes('catmullRom'));
   assert.ok(reflections.includes('linearDepth') && reflections.includes('viewNormal'));
+  assert.ok(sharpen.includes('contrast-adaptive'));
+  assert.ok(ao.includes('inverseProjection') && ao.includes('viewNormal'));
+  assert.ok(gi.includes('sceneColor') && gi.includes('inverseProjection'));
+  assert.ok(shadows.includes('lightDirectionMaxDistance') && shadows.includes('linearDepth'));
+  assert.ok(lightingComposite.includes('indirectLight') && lightingComposite.includes('aoTexture'));
 });
 
 test('runtime SDK accepts a valid frame packet and rejects invalid planes', async () => {
@@ -99,6 +109,8 @@ test('runtime feature gating requires reverse motion, pacing, normals and accele
   assert.equal(sdk.resolveFeature('frame_generation', caps, full), 'MISSING_RENDER_INPUTS');
   caps.framePacing = true;
   assert.equal(sdk.resolveFeature('screen_space_reflections', caps, { ...full, normals: false }), 'MISSING_RENDER_INPUTS');
+  assert.equal(sdk.resolveFeature('screen_space_gi', caps, full), 'EXPERIMENTAL');
+  assert.equal(sdk.resolveFeature('screen_space_contact_shadows', caps, { ...full, depth: false }), 'MISSING_RENDER_INPUTS');
   caps.accelerationStructures = false;
   assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'UNAVAILABLE');
 });

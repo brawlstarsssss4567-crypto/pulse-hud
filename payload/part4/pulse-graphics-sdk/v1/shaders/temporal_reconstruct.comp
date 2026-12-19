@@ -1,6 +1,7 @@
 #version 450
-// Motion vectors are normalized UV displacement from this frame to the previous frame.
-// Depth inputs must use the same positive linear view-space convention.
+// PULSE Temporal Reconstruction v1: motion/depth reprojection with YCoCg clipping.
+// Motion is normalized UV displacement from current frame to previous frame.
+// Depth and color are linear-light; depth is positive view-space distance.
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(binding = 0) uniform sampler2D currentColor;
 layout(binding = 1) uniform sampler2D historyColor;
@@ -8,34 +9,52 @@ layout(binding = 2) uniform sampler2D motionVectors;
 layout(binding = 3) uniform sampler2D currentLinearDepth;
 layout(binding = 4) uniform sampler2D historyLinearDepth;
 layout(rgba16f, binding = 5) writeonly uniform image2D outputColor;
-layout(push_constant) uniform Params { ivec2 outputSize; float historyWeight; float depthThreshold; } params;
-
+layout(push_constant) uniform Params {
+    ivec2 outputSize;
+    float historyWeight;
+    float absoluteDepthThreshold;
+    float relativeDepthThreshold;
+    float varianceGamma;
+} params;
+vec3 rgbToYCoCg(vec3 c) {
+    return vec3(0.25*c.r+0.5*c.g+0.25*c.b, 0.5*c.r-0.5*c.b,
+        -0.25*c.r+0.5*c.g-0.25*c.b);
+}
+vec3 yCoCgToRgb(vec3 c) { return vec3(c.x+c.y-c.z, c.x+c.z, c.x-c.y-c.z); }
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(pixel, params.outputSize))) return;
-    vec2 uv = (vec2(pixel) + 0.5) / vec2(params.outputSize);
-    vec4 current = texture(currentColor, uv);
-    vec2 previousUv = uv - texture(motionVectors, uv).xy;
-    bool inBounds = all(greaterThanEqual(previousUv, vec2(0.0)))
-        && all(lessThanEqual(previousUv, vec2(1.0)));
-    float nowDepth = texture(currentLinearDepth, uv).r;
-    float oldDepth = inBounds ? texture(historyLinearDepth, previousUv).r : 0.0;
-    bool depthValid = inBounds && abs(nowDepth - oldDepth) <= params.depthThreshold;
-
-    ivec2 inputSize = textureSize(currentColor, 0);
-    ivec2 center = clamp(ivec2(uv * vec2(inputSize)), ivec2(0), inputSize - 1);
-    vec3 neighborhoodMin = current.rgb;
-    vec3 neighborhoodMax = current.rgb;
-    for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
-        ivec2 p = clamp(center + ivec2(x, y), ivec2(0), inputSize - 1);
-        vec3 c = texelFetch(currentColor, p, 0).rgb;
-        neighborhoodMin = min(neighborhoodMin, c);
-        neighborhoodMax = max(neighborhoodMax, c);
+    if (any(lessThanEqual(params.outputSize, ivec2(0))) || any(greaterThanEqual(pixel,params.outputSize))) return;
+    vec2 uv = (vec2(pixel)+0.5)/vec2(params.outputSize);
+    vec4 current = texelFetch(currentColor,pixel,0);
+    float nowDepth = texelFetch(currentLinearDepth,pixel,0).r;
+    vec2 motion = texture(motionVectors,uv).xy;
+    vec2 previousUv = uv-motion;
+    bool inBounds = all(greaterThanEqual(previousUv,vec2(0.0))) && all(lessThan(previousUv,vec2(1.0)));
+    float oldDepth = inBounds ? texture(historyLinearDepth,previousUv).r : 0.0;
+    float depthLimit = max(max(params.absoluteDepthThreshold,0.0),
+        max(params.relativeDepthThreshold,0.0)*max(nowDepth,0.0));
+    bool depthValid = inBounds && nowDepth>0.0 && oldDepth>0.0
+        && !isnan(nowDepth) && !isinf(nowDepth) && !isnan(oldDepth) && !isinf(oldDepth)
+        && abs(nowDepth-oldDepth)<=depthLimit;
+    ivec2 inputSize = textureSize(currentColor,0);
+    ivec2 center = clamp(ivec2(uv*vec2(inputSize)),ivec2(0),inputSize-1);
+    vec3 low=vec3(3.402823e+38), high=vec3(-3.402823e+38), mean=vec3(0.0);
+    for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x) {
+        vec3 c=rgbToYCoCg(texelFetch(currentColor,clamp(center+ivec2(x,y),ivec2(0),inputSize-1),0).rgb);
+        low=min(low,c); high=max(high,c); mean+=c;
     }
-    vec3 result = current.rgb;
-    if (depthValid) {
-        vec3 history = clamp(texture(historyColor, previousUv).rgb, neighborhoodMin, neighborhoodMax);
-        result = mix(current.rgb, history, clamp(params.historyWeight, 0.0, 0.95));
+    mean/=9.0;
+    vec3 result=current.rgb;
+    if(depthValid) {
+        vec3 history=rgbToYCoCg(texture(historyColor,previousUv).rgb);
+        float expansion=max(params.varianceGamma,0.0)*max(high.x-low.x,0.0001);
+        history=clamp(history,low-vec3(expansion,expansion*0.5,expansion*0.5),
+            high+vec3(expansion,expansion*0.5,expansion*0.5));
+        float motionPixels=length(motion*vec2(inputSize));
+        float motionConfidence=1.0-smoothstep(2.0,24.0,motionPixels);
+        float colorConfidence=1.0-smoothstep(0.02,0.25,abs(history.x-mean.x));
+        float weight=clamp(params.historyWeight,0.0,0.95)*motionConfidence*colorConfidence;
+        result=mix(current.rgb,yCoCgToRgb(history),weight);
     }
-    imageStore(outputColor, pixel, vec4(result, current.a));
+    imageStore(outputColor,pixel,vec4(result,current.a));
 }

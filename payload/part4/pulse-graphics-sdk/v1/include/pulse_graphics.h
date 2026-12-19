@@ -9,7 +9,7 @@ constexpr std::uint32_t kMaxDimension = 8192;
 
 enum class PixelFormat : std::uint32_t { Unknown = 0, Rgba8Unorm = 1, Rgba16Float = 2, Rg16Float = 3, R16Float = 4 };
 enum class Feature : std::uint32_t { SpatialSuperResolution = 1, TemporalReconstruction = 2,
-    FrameInterpolation = 3, Denoising = 4, ScreenSpaceAo = 5, ScreenSpaceReflections = 6, HardwareRayQuery = 7 };
+    FrameInterpolation = 3, Denoising = 4, ScreenSpaceAo = 5, ScreenSpaceReflections = 6, HardwareRayQuery = 7, ScreenSpaceGi = 8, ScreenSpaceContactShadows = 9 };
 enum class Availability : std::uint32_t { Available = 0, Experimental = 1,
     RequiresRendererIntegration = 2, MissingInputs = 3, Unavailable = 4 };
 
@@ -116,6 +116,8 @@ inline Availability evaluateFeature(Feature feature,
         case Feature::ScreenSpaceAo:
             return inputs.hasDepth ? Availability::Experimental : Availability::MissingInputs;
         case Feature::ScreenSpaceReflections:
+        case Feature::ScreenSpaceGi:
+        case Feature::ScreenSpaceContactShadows:
             return inputs.hasDepth && inputs.hasNormals ? Availability::Experimental : Availability::MissingInputs;
         case Feature::HardwareRayQuery:
             return caps.vulkan && caps.rayQuery && caps.accelerationStructures

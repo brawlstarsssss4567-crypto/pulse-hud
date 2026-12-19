@@ -1,10 +1,10 @@
 #version 450
-// PULSE Spatial Reconstruction prototype: Catmull-Rom spatial resize, not a trained neural model.
+// PULSE Reconstruction: Catmull-Rom spatial reconstruction with anti-ringing clamp.
+// Linear-light input is expected. This is a deterministic spatial filter, not a neural model.
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(binding = 0) uniform sampler2D sourceColor;
 layout(rgba16f, binding = 1) writeonly uniform image2D targetColor;
 layout(push_constant) uniform Params { ivec2 sourceSize; ivec2 targetSize; } params;
-
 float catmullRom(float x) {
     x = abs(x);
     if (x < 1.0) return 1.5*x*x*x - 2.5*x*x + 1.0;
@@ -13,22 +13,24 @@ float catmullRom(float x) {
 }
 void main() {
     ivec2 outPixel = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(outPixel, params.targetSize))) return;
+    if (any(lessThanEqual(params.sourceSize, ivec2(0)))
+        || any(lessThanEqual(params.targetSize, ivec2(0)))
+        || any(greaterThanEqual(outPixel, params.targetSize))) return;
     vec2 sourcePosition = (vec2(outPixel) + 0.5) * vec2(params.sourceSize)
         / vec2(params.targetSize) - 0.5;
     ivec2 basePixel = ivec2(floor(sourcePosition));
     vec2 fraction = fract(sourcePosition);
     vec4 sum = vec4(0.0);
+    vec4 low = vec4(3.402823e+38);
+    vec4 high = vec4(-3.402823e+38);
     float totalWeight = 0.0;
-    for (int y = -1; y <= 2; ++y) {
-        for (int x = -1; x <= 2; ++x) {
-            ivec2 p = clamp(basePixel + ivec2(x, y), ivec2(0), params.sourceSize - 1);
-            float weight = catmullRom(float(x) - fraction.x) * catmullRom(float(y) - fraction.y);
-            sum += texelFetch(sourceColor, p, 0) * weight;
-            totalWeight += weight;
-        }
+    for (int y = -1; y <= 2; ++y) for (int x = -1; x <= 2; ++x) {
+        ivec2 p = clamp(basePixel + ivec2(x, y), ivec2(0), params.sourceSize - 1);
+        vec4 c = texelFetch(sourceColor, p, 0);
+        float w = catmullRom(float(x)-fraction.x) * catmullRom(float(y)-fraction.y);
+        sum += c*w; totalWeight += w; low = min(low,c); high = max(high,c);
     }
-    vec4 result = totalWeight > 0.00001 ? sum / totalWeight
-        : texelFetch(sourceColor, clamp(basePixel, ivec2(0), params.sourceSize - 1), 0);
-    imageStore(targetColor, outPixel, result);
+    vec4 fallbackColor = texelFetch(sourceColor, clamp(basePixel, ivec2(0), params.sourceSize-1), 0);
+    vec4 reconstructed = totalWeight > 0.00001 ? sum/totalWeight : fallbackColor;
+    imageStore(targetColor, outPixel, clamp(reconstructed, low, high));
 }

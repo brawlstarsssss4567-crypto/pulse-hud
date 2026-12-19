@@ -1,0 +1,25 @@
+#version 450
+// PULSE Reconstruction detail pass. Run after spatial/temporal reconstruction.
+layout(local_size_x=8,local_size_y=8,local_size_z=1) in;
+layout(binding=0) uniform sampler2D reconstructedColor;
+layout(rgba16f,binding=1) writeonly uniform image2D sharpenedColor;
+layout(push_constant) uniform Params { ivec2 imageSize; float amount; float limit; } params;
+float luma(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
+void main(){
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(any(lessThanEqual(params.imageSize,ivec2(0)))||any(greaterThanEqual(p,params.imageSize)))return;
+    vec4 center=texelFetch(reconstructedColor,p,0);
+    vec3 sum=vec3(0.0),low=center.rgb,high=center.rgb;float total=0.0;
+    for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x){
+        if(x==0&&y==0)continue;
+        vec3 c=texelFetch(reconstructedColor,clamp(p+ivec2(x,y),ivec2(0),params.imageSize-1),0).rgb;
+        float w=(x==0||y==0)?1.0:0.70710678;
+        sum+=c*w;low=min(low,c);high=max(high,c);total+=w;
+    }
+    vec3 detail=center.rgb-sum/max(total,0.0001);
+    float localRange=max(luma(high)-luma(low),0.0001);
+    float edgeProtection=clamp(localRange*4.0,0.15,1.0);
+    vec3 candidate=center.rgb+detail*clamp(params.amount,0.0,1.0)*edgeProtection;
+    float limit=clamp(params.limit,0.0,1.0);
+    imageStore(sharpenedColor,p,vec4(clamp(candidate,low-limit*localRange,high+limit*localRange),center.a));
+}

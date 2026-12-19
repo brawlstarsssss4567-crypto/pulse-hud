@@ -1,12 +1,38 @@
-# Shader input and synchronization contract
+# PULSE Graphics shader contracts
 
-All compute prototypes use GLSL 4.50 syntax for a Vulkan-style renderer. They are research kernels, not yet wired to an Android production render loop.
+All compute passes use GLSL 4.50 for a Vulkan-style renderer. They are renderer-facing research kernels, not yet wired to an Android production render loop.
 
-- Dispatch dimensions must cover the output extent; shaders guard out-of-range invocations.
-- Color/depth/normal/motion image dimensions and formats must match the validated frame descriptor.
-- Temporal reconstruction requires depth, motion vectors and history; frame interpolation requires forward and backward motion vectors, depth, both adjacent frames and a frame-pacing path.
-- Depth conventions must be explicit. The included denoising/AO/SSR prototypes expect positive linear view-space distance.
-- Motion-vector conventions must be explicit and consistent with comments in each shader.
-- Screen-space reflections require view-space normals and depth; they are approximate and have missing information outside the current view.
-- The host renderer owns descriptor sets, barriers, layouts, queue synchronization, resource lifetime and presentation.
-- Hardware ray tracing must be enabled only after native runtime probes for ray query, acceleration structures and the required Vulkan device features.
+## Shared conventions
+- The renderer owns GPU allocation, barriers, layouts, queue ownership, resource lifetime, descriptors and presentation.
+- Dispatch dimensions cover the output extent; each shader guards out-of-range invocations.
+- Color/radiance inputs are linear-light RGBA; HDR paths use RGBA16F unless documented otherwise.
+- Linear depth is positive view-space distance, equivalent to `-viewPosition.z` for a right-handed camera looking down -Z.
+- Normals are signed, normalized view-space XYZ values in floating-point textures, not UNORM-encoded values.
+- Projection and inverse-projection matrices must match renderer clip-space and UV orientation, including Vulkan Y orientation.
+- Motion vectors are normalized UV displacement from current frame to previous frame; temporal reprojection subtracts the vector from current UV.
+- Matrix/settings blocks are std140 UBOs where declared.
+
+## PULSE Reconstruction — DLSS-like goal, first stage
+| Pass | Inputs | Purpose |
+|---|---|---|
+| `spatial_upscale.comp` | low-resolution linear color | Catmull-Rom reconstruction with anti-ringing clamp |
+| `temporal_reconstruct.comp` | current/history color, motion, current/history depth | relative depth rejection, YCoCg history clipping and motion/color confidence |
+| `contrast_adaptive_sharpen.comp` | reconstructed color | bounded edge/detail enhancement |
+
+Reset history after camera cuts, resize, render-scale changes or broken frame continuity. Use conservative history weights during fast motion and disocclusion. These compute filters are not a trained neural network and must not be presented as NVIDIA DLSS.
+
+## PULSE Lighting — RTX-like goal, first stage
+| Pass | Inputs | Purpose |
+|---|---|---|
+| `screen_space_ao.comp` | depth, signed view normals, projection + inverse projection | bounded hemisphere AO approximation |
+| `screen_space_indirect.comp` | linear HDR color, depth, normals, projection data | local diffuse radiance gather |
+| `screen_space_contact_shadows.comp` | depth, normals, projection data, view-space light direction | short-range directional contact-shadow mask |
+| `screen_space_lighting_composite.comp` | scene color, indirect radiance, AO | adds a bounded diffuse bounce |
+
+Screen-space effects cannot see off-screen geometry, hidden surfaces or full scene acceleration structures. Contact-shadow output is intended for the renderer's direct-light term; do not multiply the already shaded final scene by that mask. Indirect lighting is an approximation, not complete global illumination. None of these passes is hardware ray tracing.
+
+## Mobile performance
+- Clamp sample counts and radii on the host; begin with low counts on mobile GPUs.
+- Prefer half-resolution AO/GI with depth-aware upsampling, then benchmark against full-resolution.
+- Skip optional passes when thermal headroom, GPU budget or required inputs are insufficient.
+- PackageManager Vulkan declarations and WebView WebGPU support do not prove a selected Vulkan queue, format or feature is usable.
