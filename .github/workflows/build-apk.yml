@@ -184,6 +184,8 @@ jobs:
               raise SystemExit("Signed model package is not quality-gated PASS.")
           if manifest.get("trainingSampleUnit") != "LUCID_TILE":
               raise SystemExit("Model training samples are not audited LUCID tiles.")
+          if manifest.get("benchmarkInferenceAbi") != "PULSE_ANDROID_X2_TILE_64X64" or manifest.get("benchmarkTileSize") != 64:
+              raise SystemExit("Independent benchmark did not use the deployed Android x2 tile ABI.")
           audit_hash = manifest.get("datasetAuditSha256", "")
           if len(audit_hash) != 64 or any(ch not in "0123456789abcdef" for ch in audit_hash):
               raise SystemExit("Model package has no valid dataset audit SHA-256.")
@@ -478,6 +480,8 @@ jobs:
               raise SystemExit("Packaged PULSE model is not approved by the quality gate.")
           if manifest.get("trainingSampleUnit") != "LUCID_TILE":
               raise SystemExit("Packaged model does not declare audited LUCID tiles.")
+          if manifest.get("benchmarkInferenceAbi") != "PULSE_ANDROID_X2_TILE_64X64" or manifest.get("benchmarkTileSize") != 64:
+              raise SystemExit("Packaged benchmark ABI does not match Android 64x64 tiles.")
           if len(manifest.get("datasetAuditSha256", "")) != 64:
               raise SystemExit("Packaged model has no dataset audit digest.")
           print("Signed PULSE x2 ONNX payload is present in the internal APK.")
