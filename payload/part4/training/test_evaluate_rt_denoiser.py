@@ -18,20 +18,20 @@ from neural_denoiser import PULSENeuralDenoiser
 class RTDenoiserEvaluatorTests(unittest.TestCase):
     def create_dataset(self, root: Path) -> None:
         scenes = []
-        for split in ("train", "validation", "test"):
+        for split_index, split in enumerate(("train", "validation", "test")):
             scene_id = f"scene-{split}"
             relative = f"{split}/{scene_id}/tile.npz"
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             np.savez_compressed(
                 path,
-                noisy_color=np.full((64, 64, 3), 0.25, dtype=np.float32),
+                noisy_color=np.full((64, 64, 3), 0.20 + 0.05 * split_index, dtype=np.float32),
                 clean_color=np.full((64, 64, 3), 0.50, dtype=np.float32),
-                linear_depth=np.full((64, 64, 1), 0.50, dtype=np.float32),
+                linear_depth=np.full((64, 64, 1), 0.40 + 0.05 * split_index, dtype=np.float32),
                 view_normals=np.broadcast_to(
                     np.array([0.0, 0.0, 1.0], dtype=np.float32), (64, 64, 3)
                 ).copy(),
-                diffuse_albedo=np.full((64, 64, 3), 0.5, dtype=np.float32),
+                diffuse_albedo=np.full((64, 64, 3), 0.5 + 0.05 * split_index, dtype=np.float32),
             )
             tile_hash = hashlib.sha256(path.read_bytes()).hexdigest()
             scenes.append({
