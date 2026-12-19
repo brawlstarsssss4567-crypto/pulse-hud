@@ -59,6 +59,14 @@ Before starting the full run, create an owner-held P-256 key outside the reposit
     openssl ecparam -name prime256v1 -genkey -noout -out pulse-x2-signing-key.pem
     base64 -w 0 pulse-x2-signing-key.pem
 
-Store the base64 output as the repository Actions secret `PULSE_MODEL_SIGNING_KEY_B64`. Keep the original PEM secure and never commit or upload it. The workflow signs only after the benchmark passes; it checks the ONNX hash, manifest signature and model package before including it in the internal APK.
+Store the base64 output as the repository Actions secret `PULSE_MODEL_SIGNING_KEY_B64`. Keep the original PEM secure and never commit or upload it.
+
+Derive the matching public-key fingerprint and store the 64-character lowercase hex digest as the repository Actions variable `PULSE_MODEL_PUBLIC_KEY_SHA256`:
+
+    openssl pkey -in pulse-x2-signing-key.pem -pubout -outform DER | sha256sum
+
+Also store the exact GPU runner label as the repository Actions variable `PULSE_GPU_RUNNER_LABEL`. The branch's existing **PULSE Black Hole — Internal Four-Part Update Verification** workflow reads this variable and automatically calls the reusable full-GPU training workflow when run manually on `pulse-black-hole-foundation`.
+
+The workflow signs only after the benchmark passes; it checks the ONNX hash, manifest signature, dataset audit and public-key fingerprint before including it in the internal APK. The fingerprint is embedded in the Android loader and checked again at runtime, so replacing both the model and the adjacent public-key asset does not create a new trust root.
 
 The full profile caches only the best and last training checkpoints between runs so it can resume from a completed epoch. It does not cache or upload the raw dataset.
