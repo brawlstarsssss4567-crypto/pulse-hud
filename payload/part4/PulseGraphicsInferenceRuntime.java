@@ -189,7 +189,7 @@ public final class PulseGraphicsInferenceRuntime {
             FloatBuffer data=bytes.asFloatBuffer(); data.put(input); data.rewind();
             try(OnnxTensor tensor=OnnxTensor.createTensor(OrtEnvironment.getEnvironment(),data,new long[]{1,3,LOW,LOW});
                 OrtSession.Result result=session.run(Collections.singletonMap("lr_rgb",tensor))) {
-                OnnxValue value=result.get("sr_rgb");
+                OnnxValue value=result.get("sr_rgb").orElse(null);
                 if(!(value instanceof OnnxTensor)) throw new IllegalStateException("PULSE model output is not a tensor.");
                 OnnxTensor output=(OnnxTensor)value;
                 if(!(output.getInfo() instanceof TensorInfo)) throw new IllegalStateException("Invalid output metadata.");
