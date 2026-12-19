@@ -350,6 +350,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile payload/part4/device-lab/pulse_device_lab.py
+          python3 -m py_compile payload/part4/device-lab/pulse_workstation_preflight.py
           python3 -m unittest discover -s payload/part4/device-lab -p 'test_*.py' -v
 
       - name: Test PULSE training dataset audit
