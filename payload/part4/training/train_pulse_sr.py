@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import random
+from copy import deepcopy
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -164,6 +165,33 @@ def gradient_accumulation_window(
 
 
 @torch.no_grad()
+def update_ema(ema_model: nn.Module, model: nn.Module, decay: float) -> None:
+    """Update an EMA shadow model after a successful optimizer step."""
+    if not 0.0 <= float(decay) < 1.0:
+        raise ValueError("EMA decay must be in the range [0, 1).")
+
+    source_parameters = dict(model.named_parameters())
+    ema_parameters = dict(ema_model.named_parameters())
+    if source_parameters.keys() != ema_parameters.keys():
+        raise ValueError("EMA and source models must expose matching parameter names.")
+    for name, source in source_parameters.items():
+        target = ema_parameters[name]
+        if target.shape != source.shape or target.device != source.device:
+            raise ValueError(f"EMA parameter shape/device mismatch: {name}")
+        target.mul_(decay).add_(source.detach(), alpha=1.0 - decay)
+
+    source_buffers = dict(model.named_buffers())
+    ema_buffers = dict(ema_model.named_buffers())
+    if source_buffers.keys() != ema_buffers.keys():
+        raise ValueError("EMA and source models must expose matching buffer names.")
+    for name, source in source_buffers.items():
+        target = ema_buffers[name]
+        if target.shape != source.shape or target.device != source.device:
+            raise ValueError(f"EMA buffer shape/device mismatch: {name}")
+        target.copy_(source)
+
+
+@torch.no_grad()
 def validate(
     model: nn.Module,
     loader: DataLoader,
@@ -264,6 +292,12 @@ def main() -> None:
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--mse-weight", type=float, default=8.0, help="PSNR-aligned MSE loss weight.")
     parser.add_argument("--edge-weight", type=float, default=0.04)
+    parser.add_argument(
+        "--ema-decay",
+        type=float,
+        default=0.995,
+        help="Exponential moving-average decay for validation candidate weights; must be in [0, 1).",
+    )
     parser.add_argument("--max-train-images", type=int, default=0)
     parser.add_argument("--max-validation-images", type=int, default=0)
     parser.add_argument("--num-workers", type=int, default=0)
@@ -291,12 +325,13 @@ def main() -> None:
         or args.learning_rate <= 0
         or args.mse_weight < 0
         or args.edge_weight < 0
+        or not 0.0 <= args.ema_decay < 1.0
         or args.max_train_images < 0
         or args.max_validation_images < 0
         or args.num_workers < 0
         or args.log_every_steps < 1
     ):
-        parser.error("epochs/batch-size/learning-rate must be positive; loss weights, image caps and workers cannot be negative")
+        parser.error("epochs/batch-size/learning-rate must be positive; EMA decay must be in [0,1); loss weights, image caps and workers cannot be negative")
     if len(args.dataset_provenance.strip()) < 12:
         parser.error("dataset-provenance must identify the source and training/distribution rights")
 
@@ -355,13 +390,17 @@ def main() -> None:
     model.set_gradient_checkpointing(args.gradient_checkpointing)
     if device.type == "cuda":
         model = model.to(memory_format=torch.channels_last)
+    ema_model = deepcopy(model).eval()
+    ema_model.set_gradient_checkpointing(False)
+    ema_model.requires_grad_(False)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-5)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=args.epochs, eta_min=args.learning_rate * 0.10
     )
     scaler = torch.cuda.amp.GradScaler(enabled=use_amp)
     best_psnr = float("-inf")
-    history: list[dict[str, float | int]] = []
+    best_model_source = "none"
+    history: list[dict[str, float | int | str]] = []
     start_epoch = 1
     schedule_extended = False
 
@@ -395,6 +434,15 @@ def main() -> None:
                     "with unchanged validation images can be resumed."
                 )
         model.load_state_dict(saved["model_state_dict"], strict=True)
+        saved_ema_decay = saved.get("ema_decay")
+        if saved_ema_decay is not None and abs(float(saved_ema_decay) - args.ema_decay) > 1e-12:
+            parser.error(
+                "Resume must preserve EMA decay "
+                f"({saved_ema_decay}); requested {args.ema_decay}."
+            )
+        # Legacy checkpoints had no EMA state; seed the shadow from the resumed model.
+        ema_model.load_state_dict(saved.get("ema_model_state_dict", saved["model_state_dict"]), strict=True)
+        ema_model.eval()
         optimizer.load_state_dict(saved["optimizer_state_dict"])
         previous_plan = int(
             saved.get("epochs_planned", saved["scheduler_state_dict"].get("T_max", args.epochs))
@@ -418,6 +466,7 @@ def main() -> None:
             )
         scaler.load_state_dict(saved.get("scaler_state_dict", {}))
         best_psnr = float(saved.get("best_validation_psnr_db", float("-inf")))
+        best_model_source = str(saved.get("best_validation_model", "legacy-checkpoint"))
         history = list(saved.get("history", []))
         start_epoch = int(saved["epoch"]) + 1
         if "python_rng_state" in saved:
@@ -431,8 +480,10 @@ def main() -> None:
         if device.type == "cuda" and saved.get("cuda_rng_state_all"):
             torch.cuda.set_rng_state_all(saved["cuda_rng_state_all"])
         model.to(device)
+        ema_model.to(device)
         if device.type == "cuda":
             model.to(memory_format=torch.channels_last)
+            ema_model.to(memory_format=torch.channels_last)
 
     # Commit the new audit only after the resume chain has passed validation.
     audit_path.write_text(audit_payload, encoding="utf-8")
@@ -469,8 +520,13 @@ def main() -> None:
             if should_optimizer_step:
                 scaler.unscale_(optimizer)
                 nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+                scale_before_step = scaler.get_scale()
                 scaler.step(optimizer)
                 scaler.update()
+                # GradScaler lowers its scale when it skips an overflowing update.
+                # Only advance EMA when the live optimizer step was accepted.
+                if scaler.get_scale() >= scale_before_step:
+                    update_ema(ema_model, model, args.ema_decay)
             train_total += float(loss.detach().item()) * batch_samples
             mse_total += float(mse.detach().item()) * batch_samples
             samples_seen += batch_samples
@@ -489,11 +545,26 @@ def main() -> None:
                     flush=True,
                 )
 
-        val_l1, val_psnr = validate(model, val_loader, device, memory_format)
+        raw_val_l1, raw_val_psnr = validate(model, val_loader, device, memory_format)
+        ema_val_l1, ema_val_psnr = validate(ema_model, val_loader, device, memory_format)
+        if ema_val_psnr > raw_val_psnr:
+            selected_model = ema_model
+            val_l1, val_psnr = ema_val_l1, ema_val_psnr
+            selected_model_source = "ema"
+        else:
+            selected_model = model
+            val_l1, val_psnr = raw_val_l1, raw_val_psnr
+            selected_model_source = "raw"
+
         row = {
             "epoch": epoch,
             "train_loss": train_total / max(1, samples_seen),
             "train_mse": mse_total / max(1, samples_seen),
+            "raw_validation_l1": raw_val_l1,
+            "raw_validation_psnr_db": raw_val_psnr,
+            "ema_validation_l1": ema_val_l1,
+            "ema_validation_psnr_db": ema_val_psnr,
+            "selected_validation_weights": selected_model_source,
             "validation_l1": val_l1,
             "validation_psnr_db": val_psnr,
         }
@@ -502,7 +573,8 @@ def main() -> None:
 
         if val_psnr > best_psnr:
             best_psnr = val_psnr
-            best_state = {key: value.detach().cpu() for key, value in model.state_dict().items()}
+            best_model_source = selected_model_source
+            best_state = {key: value.detach().cpu() for key, value in selected_model.state_dict().items()}
             atomic_torch_save(best_state, args.output / "best.pt")
         scheduler.step()
 
@@ -512,6 +584,9 @@ def main() -> None:
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
             "gradient_checkpointing": args.gradient_checkpointing,
+            "ema_decay": args.ema_decay,
+            "ema_model_state_dict": {key: value.detach().cpu() for key, value in ema_model.state_dict().items()},
+            "best_validation_model": best_model_source,
             "epoch": epoch,
             "epochs_planned": args.epochs,
             "schedule_extended": schedule_extended,
@@ -554,6 +629,8 @@ def main() -> None:
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
             "gradient_checkpointing": args.gradient_checkpointing,
+            "ema_decay": args.ema_decay,
+            "best_validation_model": best_model_source,
         }
         (args.output / "training_metrics.json").write_text(
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -588,6 +665,8 @@ def main() -> None:
         "gradient_accumulation_steps": args.gradient_accumulation_steps,
         "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
         "gradient_checkpointing": args.gradient_checkpointing,
+        "ema_decay": args.ema_decay,
+        "best_validation_model": best_model_source,
     }
     (args.output / "training_metrics.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

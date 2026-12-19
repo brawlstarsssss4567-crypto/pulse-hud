@@ -58,6 +58,51 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive"):
             gradient_accumulation_window(1, 1, 0, 4, 2)
 
+    def test_ema_smooths_parameters_and_copies_registered_buffers(self):
+        from train_pulse_sr import update_ema
+
+        source = torch.nn.BatchNorm2d(3)
+        ema = torch.nn.BatchNorm2d(3)
+        with torch.no_grad():
+            for parameter in source.parameters():
+                parameter.fill_(2.0)
+            for parameter in ema.parameters():
+                parameter.zero_()
+            source.running_mean.fill_(1.0)
+            source.running_var.fill_(3.0)
+            source.num_batches_tracked.fill_(7)
+            ema.running_mean.zero_()
+            ema.running_var.zero_()
+            ema.num_batches_tracked.fill_(1)
+
+        update_ema(ema, source, decay=0.75)
+        torch.testing.assert_close(ema.weight, torch.full_like(ema.weight, 0.5))
+        torch.testing.assert_close(ema.bias, torch.full_like(ema.bias, 0.5))
+        torch.testing.assert_close(ema.running_mean, source.running_mean)
+        torch.testing.assert_close(ema.running_var, source.running_var)
+        self.assertEqual(int(ema.num_batches_tracked), 7)
+
+    def test_ema_zero_decay_copies_live_parameters(self):
+        from train_pulse_sr import update_ema
+
+        source = torch.nn.Linear(3, 2)
+        ema = torch.nn.Linear(3, 2)
+        with torch.no_grad():
+            for parameter in source.parameters():
+                parameter.fill_(1.25)
+            for parameter in ema.parameters():
+                parameter.zero_()
+        update_ema(ema, source, decay=0.0)
+        for actual, expected in zip(ema.parameters(), source.parameters()):
+            torch.testing.assert_close(actual, expected)
+
+    def test_ema_rejects_invalid_decay(self):
+        from train_pulse_sr import update_ema
+
+        model = torch.nn.Linear(2, 2)
+        with self.assertRaisesRegex(ValueError, "decay"):
+            update_ema(model, model, decay=1.0)
+
     def test_gradient_checkpointing_preserves_forward_and_backward(self):
         torch.manual_seed(19)
         reference = PULSEReconstructionNet().train()
