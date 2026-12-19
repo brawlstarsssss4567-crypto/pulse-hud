@@ -88,6 +88,35 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot reduce"):
             restore_training_scheduler(optimizer, scheduler.state_dict(), 40, 20, 2e-4)
 
+    def test_multiple_epoch_extensions_use_global_completed_epoch(self):
+        from train_pulse_sr import restore_training_scheduler
+
+        model = torch.nn.Linear(2, 2)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4)
+        initial = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=20, eta_min=2e-5
+        )
+        for _ in range(20):
+            optimizer.step()
+            initial.step()
+
+        phase_two, extended = restore_training_scheduler(
+            optimizer, initial.state_dict(), 20, 40, 2e-4, saved_completed_epochs=20
+        )
+        self.assertTrue(extended)
+        self.assertEqual(phase_two.T_max, 20)
+        for _ in range(20):
+            optimizer.step()
+            phase_two.step()
+
+        phase_three, extended_again = restore_training_scheduler(
+            optimizer, phase_two.state_dict(), 40, 60, 2e-4, saved_completed_epochs=40
+        )
+        self.assertTrue(extended_again)
+        self.assertEqual(phase_three.T_max, 20)
+        self.assertEqual(phase_three.last_epoch, 0)
+
+
 
 if __name__ == "__main__":
     unittest.main()
