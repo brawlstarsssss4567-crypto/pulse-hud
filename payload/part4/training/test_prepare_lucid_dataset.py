@@ -68,6 +68,27 @@ class PrepareLucidDatasetTests(unittest.TestCase):
             root=Path(d); mapping=self.fixture(root,wrong_scale=True)
             def download(**kw): return str(mapping[(kw["repo_id"],kw["filename"])])
             with self.assertRaisesRegex(RuntimeError,"not exact x2"): prepare_lucid_dataset(root/"out",api=FakeApi(),download=download)
+    def test_training_tiles_are_cropped_deterministically_to_128(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); mapping=self.fixture(root)
+            def download(**kw): return str(mapping[(kw["repo_id"],kw["filename"])])
+            out=root/"dataset"
+            prepare_lucid_dataset(out,api=FakeApi(),download=download,max_train_images=2,train_crop_size=128)
+            train_files=sorted((out/"train").rglob("*.png"))
+            self.assertEqual(len(train_files),2)
+            for path in train_files:
+                with Image.open(path) as image:
+                    self.assertEqual(image.size,(128,128))
+
+    def test_processed_archive_is_removed_from_explicit_cache(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); mapping=self.fixture(root)
+            cache=root/"cache"
+            archive=mapping[("Phips/lucid-cc0-v2","shard-00000.tar")]
+            def download(**kw): return str(archive)
+            prepare_lucid_dataset(root/"out",api=FakeApi(),download=download,max_train_images=2,cache_dir=cache)
+            self.assertFalse(archive.exists())
+
     def test_refuses_existing_output(self):
         with tempfile.TemporaryDirectory() as d:
             out=Path(d)/"out"; out.mkdir()
