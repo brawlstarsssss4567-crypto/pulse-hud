@@ -1,6 +1,9 @@
 package ru.pulse.hud;
 
 import android.content.Context;
+import android.app.ActivityManager;
+import android.os.Build;
+import android.os.PowerManager;
 import android.util.Base64;
 import ai.onnxruntime.*;
 import com.getcapacitor.JSObject;
@@ -43,12 +46,23 @@ public final class PulseGraphicsInferenceRuntime {
             result.put("state", activeModelState);
             result.put("provider", activeModel.getProviderName());
         } catch (Exception error) {
-            activeModelState = error instanceof java.io.FileNotFoundException
-                ? "MODEL_PACKAGE_MISSING"
-                : error instanceof SecurityException ? "MODEL_PACKAGE_REJECTED" : "MODEL_LOAD_FAILED";
+            String reason = error.getMessage() == null ? "" : error.getMessage();
+            if ("THERMAL_GUARD_BLOCKED".equals(reason)) {
+                activeModelState = "THERMAL_GUARD_BLOCKED";
+            } else if ("MEMORY_BUDGET_EXCEEDED".equals(reason)) {
+                activeModelState = "MEMORY_BUDGET_EXCEEDED";
+            } else if ("MEMORY_INFO_UNAVAILABLE".equals(reason)) {
+                activeModelState = "MEMORY_INFO_UNAVAILABLE";
+            } else if (error instanceof java.io.FileNotFoundException) {
+                activeModelState = "MODEL_PACKAGE_MISSING";
+            } else if (error instanceof SecurityException) {
+                activeModelState = "MODEL_PACKAGE_REJECTED";
+            } else {
+                activeModelState = "MODEL_LOAD_FAILED";
+            }
             result.put("loaded", false);
             result.put("state", activeModelState);
-            result.put("reason", error.getClass().getSimpleName());
+            result.put("reason", reason.isEmpty() ? error.getClass().getSimpleName() : reason);
         }
         return result;
     }
@@ -119,23 +133,55 @@ public final class PulseGraphicsInferenceRuntime {
         catch(Exception ignored) { return false; }
     }
 
+    private static final long MODEL_MEMORY_MULTIPLIER = 2L;
+    private static final long INFERENCE_SAFETY_RESERVE_BYTES = 128L * 1024L * 1024L;
+
     public static LoadedModel loadVerifiedModel(Context context) throws Exception {
-        File model=verifyAndStage(context);
-        OrtEnvironment env=OrtEnvironment.getEnvironment();
-        EnumSet<OrtProvider> providers=OrtEnvironment.getAvailableProviders();
-        if(providers.contains(OrtProvider.NNAPI)) {
-            LoadedModel loaded=tryOpen(env,model,"NNAPI");
-            if(loaded!=null) return loaded;
+        File model = verifyAndStage(context);
+        enforceThermalGuard(context);
+        enforceMemoryBudget(context, model.length());
+        OrtEnvironment env = OrtEnvironment.getEnvironment();
+        EnumSet<OrtProvider> providers = OrtEnvironment.getAvailableProviders();
+        if (providers.contains(OrtProvider.NNAPI)) {
+            LoadedModel loaded = tryOpen(env, model, "NNAPI");
+            if (loaded != null) return loaded;
         }
-        if(providers.contains(OrtProvider.XNNPACK)) {
-            LoadedModel loaded=tryOpen(env,model,"XNNPACK");
-            if(loaded!=null) return loaded;
+        if (providers.contains(OrtProvider.XNNPACK)) {
+            LoadedModel loaded = tryOpen(env, model, "XNNPACK");
+            if (loaded != null) return loaded;
         }
-        if(providers.contains(OrtProvider.CPU)) {
-            LoadedModel loaded=tryOpen(env,model,"CPU");
-            if(loaded!=null) return loaded;
+        if (providers.contains(OrtProvider.CPU)) {
+            LoadedModel loaded = tryOpen(env, model, "CPU");
+            if (loaded != null) return loaded;
         }
-        throw new IllegalStateException("No compatible ONNX Runtime provider could open the PULSE model.");
+        throw new IllegalStateException("NO_COMPATIBLE_INFERENCE_PROVIDER");
+    }
+
+    private static void enforceThermalGuard(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (power == null) return;
+        int thermalStatus = power.getCurrentThermalStatus();
+        if (thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
+            throw new IllegalStateException("THERMAL_GUARD_BLOCKED");
+        }
+    }
+
+    private static void enforceMemoryBudget(Context context, long modelBytes) {
+        if (modelBytes <= 0L
+            || modelBytes > (Long.MAX_VALUE - INFERENCE_SAFETY_RESERVE_BYTES) / MODEL_MEMORY_MULTIPLIER) {
+            throw new IllegalStateException("MEMORY_BUDGET_EXCEEDED");
+        }
+        long requiredBytes = modelBytes * MODEL_MEMORY_MULTIPLIER + INFERENCE_SAFETY_RESERVE_BYTES;
+        ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager == null) {
+            throw new IllegalStateException("MEMORY_INFO_UNAVAILABLE");
+        }
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(memory);
+        if (memory.lowMemory || memory.availMem < requiredBytes) {
+            throw new IllegalStateException("MEMORY_BUDGET_EXCEEDED");
+        }
     }
 
     private static LoadedModel tryOpen(OrtEnvironment env,File model,String provider) {
