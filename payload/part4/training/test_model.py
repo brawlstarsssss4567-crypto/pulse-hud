@@ -35,6 +35,29 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         self.assertIsNotNone(model.output.weight.grad)
         self.assertGreater(float(model.output.weight.grad.abs().sum()), 0.0)
 
+    def test_gradient_accumulation_weights_partial_final_micro_batch(self):
+        from train_pulse_sr import gradient_accumulation_window
+
+        # 10 samples with batch size 4 produce micro-batches of 4, 4 and 2.
+        self.assertEqual(gradient_accumulation_window(1, 3, 2, 4, 10), (8, False))
+        self.assertEqual(gradient_accumulation_window(2, 3, 2, 4, 10), (8, True))
+        self.assertEqual(gradient_accumulation_window(3, 3, 2, 4, 10), (2, True))
+
+    def test_gradient_accumulation_can_be_disabled(self):
+        from train_pulse_sr import gradient_accumulation_window
+
+        self.assertEqual(gradient_accumulation_window(1, 3, 1, 4, 9), (4, True))
+        self.assertEqual(gradient_accumulation_window(2, 3, 1, 4, 9), (4, True))
+        self.assertEqual(gradient_accumulation_window(3, 3, 1, 4, 9), (1, True))
+
+    def test_gradient_accumulation_rejects_invalid_loader_shape(self):
+        from train_pulse_sr import gradient_accumulation_window
+
+        with self.assertRaisesRegex(ValueError, "total_steps"):
+            gradient_accumulation_window(1, 2, 2, 4, 9)
+        with self.assertRaisesRegex(ValueError, "positive"):
+            gradient_accumulation_window(1, 1, 0, 4, 2)
+
     def test_resume_can_extend_epoch_target_with_a_new_cosine_phase(self):
         from train_pulse_sr import restore_training_scheduler
 

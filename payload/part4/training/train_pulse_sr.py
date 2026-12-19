@@ -137,6 +137,32 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def gradient_accumulation_window(
+    step: int,
+    total_steps: int,
+    accumulation_steps: int,
+    batch_size: int,
+    total_samples: int,
+) -> tuple[int, bool]:
+    """Return exact samples in this accumulation window and whether to step."""
+    if total_steps < 1 or not 1 <= step <= total_steps:
+        raise ValueError("step must be within a non-empty training epoch")
+    if accumulation_steps < 1 or batch_size < 1 or total_samples < 1:
+        raise ValueError("accumulation_steps, batch_size and total_samples must be positive")
+    expected_steps = (total_samples + batch_size - 1) // batch_size
+    if total_steps != expected_steps:
+        raise ValueError("total_steps does not match the non-dropping DataLoader sample count")
+
+    first_step = ((step - 1) // accumulation_steps) * accumulation_steps + 1
+    last_step = min(first_step + accumulation_steps - 1, total_steps)
+    first_sample = (first_step - 1) * batch_size
+    window_capacity = (last_step - first_step + 1) * batch_size
+    window_samples = min(window_capacity, total_samples - first_sample)
+    if window_samples < 1:
+        raise ValueError("gradient accumulation window contains no samples")
+    return window_samples, step == last_step
+
+
 @torch.no_grad()
 def validate(
     model: nn.Module,
@@ -229,6 +255,12 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("artifacts"))
     parser.add_argument("--epochs", type=int, default=40, help="Total target epochs, including any resumed epochs.")
     parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument(
+        "--gradient-accumulation-steps",
+        type=int,
+        default=1,
+        help="Accumulate micro-batches before each optimizer update; effective batch = batch-size x steps.",
+    )
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--mse-weight", type=float, default=8.0, help="PSNR-aligned MSE loss weight.")
     parser.add_argument("--edge-weight", type=float, default=0.04)
@@ -250,6 +282,7 @@ def main() -> None:
     if (
         args.epochs < 1
         or args.batch_size < 1
+        or args.gradient_accumulation_steps < 1
         or args.learning_rate <= 0
         or args.mse_weight < 0
         or args.edge_weight < 0
@@ -332,6 +365,13 @@ def main() -> None:
         saved = torch.load(args.resume, map_location="cpu", weights_only=False)
         if saved.get("schema_version") != 1:
             parser.error("Resume checkpoint uses an unsupported state schema.")
+        saved_effective_batch = saved.get("effective_batch_size")
+        requested_effective_batch = args.batch_size * args.gradient_accumulation_steps
+        if saved_effective_batch is not None and int(saved_effective_batch) != requested_effective_batch:
+            parser.error(
+                "Resume must preserve effective batch size "
+                f"({saved_effective_batch}); requested {requested_effective_batch}."
+            )
         saved_audit_hash = saved.get("dataset_audit_sha256")
         dataset_extended = saved_audit_hash != audit_hash
         if dataset_extended:
@@ -398,8 +438,17 @@ def main() -> None:
         samples_seen = 0
         for step, target in enumerate(train_loader, start=1):
             target = target.to(device, non_blocking=pin_memory, memory_format=memory_format)
+            batch_samples = int(target.shape[0])
+            window_samples, should_optimizer_step = gradient_accumulation_window(
+                step,
+                len(train_loader),
+                args.gradient_accumulation_steps,
+                args.batch_size,
+                len(train_data),
+            )
+            if (step - 1) % args.gradient_accumulation_steps == 0:
+                optimizer.zero_grad(set_to_none=True)
             low = make_low_resolution(target, training=True)
-            optimizer.zero_grad(set_to_none=True)
             autocast_context = torch.cuda.amp.autocast(enabled=use_amp, dtype=torch.float16) if use_amp else nullcontext()
             with autocast_context:
                 prediction = model(low)
@@ -409,12 +458,13 @@ def main() -> None:
                 mse = F.mse_loss(prediction_fp32, target_fp32)
                 edges = edge_loss(prediction_fp32, target_fp32)
                 loss = l1 + args.mse_weight * mse + args.edge_weight * edges
-            scaler.scale(loss).backward()
-            scaler.unscale_(optimizer)
-            nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-            scaler.step(optimizer)
-            scaler.update()
-            batch_samples = int(target.shape[0])
+            # Keep each sample equally weighted, including a short final batch.
+            scaler.scale(loss * (batch_samples / window_samples)).backward()
+            if should_optimizer_step:
+                scaler.unscale_(optimizer)
+                nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+                scaler.step(optimizer)
+                scaler.update()
             train_total += float(loss.detach().item()) * batch_samples
             mse_total += float(mse.detach().item()) * batch_samples
             samples_seen += batch_samples
@@ -452,6 +502,11 @@ def main() -> None:
 
         resume_state = {
             "schema_version": 1,
+            "batch_size": args.batch_size,
+            "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
+            "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
             "epoch": epoch,
             "epochs_planned": args.epochs,
             "schedule_extended": schedule_extended,
@@ -491,6 +546,8 @@ def main() -> None:
             "amp_enabled": use_amp,
             "schedule_extended": schedule_extended,
             "batch_size": args.batch_size,
+            "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
         }
         (args.output / "training_metrics.json").write_text(
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

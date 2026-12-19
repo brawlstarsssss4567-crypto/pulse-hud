@@ -25,6 +25,12 @@ For all images in selected training shards, pass --max-train-images 0. To select
 
 The trainer generates 64x64 LR inputs from 128x128 HR patches. The final residual head starts at zero, making the untrained model exactly bicubic instead of adding random image noise. The objective includes a PSNR-aligned MSE term alongside L1 and edge losses. Training degradation augmentation mixes bicubic, bilinear and area downsampling with bounded blur, quantization and noise. CUDA FP16 autocast, channels-last memory layout and resumable epoch checkpoints are supported. Validation remains deterministic bicubic. Image caps are available for pilots; zero means use the complete audited split. Metrics are weighted by pixel/sample count rather than averaging batch averages.
 
+For GPUs with about 4 GB VRAM, start with a micro-batch and gradient accumulation instead of raising the batch in one step:
+
+    python train_pulse_sr.py --data /absolute/path/to/pulse-lucid --output artifacts --epochs 40 --batch-size 1 --gradient-accumulation-steps 8 --amp --num-workers 0 --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0; Phips/lucid-val-512 CC0-1.0; immutable revisions and source provenance retained."
+
+This keeps one training sample's activations live at a time while accumulating gradients for an effective batch size of 8. It maintains the optimizer-update batch scale (including correct weighting of the final partial window), but does not guarantee higher throughput and cannot solve an out-of-memory condition caused by the model or input dimensions themselves. Use --gradient-accumulation-steps 1 for the original behaviour. The change does not download data, duplicate the dataset, or change the resume format of older checkpoints; new checkpoints record and enforce the effective batch size on resume. Keep the dataset outside the Git working tree and do not select the 158 GB full corpus on a nearly full SSD.
+
 ## Independent paired evaluation
 
     python evaluate_paired_sr.py --checkpoint artifacts/best.pt --hr-dir /absolute/path/to/pulse-lucid/val --lr-dir /absolute/path/to/pulse-lucid/benchmark/x2 --dataset-provenance "Phips/lucid-val-512; CC0-1.0; immutable validation revision recorded in lucid_ingestion.json." --output artifacts/lucid_val_metrics.json
