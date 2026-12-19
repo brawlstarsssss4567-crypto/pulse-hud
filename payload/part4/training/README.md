@@ -131,3 +131,19 @@ The workflow signs only after the benchmark passes; it checks the ONNX hash, man
 The full profile caches the best/last checkpoints and the previous dataset audit between runs. It requires a self-hosted GPU runner with persistent storage: set the repository Actions variable `PULSE_DATA_ROOT` to an absolute path on that runner with at least 250 GB free for the base dataset and room for supplemental tiles. The first run downloads the complete base LUCID training corpus and its held-out validation set. Later runs append previously unused shards from the CC0 high-complexity LUCID family, preserving every existing training image and the unchanged validation split. The default source is `Phips/lucid-cc0-v2-hc-512`; after its unused shards are exhausted, set `PULSE_X2_SUPPLEMENTAL_REPO` to `Phips/lucid-cc0-v2-hc`. Exact decoded-pixel duplicates are discarded, and the extension refuses to proceed when no new unique tiles remain instead of silently recycling old shards. The same source collection may contain different crops from previously represented photographs; independent original-photo IDs are not claimed.
 
 Set `PULSE_X2_NEW_TRAIN_SHARDS` to the number of new shards to append per full run (default 2). Increase `PULSE_X2_TARGET_EPOCHS` above the previous completed epoch count before each extension so the model actually trains on the newly added images. The trainer resumes only when the new audit cryptographically points to the exact previous audit, the prior dataset has been preserved, and the validation image content hash is unchanged. The model then trains over the cumulative dataset, not just the new batch, reducing the risk of forgetting older examples. Keep `PULSE_DATA_ROOT` on persistent storage; a fresh ephemeral folder is not a valid incremental-training store. Supplemental tiles are still natural-image x2 supervision, not a substitute for renderer-generated game scenes, depth, normals or motion-vector training.
+
+
+## Recursive learning / active sample replay
+
+The SR trainer now performs prioritized replay without sacrificing coverage:
+
+- Every epoch visits all selected training tiles once in a shuffled base pass.
+- After the two-epoch warm-up, an extra replay pool equal to 10% of the training set is drawn from tiles with higher measured training MSE.
+- Replay remains disabled until the sampler has observed actual per-tile errors.
+- Validation and independent test scenes are never used to assign sampling priorities.
+- Per-tile error EMA and sampler configuration are checkpointed. On an append-only dataset extension, priorities are reset because the tile index mapping may have changed.
+- Every finished SR run appends its checkpoint hash, dataset audit fingerprint, configuration and validation metrics to experiment_ledger.jsonl. The record remains PENDING_INDEPENDENT_BENCHMARK until the frozen independent benchmark evaluates the candidate.
+
+The defaults are configurable with --active-learning-replay-fraction, --active-learning-warmup-epochs, --active-learning-ema-decay, and --active-learning-difficulty-power. Set replay fraction to 0 to disable extra replay while retaining normal shuffled full-coverage training.
+
+This is a training-schedule improvement, not a guaranteed PSNR increase. Its value must be measured on the fixed independent benchmark, with 35.0 dB still required by the production gate.
