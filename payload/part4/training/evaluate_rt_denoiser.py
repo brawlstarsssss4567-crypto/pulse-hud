@@ -37,6 +37,53 @@ def choose_device(name: str) -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
+def assess_research_quality_gate(metrics: dict[str, Any]) -> dict[str, Any]:
+    """Preliminary image-quality gate; deliberately not an Android/production release gate."""
+    requirements = {
+        "minimum_independent_scenes": 100,
+        "minimum_psnr_gain_db": 0.05,
+        "minimum_mean_ssim_gain": 0.0,
+        "minimum_p10_scene_psnr_gain_db": -0.50,
+        "minimum_p10_scene_ssim_gain": -0.02,
+        "maximum_tile_regression_fraction": 0.25,
+    }
+    scenes = metrics.get("scenes_evaluated")
+    if isinstance(scenes, bool) or not isinstance(scenes, int) or scenes < 0:
+        raise ValueError("scenes_evaluated must be a non-negative integer.")
+    values = {
+        "psnr_gain_over_noisy_db": metrics.get("psnr_gain_over_noisy_db"),
+        "mean_ssim_gain": metrics.get("mean_ssim_gain"),
+        "p10_scene_psnr_gain_db": metrics.get("p10_scene_psnr_gain_db"),
+        "p10_scene_ssim_gain": metrics.get("p10_scene_ssim_gain"),
+        "tile_psnr_regression_fraction": metrics.get("tile_psnr_regression_fraction"),
+    }
+    for name, value in values.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value):
+            raise ValueError(f"{name} must be a finite measured value.")
+    if not 0.0 <= float(values["tile_psnr_regression_fraction"]) <= 1.0:
+        raise ValueError("tile_psnr_regression_fraction must be in [0,1].")
+
+    reasons = []
+    if scenes < requirements["minimum_independent_scenes"]:
+        reasons.append("INSUFFICIENT_INDEPENDENT_SCENES")
+    if values["psnr_gain_over_noisy_db"] < requirements["minimum_psnr_gain_db"]:
+        reasons.append("PSNR_GAIN_BELOW_THRESHOLD")
+    if values["mean_ssim_gain"] < requirements["minimum_mean_ssim_gain"]:
+        reasons.append("MEAN_SSIM_REGRESSION")
+    if values["p10_scene_psnr_gain_db"] < requirements["minimum_p10_scene_psnr_gain_db"]:
+        reasons.append("LOWER_TAIL_SCENE_PSNR_REGRESSION")
+    if values["p10_scene_ssim_gain"] < requirements["minimum_p10_scene_ssim_gain"]:
+        reasons.append("LOWER_TAIL_SCENE_SSIM_REGRESSION")
+    if values["tile_psnr_regression_fraction"] > requirements["maximum_tile_regression_fraction"]:
+        reasons.append("TOO_MANY_TILE_REGRESSIONS")
+    return {
+        "status": "RESEARCH_QUALITY_PASS" if not reasons else "REJECTED",
+        "requirements": requirements,
+        "reasons": reasons,
+        "is_release_gate": False,
+    }
+
+
 def ssim_per_image(prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """Return one channel-averaged SSIM value per NCHW image in [0,1] range."""
     if prediction.shape != target.shape or prediction.ndim != 4 or prediction.shape[1] != 3:
@@ -220,7 +267,17 @@ def evaluate_checkpoint(
         "promotion_status": "NOT_PROMOTABLE_MISSING_LPIPS_AND_ANDROID_BENCHMARK",
         "scenes": scene_rows,
     }
-    source_commit = __import__("os").environ.get("GITHUB_SHA", "LOCAL_UNPINNED")
+    research_gate = assess_research_quality_gate({
+        "scenes_evaluated": len(scene_rows),
+        "psnr_gain_over_noisy_db": model_psnr - baseline_psnr,
+        "mean_ssim_gain": metrics["mean_ssim_gain"],
+        "p10_scene_psnr_gain_db": metrics["p10_scene_psnr_gain_db"],
+        "p10_scene_ssim_gain": metrics["p10_scene_ssim_gain"],
+        "tile_psnr_regression_fraction": metrics["tile_psnr_regression_fraction"],
+    })
+    metrics["research_quality_gate"] = research_gate
+    metrics["release_gate_status"] = "NOT_PROMOTABLE_MISSING_LPIPS_AND_ANDROID_BENCHMARK"
+        source_commit = __import__("os").environ.get("GITHUB_SHA", "LOCAL_UNPINNED")
     experiment_id = (
         f"pulse-rtx-neural-test-v{MODEL_ARCHITECTURE_VERSION}-"
         f"{checkpoint_hash[:12]}-{metrics['dataset_manifest_sha256'][:12]}-{source_commit[:7]}"
@@ -249,6 +306,7 @@ def evaluate_checkpoint(
     }
     ledger_gate = {
         "status": "NOT_PROMOTABLE_MISSING_LPIPS_AND_ANDROID_BENCHMARK",
+        "research_quality_gate": research_gate,
         "reason": (
             "Independent image-quality scores were measured, but LPIPS and real Android "
             "latency/memory evidence are not present."
