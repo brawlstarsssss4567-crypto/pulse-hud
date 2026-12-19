@@ -49,6 +49,9 @@ def _load_manifest(path: Path) -> dict[str, Any]:
     peak = payload.get("radiance_peak")
     if isinstance(peak, bool) or not isinstance(peak, (int, float)) or not math.isfinite(float(peak)) or float(peak) <= 0:
         raise RuntimeError("radiance_peak must be a positive finite number.")
+    depth_far = payload.get("depth_far")
+    if isinstance(depth_far, bool) or not isinstance(depth_far, (int, float)) or not math.isfinite(float(depth_far)) or float(depth_far) <= 0:
+        raise RuntimeError("depth_far must be a positive finite number.")
     if payload.get("guide_order") != [
         "noisy_color.rgb", "linear_depth.r", "view_normals.xyz", "diffuse_albedo.rgb"
     ]:
@@ -206,6 +209,7 @@ def audit_rt_denoise_dataset(data_root: Path) -> dict[str, Any]:
         "pipeline": manifest["pipeline"],
         "manifest_sha256": sha256_file(manifest_path),
         "radiance_peak": radiance_peak,
+        "depth_far": float(manifest["depth_far"]),
         "tile_size": tile_size,
         "train_tiles": split_counts["train"],
         "validation_tiles": split_counts["validation"],
