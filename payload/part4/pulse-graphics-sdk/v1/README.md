@@ -53,3 +53,10 @@ The integration directories are versioned boundary examples. A real engine plugi
 - The fixed inference interface is RGB FP32 NCHW 64x64 to 128x128. Renderer-owned code can access the loaded native session; per-frame tile inference is intentionally not proxied through JavaScript.
 - No trained PULSE model package is bundled yet. The included PyTorch training/export/signing pipeline requires an owned/licensed dataset and a real training run.
 - The Vulkan ray-query shader is compiled and SPIR-V-validated by CI, but there is no native Vulkan render-graph/TLAS dispatch in the app shell.
+
+
+## Thermal and memory safety
+
+- On Android 10+, thermal status is checked before model staging; SEVERE/CRITICAL blocks loading.
+- Before opening the ONNX session, Android low-memory state and available RAM are checked. The loader reserves twice the model file size plus 128 MiB of headroom.
+- Graphics Lab surfaces thermal and memory block reasons so a failed load is not misreported as an inference-provider failure.
