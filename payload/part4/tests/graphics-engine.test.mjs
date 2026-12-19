@@ -19,6 +19,22 @@ test('ONNX Runtime Android dependency and native signed-model runner are wired',
   assert.ok(capabilities.includes('PulseGraphicsInferenceRuntime.readCapabilities'));
 });
 
+test('Native signed-model lifecycle is reachable from Graphics Lab', async () => {
+  const apply = await read('../payload/part4/apply-part4.mjs');
+  const native = await read('native/android/PulseGraphicsInferenceRuntime.java');
+  const lab = await read('www/js/graphics/pulse-graphics-lab.js');
+  assert.ok(apply.includes('loadGraphicsModel(PluginCall call)'));
+  assert.ok(apply.includes('unloadGraphicsModel(PluginCall call)'));
+  assert.ok(apply.includes('loadModel: () => native.loadGraphicsModel()'));
+  assert.ok(native.includes('public static synchronized JSObject loadModel'));
+  assert.ok(native.includes('public static synchronized JSObject unloadModel'));
+  assert.ok(native.includes('getLoadedModel()'));
+  assert.ok(lab.includes('function renderModelState()'));
+  assert.ok(lab.includes('function loadModel()'));
+  assert.ok(lab.includes('function unloadModel()'));
+  assert.ok(lab.includes('pulseGraphicsModelLoad'));
+});
+
 test('PULSE reconstruction training, ONNX export and signing pipeline is present', async () => {
   const training = await read('../payload/part4/training/train_pulse_sr.py');
   const exporter = await read('../payload/part4/training/export_model.py');
