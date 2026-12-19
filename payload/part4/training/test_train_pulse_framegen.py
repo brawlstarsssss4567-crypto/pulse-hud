@@ -163,6 +163,9 @@ class FrameGenerationDatasetTests(unittest.TestCase):
             self.assertTrue((output / "best.pt").is_file())
             self.assertTrue((output / "last_training_state.pt").is_file())
             report = json.loads((output / "training_metrics.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["model"], "PULSEFrameInterpolationNet-v2")
+            self.assertEqual(report["model_architecture_version"], 2)
+            self.assertEqual(report["model_abi"], "PULSE_FRAMEGEN_PAIR_128X128_MOTION_COMPENSATED")
             self.assertEqual(report["status"], "EXPERIMENTAL_TRAINING_ONLY")
             self.assertFalse(report["android_package_eligible"])
             self.assertEqual(report["epochs"], 1)
@@ -218,6 +221,8 @@ class FrameGenerationDatasetTests(unittest.TestCase):
                 main()
             checkpoint_path = output / "last_training_state.pt"
             checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+            self.assertEqual(checkpoint["schema_version"], 3)
+            self.assertEqual(checkpoint["model_architecture_version"], 2)
             self.assertEqual(checkpoint["epoch"], 1)
             self.assertEqual(checkpoint["epochs_planned"], 2)
             with patch("sys.argv", common + ["--resume", str(checkpoint_path)]):
