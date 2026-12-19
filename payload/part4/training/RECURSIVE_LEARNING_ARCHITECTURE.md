@@ -30,3 +30,12 @@ The controller uses only Python's standard library. The ledger is local JSONL an
 ## Current implementation scope
 
 The recursive_learning module provides deterministic train-only active-sample ranking, provenance/split-leakage validation, independent candidate-vs-incumbent evaluation, and experiment records. Trainer integration is staged separately so existing SR v3 and FrameGen v2 runs are not disrupted by the first control-plane commit.
+
+
+## SR active-learning integration
+
+PULSE x2 now uses a prioritized replay sampler during training. Each epoch first visits every training tile exactly once, preserving full dataset coverage. After a two-epoch warm-up, an additional 10% replay set is sampled with replacement according to an exponential moving average of per-tile training MSE. The replay pool is disabled until real training errors have been observed.
+
+The sampler state (per-tile MSE EMA, observed mask, current epoch, and sampler configuration) is stored in the resumable training checkpoint. It is restored on an unchanged dataset. On an audited append-only dataset extension, per-tile priorities are reset because the sorted tile-to-index mapping may have changed; the model and optimizer resume state remain intact.
+
+The trainer exports replay count, tile coverage, and active-learning state metadata. Every completed SR run also appends a record to `experiment_ledger.jsonl` with the checkpoint SHA-256, dataset audit fingerprint, configuration, and validation score. The ledger marks the result as pending independent benchmark; validation PSNR alone cannot promote a model.
