@@ -61,9 +61,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "data_root=$RUNNER_TEMP/pulse-rtx-neural-data" >> "$GITHUB_OUTPUT"
-          echo "artifact_root=$RUNNER_TEMP/pulse-rtx-neural-artifacts" >> "$GITHUB_OUTPUT"
-          echo "workspace=$RUNNER_TEMP/pulse-rtx-blender-scenes" >> "$GITHUB_OUTPUT"
+          {
+            echo "data_root=$RUNNER_TEMP/pulse-rtx-neural-data"
+            echo "artifact_root=$RUNNER_TEMP/pulse-rtx-neural-artifacts"
+            echo "workspace=$RUNNER_TEMP/pulse-rtx-blender-scenes"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Install Blender and inspect bundled Python
         shell: bash
