@@ -63,6 +63,7 @@ class RTDenoiseDatasetAuditTests(unittest.TestCase):
             "tile_size": 64,
             "radiance_encoding": "linear_rgb_float32",
             "radiance_peak": 16.0,
+            "depth_far": 1000.0,
             "guide_order": [
                 "noisy_color.rgb", "linear_depth.r", "view_normals.xyz", "diffuse_albedo.rgb"
             ],
