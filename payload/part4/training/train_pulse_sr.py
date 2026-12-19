@@ -18,6 +18,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
+from active_learning_sampler import ActiveLearningReplaySampler
 from audit_dataset import audit_dataset
 from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
 
@@ -31,11 +32,13 @@ class HighResolutionPatches(Dataset):
         training: bool,
         max_images: int = 0,
         already_audited: bool = False,
+        return_index: bool = False,
     ) -> None:
         if max_images < 0:
             raise ValueError("max_images cannot be negative")
         self.files = sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_EXTENSIONS)
         self.training = training
+        self.return_index = bool(return_index)
         if not self.files:
             raise RuntimeError(f"No supported images found in {folder}")
         if already_audited:
@@ -76,7 +79,8 @@ class HighResolutionPatches(Dataset):
             if self.training and random.random() < 0.5:
                 patch = patch.transpose(Image.Transpose.ROTATE_90)
             array = np.asarray(patch, dtype=np.float32).copy() / 255.0
-        return torch.from_numpy(array).permute(2, 0, 1).contiguous()
+        tensor = torch.from_numpy(array).permute(2, 0, 1).contiguous()
+        return (tensor, index) if self.return_index else tensor
 
 
 def edge_loss(prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
@@ -391,6 +395,13 @@ def main() -> None:
     )
     parser.add_argument("--max-train-images", type=int, default=0)
     parser.add_argument("--max-validation-images", type=int, default=0)
+    parser.add_argument(
+        "--active-learning-replay-fraction", type=float, default=0.10,
+        help="Extra hard-tile replay per epoch as a fraction of the training set; 0 disables replay.",
+    )
+    parser.add_argument("--active-learning-warmup-epochs", type=int, default=2)
+    parser.add_argument("--active-learning-ema-decay", type=float, default=0.90)
+    parser.add_argument("--active-learning-difficulty-power", type=float, default=1.0)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--amp", action="store_true", help="Use CUDA FP16 autocast and gradient scaling.")
@@ -419,6 +430,10 @@ def main() -> None:
         or not 0.0 <= args.ema_decay < 1.0
         or args.max_train_images < 0
         or args.max_validation_images < 0
+        or not 0.0 <= args.active_learning_replay_fraction <= 1.0
+        or args.active_learning_warmup_epochs < 0
+        or not 0.0 <= args.active_learning_ema_decay < 1.0
+        or not 0.0 < args.active_learning_difficulty_power <= 4.0
         or args.num_workers < 0
         or args.log_every_steps < 1
     ):
@@ -453,7 +468,8 @@ def main() -> None:
         sample_unit = str(ingestion.get("training", {}).get("sample_unit", "LUCID_TILE"))
 
     train_data = HighResolutionPatches(
-        args.data / "train", training=True, max_images=args.max_train_images, already_audited=True
+        args.data / "train", training=True, max_images=args.max_train_images,
+        already_audited=True, return_index=True
     )
     val_data = HighResolutionPatches(
         args.data / "val", training=False, max_images=args.max_validation_images, already_audited=True
@@ -469,9 +485,17 @@ def main() -> None:
         loader_options["prefetch_factor"] = 2
     train_generator = torch.Generator()
     train_generator.manual_seed(args.seed)
+    train_sampler = ActiveLearningReplaySampler(
+        len(train_data),
+        replay_fraction=args.active_learning_replay_fraction,
+        warmup_epochs=args.active_learning_warmup_epochs,
+        ema_decay=args.active_learning_ema_decay,
+        difficulty_power=args.active_learning_difficulty_power,
+        generator=train_generator,
+    )
     train_loader = DataLoader(
         train_data,
-        shuffle=True,
+        sampler=train_sampler,
         generator=train_generator,
         **loader_options,
     )
@@ -530,6 +554,18 @@ def main() -> None:
                     "Resume checkpoint belongs to a different dataset. Only an audited append-only extension "
                     "with unchanged validation images can be resumed."
                 )
+        saved_active_config = saved.get("active_learning_config")
+        if saved_active_config is not None and saved_active_config != train_sampler.config:
+            parser.error(
+                "Resume must preserve active-learning configuration "
+                f"({saved_active_config}); requested {train_sampler.config}."
+            )
+        saved_sampler_state = saved.get("active_learning_sampler_state")
+        if saved_sampler_state is not None:
+            try:
+                train_sampler.load_state_dict(saved_sampler_state)
+            except (TypeError, ValueError) as error:
+                parser.error(f"Cannot restore active-learning sampler: {error}")
         model.load_state_dict(saved["model_state_dict"], strict=True)
         # Legacy checkpoints used mixed synthetic degradations; changing the
         # degradation distribution mid-run would make the resumed schedule incomparable.
@@ -600,19 +636,24 @@ def main() -> None:
     audit_path.write_text(audit_payload, encoding="utf-8")
 
     for epoch in range(start_epoch, args.epochs + 1):
+        train_sampler.set_epoch(epoch)
         model.train()
+        epoch_error_sum = torch.zeros(len(train_data), dtype=torch.float32, device=device)
+        epoch_error_count = torch.zeros(len(train_data), dtype=torch.float32, device=device)
         train_total = 0.0
         mse_total = 0.0
         samples_seen = 0
-        for step, target in enumerate(train_loader, start=1):
+        for step, batch in enumerate(train_loader, start=1):
+            target, sample_indices = batch
             target = target.to(device, non_blocking=pin_memory, memory_format=memory_format)
+            sample_indices = sample_indices.to(device=device, dtype=torch.long, non_blocking=pin_memory)
             batch_samples = int(target.shape[0])
             window_samples, should_optimizer_step = gradient_accumulation_window(
                 step,
                 len(train_loader),
                 args.gradient_accumulation_steps,
                 args.batch_size,
-                len(train_data),
+                len(train_sampler),
             )
             if (step - 1) % args.gradient_accumulation_steps == 0:
                 optimizer.zero_grad(set_to_none=True)
@@ -623,7 +664,10 @@ def main() -> None:
                 prediction_fp32 = prediction.float()
                 target_fp32 = target.float()
                 l1 = F.l1_loss(prediction_fp32, target_fp32)
-                mse = F.mse_loss(prediction_fp32, target_fp32)
+                per_sample_mse = F.mse_loss(
+                    prediction_fp32, target_fp32, reduction="none"
+                ).mean(dim=(1, 2, 3))
+                mse = per_sample_mse.mean()
                 edges = edge_loss(prediction_fp32, target_fp32)
                 loss = combine_training_losses(
                     l1, mse, edges, args.loss_profile, args.mse_weight, args.edge_weight
@@ -640,6 +684,8 @@ def main() -> None:
                 # Only advance EMA when the live optimizer step was accepted.
                 if scaler.get_scale() >= scale_before_step:
                     update_ema(ema_model, model, args.ema_decay)
+            epoch_error_sum.index_add_(0, sample_indices, per_sample_mse.detach())
+            epoch_error_count.index_add_(0, sample_indices, torch.ones_like(per_sample_mse))
             train_total += float(loss.detach().item()) * batch_samples
             mse_total += float(mse.detach().item()) * batch_samples
             samples_seen += batch_samples
@@ -658,6 +704,11 @@ def main() -> None:
                     flush=True,
                 )
 
+        observed_indices = torch.nonzero(epoch_error_count > 0, as_tuple=False).flatten()
+        if observed_indices.numel():
+            observed_errors = epoch_error_sum[observed_indices] / epoch_error_count[observed_indices]
+            train_sampler.update(observed_indices.detach().cpu(), observed_errors.detach().cpu())
+        sampling_stats = dict(train_sampler.last_epoch_stats)
         raw_val_l1, raw_val_psnr = validate(model, val_loader, device, memory_format)
         ema_val_l1, ema_val_psnr = validate(ema_model, val_loader, device, memory_format)
         if ema_val_psnr > raw_val_psnr:
@@ -680,6 +731,11 @@ def main() -> None:
             "selected_validation_weights": selected_model_source,
             "validation_l1": val_l1,
             "validation_psnr_db": val_psnr,
+            "training_draws": samples_seen,
+            "active_learning_replay_draws": int(sampling_stats.get("replay_draw_count", 0)),
+            "active_learning_observed_tiles": int(train_sampler.observed.sum().item()),
+            "active_learning_coverage_fraction": float(train_sampler.observed.float().mean().item()),
+            "active_learning_replay_enabled": bool(sampling_stats.get("replay_enabled", False)),
         }
         history.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -713,6 +769,8 @@ def main() -> None:
             "best_validation_psnr_db": best_psnr,
             "history": history,
             "dataset_audit_sha256": audit_hash,
+            "active_learning_config": train_sampler.config,
+            "active_learning_sampler_state": train_sampler.state_dict(),
             "train_images_audited": audit["train_images"],
             "validation_content_sha256": audit["validation_content_sha256"],
             "python_rng_state": random.getstate(),
@@ -749,6 +807,8 @@ def main() -> None:
             "degradation_profile": args.degradation_profile,
             "loss_profile": args.loss_profile,
             "ema_decay": args.ema_decay,
+            "active_learning_config": train_sampler.config,
+            "active_learning_last_epoch": sampling_stats,
             "best_validation_model": best_model_source,
         }
         (args.output / "training_metrics.json").write_text(
@@ -786,6 +846,9 @@ def main() -> None:
         "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
         "gradient_checkpointing": args.gradient_checkpointing,
         "ema_decay": args.ema_decay,
+        "active_learning_config": train_sampler.config,
+        "active_learning_sampler_state": train_sampler.state_dict(),
+        "active_learning_last_epoch": dict(train_sampler.last_epoch_stats),
         "best_validation_model": best_model_source,
     }
     (args.output / "training_metrics.json").write_text(
