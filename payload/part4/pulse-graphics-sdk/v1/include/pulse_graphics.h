@@ -113,8 +113,9 @@ inline Availability evaluateFeature(Feature feature,
                 && inputs.hasHistory && inputs.hasPreviousFrame && inputs.hasNextFrame && caps.framePacing
                 ? Availability::Experimental : Availability::MissingInputs;
         case Feature::Denoising:
-        case Feature::ScreenSpaceAo:
             return inputs.hasDepth ? Availability::Experimental : Availability::MissingInputs;
+        case Feature::ScreenSpaceAo:
+            return inputs.hasDepth && inputs.hasNormals ? Availability::Experimental : Availability::MissingInputs;
         case Feature::ScreenSpaceReflections:
         case Feature::ScreenSpaceGi:
         case Feature::ScreenSpaceContactShadows:

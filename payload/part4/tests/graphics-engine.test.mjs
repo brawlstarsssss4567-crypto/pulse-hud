@@ -111,6 +111,8 @@ test('runtime feature gating requires reverse motion, pacing, normals and accele
   assert.equal(sdk.resolveFeature('frame_generation', caps, full), 'MISSING_RENDER_INPUTS');
   caps.framePacing = true;
   assert.equal(sdk.resolveFeature('screen_space_reflections', caps, { ...full, normals: false }), 'MISSING_RENDER_INPUTS');
+  assert.equal(sdk.resolveFeature('screen_space_ao', caps, { ...full, normals: false }), 'MISSING_RENDER_INPUTS');
+  assert.equal(sdk.resolveFeature('screen_space_ao', caps, full), 'EXPERIMENTAL');
   assert.equal(sdk.resolveFeature('screen_space_gi', caps, full), 'EXPERIMENTAL');
   assert.equal(sdk.resolveFeature('screen_space_contact_shadows', caps, { ...full, depth: false }), 'MISSING_RENDER_INPUTS');
   caps.accelerationStructures = false;

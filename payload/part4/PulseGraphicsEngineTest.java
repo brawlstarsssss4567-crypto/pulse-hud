@@ -45,10 +45,14 @@ public final class PulseGraphicsEngineTest {
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.DENOISING,caps,inputs)),"denoising depth");
         inputs.hasDepth=true; inputs.hasNormals=false;
         check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SCREEN_SPACE_AO,caps,inputs)),"AO normals");
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SCREEN_SPACE_GI,caps,inputs)),"GI normals");
         check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SCREEN_SPACE_CONTACT_SHADOWS,caps,inputs)),"shadow normals");
         inputs.hasNormals=true;
+        check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SCREEN_SPACE_AO,caps,inputs)),"AO inputs ready");
         check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SCREEN_SPACE_GI,caps,inputs)),"GI input ready");
         check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(

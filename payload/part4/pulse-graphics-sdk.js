@@ -52,8 +52,9 @@
         && data.previousFrame && data.nextFrame && caps.framePacing
         ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
     }
-    if (feature === 'denoising' || feature === 'screen_space_ao') {
-      return data.depth ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
+    if (feature === 'denoising') return data.depth ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
+    if (feature === 'screen_space_ao') {
+      return data.depth && data.normals ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
     }
     if (feature === 'screen_space_reflections' || feature === 'screen_space_gi'
       || feature === 'screen_space_contact_shadows') {
