@@ -35,7 +35,7 @@ int main() {
     caps.providers[2] = {true, true, true, true, 64ull * 1024ull * 1024ull};
     InferencePolicy policy;
     auto selected = selectInferenceBackend(caps, model, policy);
-    assert(selected.status == RuntimeStatus::Ready && selected.backend == Backend::Npu);
+    assert(selected.status == RuntimeStatus::Ready && selected.backend == Backend::Nnapi);
     policy.thermal = ThermalTier::Severe;
     assert(selectInferenceBackend(caps, model, policy).status == RuntimeStatus::ThermalBlocked);
     policy.thermal = ThermalTier::Nominal;
