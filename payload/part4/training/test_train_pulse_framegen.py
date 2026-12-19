@@ -109,6 +109,19 @@ class FrameGenerationDatasetTests(unittest.TestCase):
             self.assertEqual(tuple(frame2.shape), (3, 128, 128))
             self.assertFalse((frame0 == frame2).all())
 
+    def test_training_triplet_dataset_can_return_sample_index(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            indexed = VideoFrameTriplets(root / "train", patch_size=128, training=True, return_index=True)
+            frame0, target, frame2, index = indexed[0]
+            self.assertEqual(index, 0)
+            self.assertEqual(tuple(frame0.shape), (3, 128, 128))
+            self.assertEqual(tuple(target.shape), (3, 128, 128))
+            self.assertEqual(tuple(frame2.shape), (3, 128, 128))
+            plain = VideoFrameTriplets(root / "train", patch_size=128, training=False)
+            self.assertEqual(len(plain[0]), 3)
+
     def test_requires_source_manifest_for_leakage_safe_training(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
