@@ -152,3 +152,39 @@ This is a training-schedule improvement, not a guaranteed PSNR increase. Its val
 ### FrameGen active-learning integration
 
 FrameGen uses the same sampler over source-isolated frame triplets. The base pass covers every triplet once; after warm-up, an additional replay pool is weighted by per-triplet motion-weighted reconstruction MSE. The replay therefore focuses on difficult moving content without dropping any training triplet. Per-triplet error EMA, observed masks and sampler configuration are saved in the FrameGen resume checkpoint. The validation loader remains sequential and is never used to assign training priorities.
+
+
+## RTX Neural Denoiser v1 — paired path-traced render training
+
+The RTX Neural track is separate from natural-image SR and video FrameGen. It consumes renderer-aligned noisy radiance plus G-buffer guides and predicts clean linear RGB radiance.
+
+### Tile ABI
+
+Each NPZ tile is exactly 64×64 and contains only five float32 arrays:
+
+| Array | Shape | Meaning |
+|---|---:|---|
+| noisy_color | 64×64×3 | Low-sample linear RGB radiance |
+| clean_color | 64×64×3 | Higher-sample linear RGB reference |
+| linear_depth | 64×64×1 | Normalized positive view depth |
+| view_normals | 64×64×3 | Signed view-space normal |
+| diffuse_albedo | 64×64×3 | Albedo guide normalized to [0,1] |
+
+The model input channel order is noisy RGB, depth, normals XYZ, albedo RGB (10 channels); output is clean RGB at the same 64×64 resolution. Radiance values are divided by the manifest's radiance_peak before model input/target. This keeps the network's numerical range predictable while preserving the original peak metadata.
+
+### Dataset provenance and split safety
+
+The example manifest describes the schema; its placeholder rights fields and hashes are deliberately invalid and must not be used as a dataset. A real manifest must include at least one train, validation and independent test scene. Each scene records the source scene hash/group, license, attribution, training/commercial-use attestations, render engine/version, noisy SPP, clean-reference SPP and exact tile hashes.
+
+The audit rejects missing rights, reused tile content, invalid/non-finite arrays, wrong shapes, mismatched hashes, path traversal, and a source scene appearing in more than one split. The trainer audits the test split but never loads its tiles. The independent test split must only be opened by a separate final evaluator after training is frozen.
+
+### Training
+
+Run from the training directory after the render dataset has been prepared:
+
+    python audit_rt_denoise_dataset.py --data PATH_TO_RENDER_DATASET
+    python train_pulse_neural_denoiser.py --data PATH_TO_RENDER_DATASET --output artifacts/rtx-neural --epochs 30 --batch-size 8 --device auto
+
+The trainer uses the same full-coverage + prioritized replay policy as SR and FrameGen: every training tile is visited once per epoch, then an extra 10% hard-tile replay pool is introduced after two warm-up epochs. Per-tile training MSE priorities are checkpointed. Validation only selects checkpoints; it cannot establish independent-test readiness. Each run appends a PENDING_INDEPENDENT_TEST record to experiment_ledger.jsonl.
+
+This track is an experimental neural reconstruction model, not yet integrated into the Android runtime and not a production RTX feature. A valid paired render corpus still has to be created and audited before training can begin.
