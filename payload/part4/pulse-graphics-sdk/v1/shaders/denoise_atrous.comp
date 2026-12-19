@@ -38,11 +38,6 @@ void main() {
         return;
     }
 
-    vec4 centerColor = texelFetch(noisyColor, pixel, 0);
-    if (!finite4(centerColor)) {
-        centerColor = vec4(0.0);
-    }
-
     ivec2 colorExtent = textureSize(noisyColor, 0);
     ivec2 depthExtent = textureSize(linearDepth, 0);
     ivec2 normalExtent = textureSize(viewNormals, 0);
@@ -54,8 +49,13 @@ void main() {
         && all(equal(normalExtent, outputExtent))
         && all(equal(albedoExtent, outputExtent));
     if (!resourcesMatch) {
-        imageStore(cleanColor, pixel, centerColor);
+        imageStore(cleanColor, pixel, vec4(0.0));
         return;
+    }
+
+    vec4 centerColor = texelFetch(noisyColor, pixel, 0);
+    if (!finite4(centerColor)) {
+        centerColor = vec4(0.0);
     }
 
     float centerDepth = texelFetch(linearDepth, pixel, 0).r;
