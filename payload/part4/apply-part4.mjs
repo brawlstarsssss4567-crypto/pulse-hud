@@ -28,74 +28,8 @@ for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilitie
 }
 
 let plugin = await read('native/android/PulseTelemetryPlugin.java');
-plugin = replaceOnce(plugin, '    @PluginMethod public void getGraphicsModelState(PluginCall call) {
-        call.resolve(PulseGraphicsInferenceRuntime.getModelState());
-    }
-
-    @PluginMethod public void loadGraphicsModel(PluginCall call) {
-        final android.content.Context appContext = getContext().getApplicationContext();
-        Thread loader = new Thread(() -> {
-            JSObject result = PulseGraphicsInferenceRuntime.loadModel(appContext);
-            call.resolve(result);
-        }, "PulseGraphicsModelLoad");
-        loader.start();
-    }
-
-    @PluginMethod public void unloadGraphicsModel(PluginCall call) {
-        call.resolve(PulseGraphicsInferenceRuntime.unloadModel());
-    }
-
-    @PluginMethod public void requestUsageAccess(PluginCall call) {',
-  `    @PluginMethod public void getGraphicsCapabilities(PluginCall call) {
-        call.resolve(PulseGraphicsAndroidCapabilities.read(getContext()));
-    }
-
-    @PluginMethod public void getGraphicsState(PluginCall call) {
-        android.content.SharedPreferences prefs = getContext().getSharedPreferences(
-            PulseProfileEngine.PREFS, android.content.Context.MODE_PRIVATE);
-        JSObject result = new JSObject();
-        result.put("apiVersion", 1);
-        result.put("mode", PulseGraphicsEngine.normalizeMode(
-            prefs.getString(PulseGraphicsEngine.KEY_MODE, PulseGraphicsEngine.DEFAULT_MODE)));
-        result.put("spatialReconstruction", prefs.getBoolean(PulseGraphicsEngine.KEY_SPATIAL, false));
-        result.put("temporalReconstruction", prefs.getBoolean(PulseGraphicsEngine.KEY_TEMPORAL, false));
-        result.put("frameGeneration", prefs.getBoolean(PulseGraphicsEngine.KEY_FRAME_GENERATION, false));
-        result.put("denoising", prefs.getBoolean(PulseGraphicsEngine.KEY_DENOISING, false));
-        result.put("screenSpaceEffects", prefs.getBoolean(PulseGraphicsEngine.KEY_SCREEN_SPACE, false));
-        result.put("hardwareRayTracing", prefs.getBoolean(PulseGraphicsEngine.KEY_HARDWARE_RT, false));
-        result.put("rendererIntegrated", false);
-        result.put("renderTargetsConnected", false);
-        result.put("status", PulseGraphicsEngine.STATUS_REQUIRES_RENDERER);
-        call.resolve(result);
-    }
-
-    @PluginMethod public void setGraphicsMode(PluginCall call) {
-        String mode = call.getString("mode", PulseGraphicsEngine.DEFAULT_MODE);
-        if (!PulseGraphicsEngine.isValidMode(mode)) {
-            call.reject("Неизвестный режим PULSE Graphics", "INVALID_GRAPHICS_MODE");
-            return;
-        }
-        android.content.SharedPreferences prefs = getContext().getSharedPreferences(
-            PulseProfileEngine.PREFS, android.content.Context.MODE_PRIVATE);
-        boolean saved = prefs.edit()
-            .putString(PulseGraphicsEngine.KEY_MODE, mode)
-            .putBoolean(PulseGraphicsEngine.KEY_SPATIAL, call.getBoolean("spatialReconstruction", false))
-            .putBoolean(PulseGraphicsEngine.KEY_TEMPORAL, call.getBoolean("temporalReconstruction", false))
-            .putBoolean(PulseGraphicsEngine.KEY_FRAME_GENERATION, call.getBoolean("frameGeneration", false))
-            .putBoolean(PulseGraphicsEngine.KEY_DENOISING, call.getBoolean("denoising", false))
-            .putBoolean(PulseGraphicsEngine.KEY_SCREEN_SPACE, call.getBoolean("screenSpaceEffects", false))
-            .putBoolean(PulseGraphicsEngine.KEY_HARDWARE_RT, call.getBoolean("hardwareRayTracing", false))
-            .commit();
-        JSObject result = new JSObject();
-        result.put("saved", saved);
-        result.put("mode", mode);
-        result.put("rendererIntegrated", false);
-        result.put("status", PulseGraphicsEngine.STATUS_REQUIRES_RENDERER);
-        call.resolve(result);
-    }
-
-    @PluginMethod public void requestUsageAccess(PluginCall call) {`,
-  'graphics native bridge methods');
+const graphicsPluginMethods = "    @PluginMethod public void getGraphicsCapabilities(PluginCall call) {\n        call.resolve(PulseGraphicsAndroidCapabilities.read(getContext()));\n    }\n\n    @PluginMethod public void getGraphicsState(PluginCall call) {\n        android.content.SharedPreferences prefs = getContext().getSharedPreferences(\n            PulseProfileEngine.PREFS, android.content.Context.MODE_PRIVATE);\n        JSObject result = new JSObject();\n        result.put(\"apiVersion\", 1);\n        result.put(\"mode\", PulseGraphicsEngine.normalizeMode(\n            prefs.getString(PulseGraphicsEngine.KEY_MODE, PulseGraphicsEngine.DEFAULT_MODE)));\n        result.put(\"spatialReconstruction\", prefs.getBoolean(PulseGraphicsEngine.KEY_SPATIAL, false));\n        result.put(\"temporalReconstruction\", prefs.getBoolean(PulseGraphicsEngine.KEY_TEMPORAL, false));\n        result.put(\"frameGeneration\", prefs.getBoolean(PulseGraphicsEngine.KEY_FRAME_GENERATION, false));\n        result.put(\"denoising\", prefs.getBoolean(PulseGraphicsEngine.KEY_DENOISING, false));\n        result.put(\"screenSpaceEffects\", prefs.getBoolean(PulseGraphicsEngine.KEY_SCREEN_SPACE, false));\n        result.put(\"hardwareRayTracing\", prefs.getBoolean(PulseGraphicsEngine.KEY_HARDWARE_RT, false));\n        result.put(\"rendererIntegrated\", false);\n        result.put(\"renderTargetsConnected\", false);\n        result.put(\"status\", PulseGraphicsEngine.STATUS_REQUIRES_RENDERER);\n        call.resolve(result);\n    }\n\n    @PluginMethod public void setGraphicsMode(PluginCall call) {\n        String mode = call.getString(\"mode\", PulseGraphicsEngine.DEFAULT_MODE);\n        if (!PulseGraphicsEngine.isValidMode(mode)) {\n            call.reject(\"Неизвестный режим PULSE Graphics\", \"INVALID_GRAPHICS_MODE\");\n            return;\n        }\n        android.content.SharedPreferences prefs = getContext().getSharedPreferences(\n            PulseProfileEngine.PREFS, android.content.Context.MODE_PRIVATE);\n        boolean saved = prefs.edit()\n            .putString(PulseGraphicsEngine.KEY_MODE, mode)\n            .putBoolean(PulseGraphicsEngine.KEY_SPATIAL, call.getBoolean(\"spatialReconstruction\", false))\n            .putBoolean(PulseGraphicsEngine.KEY_TEMPORAL, call.getBoolean(\"temporalReconstruction\", false))\n            .putBoolean(PulseGraphicsEngine.KEY_FRAME_GENERATION, call.getBoolean(\"frameGeneration\", false))\n            .putBoolean(PulseGraphicsEngine.KEY_DENOISING, call.getBoolean(\"denoising\", false))\n            .putBoolean(PulseGraphicsEngine.KEY_SCREEN_SPACE, call.getBoolean(\"screenSpaceEffects\", false))\n            .putBoolean(PulseGraphicsEngine.KEY_HARDWARE_RT, call.getBoolean(\"hardwareRayTracing\", false))\n            .commit();\n        JSObject result = new JSObject();\n        result.put(\"saved\", saved);\n        result.put(\"mode\", mode);\n        result.put(\"rendererIntegrated\", false);\n        result.put(\"status\", PulseGraphicsEngine.STATUS_REQUIRES_RENDERER);\n        call.resolve(result);\n    }\n\n    @PluginMethod public void getGraphicsModelState(PluginCall call) {\n        call.resolve(PulseGraphicsInferenceRuntime.getModelState());\n    }\n\n    @PluginMethod public void loadGraphicsModel(PluginCall call) {\n        final android.content.Context appContext = getContext().getApplicationContext();\n        Thread loader = new Thread(() -> {\n            JSObject result = PulseGraphicsInferenceRuntime.loadModel(appContext);\n            call.resolve(result);\n        }, \"PulseGraphicsModelLoad\");\n        loader.start();\n    }\n\n    @PluginMethod public void unloadGraphicsModel(PluginCall call) {\n        call.resolve(PulseGraphicsInferenceRuntime.unloadModel());\n    }\n\n    @PluginMethod public void requestUsageAccess(PluginCall call) {";
+plugin = replaceOnce(plugin, '    @PluginMethod public void requestUsageAccess(PluginCall call) {', graphicsPluginMethods, 'graphics native bridge methods');
 await write('native/android/PulseTelemetryPlugin.java', plugin);
 
 let installer = await read('scripts/install-native.mjs');
