@@ -1063,7 +1063,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_CREATE: {
         g_main = hwnd;
-        g_backgroundBrush = CreateSolidBrush(RGB(11, 14, 19));
+        g_backgroundBrush = CreateSolidBrush(RGB(10, 13, 18));
         g_editBrush = CreateSolidBrush(RGB(29, 36, 46));
         g_fontBody = CreateFontW(-18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
@@ -1075,7 +1075,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
 
         HWND brand = makeLabel(hwnd, L"PULSE  /  LOCAL TRAINER", ID_BRAND, g_fontBrand);
-        HWND subtitle = makeLabel(hwnd, L"АВТОНОМНОЕ ОБУЧЕНИЕ МОДЕЛИ ВОССТАНОВЛЕНИЯ ИЗОБРАЖЕНИЙ", ID_SUBTITLE, g_fontSmall);
+        HWND subtitle = makeLabel(hwnd, L"ЛОКАЛЬНОЕ ОБУЧЕНИЕ И БИБЛИОТЕКА ИЗОБРАЖЕНИЙ", ID_SUBTITLE, g_fontSmall);
+        g_tabTrain = makeUiControl(hwnd, 0, L"BUTTON", L"ОБУЧЕНИЕ",
+            BS_OWNERDRAW | WS_TABSTOP, ID_TAB_TRAIN, g_fontBody);
+        g_tabLibrary = makeUiControl(hwnd, 0, L"BUTTON", L"БИБЛИОТЕКА ИЗОБРАЖЕНИЙ",
+            BS_OWNERDRAW | WS_TABSTOP, ID_TAB_LIBRARY, g_fontBody);
+
+        // Training page controls.
         HWND dataTitle = makeLabel(hwnd, L"01  ·  ДАННЫЕ ОБУЧЕНИЯ", ID_DATA_TITLE, g_fontHeading);
         g_choose = makeUiControl(hwnd, 0, L"BUTTON", L"ВЫБРАТЬ ФОТО",
             BS_OWNERDRAW | WS_TABSTOP, ID_CHOOSE, g_fontBody);
@@ -1096,10 +1102,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             BS_OWNERDRAW | WS_TABSTOP, ID_STOP, g_fontBody);
         EnableWindow(g_stop, FALSE);
         g_progressText = makeLabel(hwnd, L"ОЖИДАНИЕ · 0%", ID_PROGRESS, g_fontSmall);
-
         HWND logTitle = makeLabel(hwnd, L"03  ·  ЖУРНАЛ ОБУЧЕНИЯ", ID_LOG_TITLE, g_fontHeading);
         g_log = makeUiControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT",
-            L"Готово к работе. Выбери фотографии, затем запусти обучение.\r\n",
+            L"Готово к работе. Выбери фотографии или открой библиотеку изображений.\r\n",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, ID_LOG, g_fontSmall);
 
         HWND statusTitle = makeLabel(hwnd, L"СОСТОЯНИЕ", ID_STATUS_TITLE, g_fontHeading);
@@ -1110,7 +1115,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             BS_OWNERDRAW | WS_TABSTOP, ID_OPEN_FOLDER, g_fontSmall);
 
         HWND syncTitle = makeLabel(hwnd, L"GITHUB SYNC", ID_SYNC_TITLE, g_fontHeading);
-        HWND syncHint = makeLabel(hwnd, L"Отправляй веса и метрики в PULSE. Фотографии не загружаются.",
+        HWND syncHint = makeLabel(hwnd, L"Отправляй веса и метрики в рабочую ветку PULSE. Фотографии не загружаются.",
             ID_SYNC_HINT, g_fontSmall);
         HWND tokenLabel = makeLabel(hwnd, L"FINE-GRAINED TOKEN", ID_TOKEN_LABEL, g_fontSmall);
         g_tokenEdit = makeUiControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT", L"",
@@ -1119,21 +1124,54 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             BS_OWNERDRAW | WS_TABSTOP, ID_SAVE_TOKEN, g_fontSmall);
         HWND tokenHelp = makeUiControl(hwnd, 0, L"BUTTON", L"СОЗДАТЬ ТОКЕН",
             BS_OWNERDRAW | WS_TABSTOP, ID_TOKEN_HELP, g_fontSmall);
-        g_upload = makeUiControl(hwnd, 0, L"BUTTON",
-            L"АВТООТПРАВКА РЕЗУЛЬТАТОВ В GITHUB",
+        g_upload = makeUiControl(hwnd, 0, L"BUTTON", L"АВТООТПРАВКА РЕЗУЛЬТАТОВ В GITHUB",
             BS_AUTOCHECKBOX | BS_OWNERDRAW | WS_TABSTOP, ID_UPLOAD, g_fontSmall);
         g_tokenStatus = makeLabel(hwnd, L"Токен хранится локально в зашифрованном виде Windows.",
             ID_TOKEN_STATUS, g_fontSmall);
+
+        // Image library page. It reads local dataset folders and never downloads
+        // or copies the underlying photographs.
+        HWND libraryTitle = makeLabel(hwnd, L"БИБЛИОТЕКА PULSE", ID_LIBRARY_TITLE, g_fontHeading);
+        HWND libraryHint = makeLabel(hwnd,
+            L"Локальные изображения с миниатюрами. В train доступны данные для обучения; val/test исключены.",
+            ID_LIBRARY_HINT, g_fontSmall);
+        g_libraryFolder = makeUiControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT", L"",
+            ES_AUTOHSCROLL | ES_READONLY | WS_TABSTOP, ID_LIBRARY_FOLDER, g_fontSmall);
+        HWND browseButton = makeUiControl(hwnd, 0, L"BUTTON", L"ВЫБРАТЬ ПАПКУ",
+            BS_OWNERDRAW | WS_TABSTOP, ID_LIBRARY_BROWSE, g_fontSmall);
+        HWND scanButton = makeUiControl(hwnd, 0, L"BUTTON", L"СКАНИРОВАТЬ",
+            BS_OWNERDRAW | WS_TABSTOP, ID_LIBRARY_SCAN, g_fontSmall);
+        g_libraryList = makeUiControl(hwnd, WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
+            LVS_ICON | LVS_AUTOARRANGE | LVS_SHOWSELALWAYS | WS_TABSTOP,
+            ID_LIBRARY_LIST, g_fontSmall);
+        ListView_SetExtendedListViewStyle(g_libraryList,
+            LVS_EX_DOUBLEBUFFER | LVS_EX_BORDERSELECT | LVS_EX_INFOTIP);
+        HWND previousButton = makeUiControl(hwnd, 0, L"BUTTON", L"← НАЗАД",
+            BS_OWNERDRAW | WS_TABSTOP, ID_LIBRARY_PREV, g_fontSmall);
+        HWND nextButton = makeUiControl(hwnd, 0, L"BUTTON", L"ДАЛЕЕ →",
+            BS_OWNERDRAW | WS_TABSTOP, ID_LIBRARY_NEXT, g_fontSmall);
+        HWND addButton = makeUiControl(hwnd, 0, L"BUTTON", L"ДОБАВИТЬ В ОБУЧЕНИЕ",
+            BS_OWNERDRAW | WS_TABSTOP, ID_LIBRARY_ADD, g_fontBody);
+        g_libraryInfo = makeLabel(hwnd, L"Изображения ещё не загружены.", ID_LIBRARY_INFO, g_fontBody);
+        g_librarySelected = makeLabel(hwnd, L"Выбрано: 0", ID_LIBRARY_SELECTED, g_fontSmall);
+        g_libraryStatus = makeLabel(hwnd,
+            L"УКАЖИ ПАПКУ ДАТАСЕТА\n\nПример: D:\\PULSE\\lucid-dataset\n\nЕсли внутри есть train, браузер откроет его автоматически. Встроенный каталог кода не содержит сами фотографии: большие наборы хранятся отдельно, чтобы не раздувать EXE.",
+            ID_LIBRARY_STATUS, g_fontSmall);
 
         (void)brand; (void)subtitle; (void)dataTitle; (void)dataHint;
         (void)trainTitle; (void)epochLabel; (void)patchLabel; (void)logTitle;
         (void)statusTitle; (void)statusHint; (void)openFolder; (void)syncTitle;
         (void)syncHint; (void)tokenLabel; (void)saveTokenButton; (void)tokenHelp;
+        (void)libraryTitle; (void)libraryHint; (void)browseButton; (void)scanButton;
+        (void)previousButton; (void)nextButton; (void)addButton;
 
+        std::wstring candidate = defaultLibraryPath();
+        if (!candidate.empty()) SetWindowTextW(g_libraryFolder, candidate.c_str());
         layoutTrainerControls(hwnd);
+        setActivePage(TrainerPage::Training);
         appendLog(L"Репозиторий: brawlstarsssss4567-crypto/pulse-hud");
         appendLog(L"Ветка: pulse-black-hole-foundation");
-        appendLog(L"Выбран режим CPU. Контрольные точки сохраняются после каждой эпохи.");
+        appendLog(L"База изображений хранится отдельно от EXE. Открой вкладку «Библиотека изображений».");
         return 0;
     }
     case WM_SIZE:
@@ -1142,8 +1180,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
     case WM_GETMINMAXINFO: {
         auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
-        info->ptMinTrackSize.x = 1000;
-        info->ptMinTrackSize.y = 760;
+        info->ptMinTrackSize.x = 1080;
+        info->ptMinTrackSize.y = 800;
         return 0;
     }
     case WM_ERASEBKGND:
@@ -1152,33 +1190,32 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         PAINTSTRUCT ps{};
         HDC hdc = BeginPaint(hwnd, &ps);
         drawTrainerBackground(hdc, g_clientWidth, g_clientHeight);
-        // Progress track.
-        int margin = 24, rightW = 318, gap = 18;
-        int leftW = std::max(540, g_clientWidth - margin * 2 - rightW - gap);
-        int barX = margin + 386;
-        int barY = 434;
-        int barW = std::max(90, leftW - 408);
-        Graphics graphics(hdc);
-        graphics.SetSmoothingMode(SmoothingModeAntiAlias);
-        roundedRect(graphics, RectF(static_cast<REAL>(barX), static_cast<REAL>(barY),
-            static_cast<REAL>(barW), 7.0f), 3.5f, Color(255, 45, 54, 66));
-        if (g_progressValue > 0) {
-            roundedRect(graphics, RectF(static_cast<REAL>(barX), static_cast<REAL>(barY),
-                std::max(4.0f, static_cast<REAL>(barW) * g_progressValue / 100.0f), 7.0f),
-                3.5f, Color(255, 240, 104, 54));
-        }
         EndPaint(hwnd, &ps);
         return 0;
     }
     case WM_COMMAND:
         switch (LOWORD(wParam)) {
-        case ID_CHOOSE: chooseImages(); return 0;
-        case ID_START: startTraining(); return 0;
+        case ID_TAB_TRAIN:
+            setActivePage(TrainerPage::Training);
+            return 0;
+        case ID_TAB_LIBRARY:
+            setActivePage(TrainerPage::Library);
+            if (g_libraryFiles.empty() && !g_libraryScanning.load() && !controlText(g_libraryFolder).empty())
+                scanLibrary();
+            return 0;
+        case ID_CHOOSE:
+            chooseImages();
+            return 0;
+        case ID_START:
+            startTraining();
+            return 0;
         case ID_STOP:
             g_stopRequested = true;
             appendLog(L"Запрошена остановка. После текущего фрагмента будет сохранён результат.");
             return 0;
-        case ID_OPEN_FOLDER: openRunFolder(); return 0;
+        case ID_OPEN_FOLDER:
+            openRunFolder();
+            return 0;
         case ID_SAVE_TOKEN: {
             std::wstring token = controlText(g_tokenEdit);
             if (saveToken(token)) {
@@ -1200,8 +1237,33 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case ID_UPLOAD:
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
+        case ID_LIBRARY_BROWSE:
+            chooseLibraryFolder();
+            return 0;
+        case ID_LIBRARY_SCAN:
+            scanLibrary();
+            return 0;
+        case ID_LIBRARY_ADD:
+            addLibrarySelectionToTraining();
+            return 0;
+        case ID_LIBRARY_PREV:
+            if (g_libraryPage > 0) { --g_libraryPage; populateLibraryPage(); }
+            return 0;
+        case ID_LIBRARY_NEXT: {
+            size_t pages = (g_libraryFiles.size() + LIBRARY_PAGE_SIZE - 1) / LIBRARY_PAGE_SIZE;
+            if (g_libraryPage + 1 < pages) { ++g_libraryPage; populateLibraryPage(); }
+            return 0;
+        }
         }
         break;
+    case WM_NOTIFY: {
+        auto* header = reinterpret_cast<NMHDR*>(lParam);
+        if (header && header->hwndFrom == g_libraryList && header->code == LVN_ITEMCHANGED) {
+            updateLibraryCounts();
+            return 0;
+        }
+        break;
+    }
     case WM_DRAWITEM:
         drawOwnerButton(reinterpret_cast<const DRAWITEMSTRUCT*>(lParam));
         return TRUE;
@@ -1221,6 +1283,24 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         }
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
+    case WM_APP_LIBRARY_DONE: {
+        std::unique_ptr<std::vector<std::wstring>> files(
+            reinterpret_cast<std::vector<std::wstring>*>(lParam));
+        g_libraryScanning = false;
+        if (g_libraryWorker.joinable()) g_libraryWorker.join();
+        g_libraryFiles = files ? std::move(*files) : std::vector<std::wstring>{};
+        g_libraryPage = 0;
+        populateLibraryPage();
+        std::wstring status = L"Сканирование завершено. Найдено изображений: " +
+            std::to_wstring(g_libraryFiles.size()) + L".\n\nПоказаны только локальные файлы. Папки val, validation, test и benchmark исключены.";
+        if (g_libraryFiles.size() >= LIBRARY_SCAN_LIMIT)
+            status += L"\n\nДостигнут предел просмотра 10 000 файлов. Это ограничение браузера, а не размер базы.";
+        if (g_libraryFiles.empty())
+            status = L"Подходящие изображения не найдены.\nПроверь, что выбрана папка train или папка с JPG/PNG/BMP/TIFF.";
+        SetWindowTextW(g_libraryStatus, status.c_str());
+        appendLog(L"Библиотека просканирована: " + std::to_wstring(g_libraryFiles.size()) + L" изображений.");
+        return 0;
+    }
     case WM_APP_DONE:
         if (g_worker.joinable()) g_worker.join();
         setTrainingUi(false);
@@ -1235,11 +1315,16 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             g_stopRequested = true;
             if (g_worker.joinable()) g_worker.join();
         }
+        if (g_libraryScanning.load()) {
+            g_libraryCancel = true;
+            if (g_libraryWorker.joinable()) g_libraryWorker.join();
+        }
         DestroyWindow(hwnd);
         return 0;
     case WM_DESTROY:
         if (g_backgroundBrush) { DeleteObject(g_backgroundBrush); g_backgroundBrush = nullptr; }
         if (g_editBrush) { DeleteObject(g_editBrush); g_editBrush = nullptr; }
+        if (g_libraryImages) { ImageList_Destroy(g_libraryImages); g_libraryImages = nullptr; }
         if (g_fontBody) { DeleteObject(g_fontBody); g_fontBody = nullptr; }
         if (g_fontSmall) { DeleteObject(g_fontSmall); g_fontSmall = nullptr; }
         if (g_fontHeading) { DeleteObject(g_fontHeading); g_fontHeading = nullptr; }
@@ -1271,7 +1356,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return 1;
     HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"PULSE Local Trainer",
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-        CW_USEDEFAULT, CW_USEDEFAULT, 1120, 820, nullptr, nullptr, instance, nullptr);
+        CW_USEDEFAULT, CW_USEDEFAULT, 1240, 900, nullptr, nullptr, instance, nullptr);
     if (!hwnd) {
         GdiplusShutdown(g_gdiplusToken);
         return 1;
