@@ -3,7 +3,7 @@
   "sources": [
     {
       "id": "big-buck-bunny",
-      "file": "Big_Buck_Bunny_4K.webm",
+      "file": "bbb_sunflower_2160p_30fps_normal.mp4",
       "title": "Big Buck Bunny",
       "source_url": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm",
       "license": "CC BY 3.0",
@@ -14,7 +14,7 @@
     },
     {
       "id": "sintel",
-      "file": "Sintel_2048x872.mp4",
+      "file": "Sintel.2010.1080p.mkv",
       "title": "Sintel",
       "source_url": "https://durian.blender.org/download/",
       "license": "CC BY 3.0",
