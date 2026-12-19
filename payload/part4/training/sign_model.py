@@ -18,12 +18,16 @@ def main()->None:
     data=json.loads(manifest_path.read_text(encoding="utf-8"))
     gain=data.get("benchmarkGainDb"); ssim_gain=data.get("benchmarkSsimGain")
     benchmark_provenance=data.get("benchmarkDataset")
+    audit_hash=data.get("datasetAuditSha256")
     if (data.get("qualityGate")!="PASS" or data.get("trainingImagesUsed",0)<1_000_000
+            or data.get("trainingSampleUnit")!="LUCID_TILE"
+            or not isinstance(audit_hash,str) or not __import__("re").fullmatch(r"[a-f0-9]{64}",audit_hash)
             or data.get("trainingEpochs",0)<20 or data.get("benchmarkImages",0)<100
-            or not isinstance(benchmark_provenance,str) or len(benchmark_provenance.strip())<12
+            or not isinstance(benchmark_provenance,str)
+            or "Phips/lucid-val-512" not in benchmark_provenance or "CC0-1.0" not in benchmark_provenance
             or not isinstance(gain,(int,float)) or not math.isfinite(gain) or gain<0.05
             or not isinstance(ssim_gain,(int,float)) or not math.isfinite(ssim_gain) or ssim_gain<0.0):
-        p.error("Independent PSNR/SSIM benchmark quality gate did not pass; this model cannot be signed.")
+        p.error("Independent PSNR/SSIM and audited LUCID tile quality gates did not pass; this model cannot be signed.")
     if hashlib.sha256(model_path.read_bytes()).hexdigest()!=data.get("sha256") or model_path.stat().st_size!=data.get("modelBytes"):
         p.error("ONNX model hash or size does not match the manifest.")
     key_path.parent.mkdir(parents=True,exist_ok=True)
