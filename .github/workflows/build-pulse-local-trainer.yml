@@ -1,0 +1,42 @@
+name: Build PULSE Local Trainer (Windows)
+
+on:
+  push:
+    branches:
+      - pulse-black-hole-foundation
+    paths:
+      - payload/part4/training/pulse_local_trainer.cpp
+      - .github/workflows/build-pulse-local-trainer.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout PULSE branch
+        uses: actions/checkout@v4
+        with:
+          ref: pulse-black-hole-foundation
+
+      - name: Configure Visual Studio C++ toolchain
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Compile compact native Windows executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN payload\part4\training\pulse_local_trainer.cpp /Fe:dist\PULSE-Local-Trainer.exe /link /SUBSYSTEM:WINDOWS
+          if ($LASTEXITCODE -ne 0) { throw "MSVC compilation failed with exit code $LASTEXITCODE" }
+          if (!(Test-Path dist\PULSE-Local-Trainer.exe)) { throw "EXE was not produced" }
+          Get-Item dist\PULSE-Local-Trainer.exe | Format-List Name,Length
+
+      - name: Upload Windows executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-Local-Trainer-Windows
+          path: dist/PULSE-Local-Trainer.exe
+          if-no-files-found: error
+          retention-days: 30
