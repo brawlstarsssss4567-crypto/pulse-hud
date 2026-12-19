@@ -16,6 +16,9 @@ test('ONNX Runtime Android dependency and native signed-model runner are wired',
   assert.ok(native.includes('SHA256withECDSA'));
   assert.ok(native.includes('SHA-256'));
   assert.ok(native.includes('runX2Tile'));
+  assert.ok(native.includes('runX2TileInto'));
+  assert.ok(native.includes('inputBuffer = ByteBuffer.allocateDirect'));
+  assert.ok(native.includes('enforceMemoryBudget(context, expected)'));
   assert.ok(capabilities.includes('PulseGraphicsInferenceRuntime.readCapabilities'));
 });
 
@@ -48,6 +51,8 @@ test('PULSE native inference refuses model loads under severe thermal or low-mem
   assert.ok(lab.includes("modelState.state === 'THERMAL_GUARD_BLOCKED'"));
   assert.ok(lab.includes("modelState.state === 'MEMORY_BUDGET_EXCEEDED'"));
   assert.ok(lab.includes("modelState.state === 'MEMORY_INFO_UNAVAILABLE'"));
+  assert.ok(native.includes('THERMAL_STATUS_UNAVAILABLE'));
+  assert.ok(lab.includes("modelState.state === 'THERMAL_STATUS_UNAVAILABLE'"));
 });
 
 test('PULSE reconstruction training, ONNX export and signing pipeline is present', async () => {
