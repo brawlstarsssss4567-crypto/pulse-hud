@@ -238,6 +238,19 @@ jobs:
           grep -q 'TRAINING_BACKEND = .UNAVAILABLE.' pulsehud_work/www/js/ai/pulse-ai-lab.js
           grep -q 'pulseAiLabOpen' pulsehud_work/www/js/ai/pulse-ai-lab.js
 
+      - name: Apply Astra 3.2 native bridge, Device Profile and permission recovery
+        working-directory: pulsehud_work
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check ../scripts/apply-astra32-native-bridge-fix.mjs
+          node ../scripts/apply-astra32-native-bridge-fix.mjs
+          test -f www/js/device/native-bridge.js
+          grep -q 'resolveNativePlugin' www/js/native-controls.js
+          grep -q 'getGraphicsNative' www/js/native-controls.js
+          grep -q 'getDeviceProfile' native/android/PulseTelemetryPlugin.java
+          test -f tests/native-bridge.test.mjs
+
       - name: Pin owner-trusted PULSE x2 public key in Android code
         if: ${{ github.event_name == 'workflow_dispatch' && vars.PULSE_GPU_RUNNER_LABEL != '' }}
         shell: bash
