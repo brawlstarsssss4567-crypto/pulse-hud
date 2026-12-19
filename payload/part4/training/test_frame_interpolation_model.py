@@ -34,6 +34,16 @@ class FrameInterpolationModelTests(unittest.TestCase):
         self.assertGreaterEqual(float(output.min()), 0.0)
         self.assertLessEqual(float(output.max()), 1.0)
 
+    def test_learned_residual_has_a_gradient(self) -> None:
+        model = PULSEFrameInterpolationNet()
+        frame0 = torch.rand(1, 3, 32, 32)
+        frame2 = torch.rand(1, 3, 32, 32)
+        target = torch.rand(1, 3, 32, 32)
+        loss = torch.nn.functional.mse_loss(model(frame0, frame2), target)
+        loss.backward()
+        self.assertIsNotNone(model.output.weight.grad)
+        self.assertGreater(float(model.output.weight.grad.abs().sum()), 0.0)
+
     def test_rejects_mismatched_frames(self) -> None:
         model = PULSEFrameInterpolationNet()
         frame0 = torch.rand(1, 3, 64, 64)

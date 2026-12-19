@@ -5,6 +5,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from PIL import Image
@@ -16,7 +17,7 @@ except ImportError:
     torch = None
 
 if torch is not None:
-    from train_pulse_framegen import VideoFrameTriplets, audit_video_sources
+    from train_pulse_framegen import VideoFrameTriplets, audit_video_sources, main
 
 
 @unittest.skipIf(torch is None, "PyTorch/NumPy are installed only in the model-training workflow")
@@ -108,6 +109,35 @@ class FrameGenerationDatasetTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(payload), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "license_url"):
                 audit_video_sources(root, "Licensed video sources with training rights confirmed.")
+
+    def test_one_epoch_cpu_smoke_writes_checkpoint_and_report(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            output = root / "framegen-output"
+            arguments = [
+                "train_pulse_framegen.py",
+                "--data", str(root),
+                "--output", str(output),
+                "--epochs", "1",
+                "--batch-size", "2",
+                "--patch-size", "32",
+                "--num-workers", "0",
+                "--device", "cpu",
+                "--dataset-provenance",
+                "Original synthetic fixture frames; rights and source manifest declared for smoke testing.",
+            ]
+            with patch("sys.argv", arguments):
+                main()
+            self.assertTrue((output / "best.pt").is_file())
+            self.assertTrue((output / "last_training_state.pt").is_file())
+            report = json.loads((output / "training_metrics.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "EXPERIMENTAL_TRAINING_ONLY")
+            self.assertFalse(report["android_package_eligible"])
+            self.assertEqual(report["epochs"], 1)
+            self.assertEqual(report["train_sources"], 1)
+            self.assertEqual(report["validation_sources"], 1)
+            self.assertEqual(report["source_group_overlap"], 0)
 
     def test_rejects_source_group_overlap(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
