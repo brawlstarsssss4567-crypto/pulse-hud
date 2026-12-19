@@ -1,4 +1,4 @@
-import { datasetInfo, listFiles, downloadFile } from "https://cdn.jsdelivr.net/npm/@huggingface/hub@2.18.1/+esm";
+const HUB_MODULE_URL = "https://cdn.jsdelivr.net/npm/@huggingface/hub@2.18.1/+esm";
 import { scanTarWindow } from "./pulse-webdataset-core.mjs";
 
 const MAX_WINDOW_BYTES = 2 * 1024 * 1024;
@@ -48,7 +48,8 @@ function safeError(error) {
 }
 
 export class PulseWebDatasetLoader {
-  constructor() {
+  constructor({ hubApi = null } = {}) {
+    this.hubApi = hubApi;
     this.dataset = "";
     this.revision = "";
     this.token = "";
@@ -60,23 +61,29 @@ export class PulseWebDatasetLoader {
     this.sessionBytes = 0;
   }
 
+  async getHubApi() {
+    if (!this.hubApi) this.hubApi = await import(HUB_MODULE_URL);
+    return this.hubApi;
+  }
+
   async connect({ dataset, token = "", signal } = {}) {
     if (typeof dataset !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(dataset.trim())) {
       throw new Error("ID датасета должен иметь формат owner/dataset-name.");
     }
     this.dataset = dataset.trim();
     this.token = typeof token === "string" ? token.trim() : "";
+    const hub = await this.getHubApi();
     const options = { name: this.dataset, revision: "main", additionalFields: ["sha", "cardData", "tags"] };
     if (this.token) options.accessToken = this.token;
     if (signal && signal.aborted) throw new DOMException("Операция отменена.", "AbortError");
 
-    const info = await datasetInfo(options);
+    const info = await hub.datasetInfo(options);
     if (!info || !info.sha) throw new Error("Hugging Face не вернул неизменяемую ревизию датасета.");
     this.revision = info.sha;
     this.license = licenseFromCard(info.cardData);
     const repo = { type: "dataset", name: this.dataset };
     const files = [];
-    for await (const item of listFiles({
+    for await (const item of hub.listFiles({
       repo, recursive: true, revision: this.revision,
       ...(this.token ? { accessToken: this.token } : {})
     })) {
@@ -104,7 +111,8 @@ export class PulseWebDatasetLoader {
   async readWindow(file, offset, signal) {
     if (signal && signal.aborted) throw new DOMException("Операция отменена.", "AbortError");
     const repo = { type: "dataset", name: this.dataset };
-    const blob = await downloadFile({
+    const hub = await this.getHubApi();
+    const blob = await hub.downloadFile({
       repo,
       path: file.path,
       revision: this.revision,
