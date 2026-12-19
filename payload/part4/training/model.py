@@ -21,7 +21,8 @@ class PULSEReconstructionNet(nn.Module):
     """Fixed ABI: NCHW RGB 64x64 in, NCHW RGB 128x128 out.
 
     The bicubic image is a stable base; the learned residual restores details.
-    This is a lightweight super-resolution model, not an optical-flow model.
+    Zero-initializing the residual head makes an untrained model exactly equal
+    to the bicubic baseline, so random initialization cannot damage the image.
     """
 
     def __init__(self, channels: int = 48, blocks: int = 6) -> None:
@@ -30,6 +31,8 @@ class PULSEReconstructionNet(nn.Module):
         self.body = nn.Sequential(*(ResidualBlock(channels) for _ in range(blocks)))
         self.body_tail = nn.Conv2d(channels, channels, 3, padding=1)
         self.output = nn.Conv2d(channels, 3, 3, padding=1)
+        nn.init.zeros_(self.output.weight)
+        nn.init.zeros_(self.output.bias)
 
     def forward(self, low_resolution: torch.Tensor) -> torch.Tensor:
         base = F.interpolate(
