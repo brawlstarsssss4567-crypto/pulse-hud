@@ -137,8 +137,8 @@ public final class PulseGraphicsInferenceRuntime {
     private static final long INFERENCE_SAFETY_RESERVE_BYTES = 128L * 1024L * 1024L;
 
     public static LoadedModel loadVerifiedModel(Context context) throws Exception {
-        File model = verifyAndStage(context);
         enforceThermalGuard(context);
+        File model = verifyAndStage(context);
         enforceMemoryBudget(context, model.length());
         OrtEnvironment env = OrtEnvironment.getEnvironment();
         EnumSet<OrtProvider> providers = OrtEnvironment.getAvailableProviders();
