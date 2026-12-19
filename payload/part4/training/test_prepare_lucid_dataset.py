@@ -61,7 +61,7 @@ class PrepareLucidDatasetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); mapping=self.fixture(root,mismatch=True)
             def download(**kw): return str(mapping[(kw["repo_id"],kw["filename"])])
-            with self.assertRaisesRegex(RuntimeError,"keys mismatch"): prepare_lucid_dataset(root/"out",api=FakeApi(),download=download)
+            with self.assertRaisesRegex(RuntimeError,"no x2 counterpart"): prepare_lucid_dataset(root/"out",api=FakeApi(),download=download)
             self.assertFalse((root/"out").exists())
     def test_rejects_wrong_scale(self):
         with tempfile.TemporaryDirectory() as d:
