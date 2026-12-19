@@ -167,7 +167,8 @@ test('PULSE neural runtime validates signed model manifests and applies safe bac
   assert.equal(runtime.selectInferenceBackend(caps, model, {}).backend, 'nnapi');
   assert.equal(runtime.selectInferenceBackend(caps, model, { thermal: 'critical' }).status, 'THERMAL_BLOCKED');
   assert.equal(runtime.selectInferenceBackend(caps, { ...model, signatureVerified: false }, {}).status, 'INVALID_MODEL');
-  assert.equal(runtime.selectInferenceBackend(caps, model, { preference: ['nnapi'] }).status, 'NO_COMPATIBLE_BACKEND');
+  const noNnapi = { ...caps, providers: { ...caps.providers, nnapi: { ...caps.providers.nnapi, available: false } } };
+  assert.equal(runtime.selectInferenceBackend(noNnapi, model, { preference: ['nnapi'] }).status, 'NO_COMPATIBLE_BACKEND');
 });
 
 test('PULSE GPU resource budget preserves an OEM safety reserve', async () => {
@@ -181,9 +182,9 @@ test('PULSE GPU resource budget preserves an OEM safety reserve', async () => {
 });
 
 test('Part 4 apply script installs the second-stage runtime SDK', async () => {
-  const apply = await read('../apply-part4.mjs');
+  const apply = await read('../payload/part4/apply-part4.mjs');
   assert.ok(apply.includes("pulse-graphics-runtime.js"));
-  const capabilities = await read('../PulseGraphicsAndroidCapabilities.java');
+  const capabilities = await read('native/android/PulseGraphicsAndroidCapabilities.java');
   assert.ok(capabilities.includes('NO_INFERENCE_PROVIDER_CONNECTED'));
   assert.ok(capabilities.includes('REQUIRES_NATIVE_VULKAN_RENDERER_PROBE'));
 });
