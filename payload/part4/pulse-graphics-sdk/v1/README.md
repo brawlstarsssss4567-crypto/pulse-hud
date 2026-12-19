@@ -1,4 +1,4 @@
-# PULSE Graphics SDK — v1.1 contract preview
+# PULSE Graphics SDK — v1.2 contract preview
 
 This directory contains original renderer-facing API contracts and Vulkan compute research kernels. It is not a drop-in injector for unrelated games, and it does not claim that the Android application already owns a production neural renderer.
 
@@ -6,6 +6,8 @@ This directory contains original renderer-facing API contracts and Vulkan comput
 An integrating renderer supplies GPU-native handles for current linear HDR color, optional positive linear view-space depth, signed view-space normals, motion vectors in both directions for frame interpolation, projection data and previous/next frame history. It also supplies render scale, frame timing, synchronization metadata and explicit resource formats.
 
 The SDK validates ABI version, dimensions, format declarations, frame identifiers and required input combinations. The integrator remains responsible for resource lifetime, Vulkan synchronization, image layout transitions, queue ownership, descriptor allocation and output presentation.
+
+Frame interpolation uses the explicit `FrameInterpolationPacket`: two distinct, timestamp-ordered frame IDs; two same-extent color planes; two positive linear-depth planes; and forward/backward normalized-UV motion vectors. The validator rejects missing handles, wrong formats, dimension mismatches and invalid frame ordering before dispatch. Frame interpolation consumes this adjacent frame pair directly; a separate temporal-history texture is required by temporal reconstruction, not by this interpolation pass.
 
 ## Current original prototypes
 | Pipeline | Current implementation |

@@ -4,7 +4,7 @@
 namespace pulse::graphics {
 constexpr std::uint32_t kAbiVersion = 1;
 constexpr std::uint32_t kSdkMajor = 1;
-constexpr std::uint32_t kSdkMinor = 1;
+constexpr std::uint32_t kSdkMinor = 2;
 constexpr std::uint32_t kMaxDimension = 8192;
 
 enum class PixelFormat : std::uint32_t { Unknown = 0, Rgba8Unorm = 1, Rgba16Float = 2, Rg16Float = 3, R16Float = 4 };
@@ -35,6 +35,23 @@ struct FramePacket {
     bool hasReverseMotionVectors = false;
     bool hasPreviousFrame = false;
     bool hasNextFrame = false;
+};
+
+// Explicit pair of adjacent frames used by the frame-interpolation shader.
+// Motion vectors are normalized UV displacement from frame0 to frame1 and
+// from frame1 to frame0 respectively. Depth is positive linear view-space distance.
+struct FrameInterpolationPacket {
+    std::uint32_t abiVersion = kAbiVersion;
+    std::uint64_t frame0Id = 0;
+    std::uint64_t frame1Id = 0;
+    std::uint64_t frame0TimestampNs = 0;
+    std::uint64_t frame1TimestampNs = 0;
+    ImagePlane frame0Color;
+    ImagePlane frame1Color;
+    ImagePlane frame0Depth;
+    ImagePlane frame1Depth;
+    ImagePlane motion0;
+    ImagePlane motion1;
 };
 
 struct RendererCapabilities {
@@ -71,12 +88,41 @@ inline bool validPlane(const ImagePlane& plane, PixelFormat expected) {
         && plane.format == expected;
 }
 
+inline bool validColorPlane(const ImagePlane& plane) {
+    return validPlane(plane, PixelFormat::Rgba8Unorm)
+        || validPlane(plane, PixelFormat::Rgba16Float);
+}
+
+inline ValidationResult validateFrameInterpolationPacket(const FrameInterpolationPacket& packet) {
+    if (packet.abiVersion != kAbiVersion) return {false, "abi-version-mismatch"};
+    if (packet.frame0Id == 0 || packet.frame1Id == 0 || packet.frame0Id == packet.frame1Id)
+        return {false, "frame-pair-ids-invalid"};
+    if (packet.frame0TimestampNs == 0 || packet.frame1TimestampNs <= packet.frame0TimestampNs)
+        return {false, "frame-pair-timestamps-invalid"};
+    if (!validColorPlane(packet.frame0Color) || !validColorPlane(packet.frame1Color))
+        return {false, "invalid-frame-color-plane"};
+    if (!validPlane(packet.frame0Depth, PixelFormat::R16Float)
+        || !validPlane(packet.frame1Depth, PixelFormat::R16Float))
+        return {false, "invalid-frame-depth-plane"};
+    if (!validPlane(packet.motion0, PixelFormat::Rg16Float)
+        || !validPlane(packet.motion1, PixelFormat::Rg16Float))
+        return {false, "invalid-bidirectional-motion-plane"};
+
+    const ImagePlane& reference = packet.frame0Color;
+    if (!sameExtent(packet.frame1Color, reference)
+        || !sameExtent(packet.frame0Depth, reference)
+        || !sameExtent(packet.frame1Depth, reference)
+        || !sameExtent(packet.motion0, reference)
+        || !sameExtent(packet.motion1, reference))
+        return {false, "frame-pair-resource-dimensions-mismatch"};
+    return {true, "ok"};
+}
+
 inline ValidationResult validateFramePacket(const FramePacket& packet) {
     if (packet.abiVersion != kAbiVersion) return {false, "abi-version-mismatch"};
     if (packet.frameId == 0) return {false, "frame-id-required"};
     if (packet.timestampNs == 0) return {false, "timestamp-required"};
-    if (!(validPlane(packet.color, PixelFormat::Rgba8Unorm)
-        || validPlane(packet.color, PixelFormat::Rgba16Float))) return {false, "invalid-color-plane"};
+    if (!validColorPlane(packet.color)) return {false, "invalid-color-plane"};
 
     if (packet.hasDepth) {
         if (!validPlane(packet.depth, PixelFormat::R16Float)) return {false, "invalid-depth-plane"};

@@ -20,6 +20,35 @@ int main() {
     packet.hasNextFrame = true;
     assert(validateFramePacket(packet).valid);
 
+    FrameInterpolationPacket framePair;
+    framePair.frame0Id = 10;
+    framePair.frame1Id = 11;
+    framePair.frame0TimestampNs = 2000000;
+    framePair.frame1TimestampNs = 3000000;
+    framePair.frame0Color = {11, 1280, 720, PixelFormat::Rgba16Float};
+    framePair.frame1Color = {12, 1280, 720, PixelFormat::Rgba16Float};
+    framePair.frame0Depth = {13, 1280, 720, PixelFormat::R16Float};
+    framePair.frame1Depth = {14, 1280, 720, PixelFormat::R16Float};
+    framePair.motion0 = {15, 1280, 720, PixelFormat::Rg16Float};
+    framePair.motion1 = {16, 1280, 720, PixelFormat::Rg16Float};
+    assert(validateFrameInterpolationPacket(framePair).valid);
+    FrameInterpolationPacket badPair = framePair;
+    badPair.frame1TimestampNs = badPair.frame0TimestampNs;
+    assert(validateFrameInterpolationPacket(badPair).reason
+        == std::string("frame-pair-timestamps-invalid"));
+    badPair = framePair;
+    badPair.motion1.width = 640;
+    assert(validateFrameInterpolationPacket(badPair).reason
+        == std::string("frame-pair-resource-dimensions-mismatch"));
+    badPair = framePair;
+    badPair.frame1Depth.format = PixelFormat::Rgba16Float;
+    assert(validateFrameInterpolationPacket(badPair).reason
+        == std::string("invalid-frame-depth-plane"));
+    badPair = framePair;
+    badPair.frame1Id = badPair.frame0Id;
+    assert(validateFrameInterpolationPacket(badPair).reason
+        == std::string("frame-pair-ids-invalid"));
+
     FramePacket bad = packet;
     bad.abiVersion = 99;
     assert(!validateFramePacket(bad).valid);
