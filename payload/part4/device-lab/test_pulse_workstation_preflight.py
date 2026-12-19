@@ -36,8 +36,8 @@ class WorkstationPreflightTests(unittest.TestCase):
     def test_report_does_not_expose_adb_serial(self):
         with mock.patch.object(MODULE, "run_command", side_effect=[
             {"available": False}, {"available": False},
-            {"available": True, "output": "List of devices attached\nSECRET_SERIAL\tdevice"},
             {"available": True, "output": "Android Debug Bridge version 1.0"},
+            {"available": True, "output": "List of devices attached\nSECRET_SERIAL\tdevice"},
         ]):
             with mock.patch.object(MODULE, "inspect_torch", return_value={"installed": False}):
                 with mock.patch.object(MODULE.shutil, "disk_usage", return_value=mock.Mock(free=100, total=200)):
