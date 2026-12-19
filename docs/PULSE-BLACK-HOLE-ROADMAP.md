@@ -99,3 +99,12 @@ The four parts are one coordinated update. Keep all work on `pulse-black-hole-fo
 - Real provider order: NNAPI, XNNPACK, CPU. NNAPI is a unified Android accelerator delegate, not a guarantee of NPU use; graph partitions may run on CPU.
 - Added a fixed x2 neural reconstruction session interface and ECDSA/SHA-256 signed model package loader.
 - Model weights are not yet present. The PyTorch training, ONNX export/parity-check and external-key signing pipeline has been added; a licensed dataset and actual training run remain required. No trained model quality or FPS benefit is claimed.
+
+
+### Verified runtime integration status (2026-12-19)
+
+- ONNX Runtime Android 1.18.0 is packaged in the Android debug APK; this version preserves the app's API 22 baseline.
+- The native plugin exposes model-state, load and unload actions; the Graphics Lab uses those actions and reports the actual provider returned by ONNX Runtime.
+- Model loading verifies the external ECDSA signature, manifest ABI, model size and SHA-256 digest before creating the session. No model weights are currently available, so no training or quality gain is claimed.
+- Final internal CI run 50450168753 passed: 69 JavaScript tests, C++ contracts, Python syntax, Vulkan/SPIR-V validation, Android Gradle build and APK/DEX checks.
+- Physical-device tests, licensed-data training and a live renderer/TLAS integration remain release gates.
