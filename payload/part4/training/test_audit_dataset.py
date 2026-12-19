@@ -97,9 +97,9 @@ class DatasetAuditTests(unittest.TestCase):
         self.assertEqual(report["source_groups"]["source_group_overlap"], 0)
 
     def test_accepts_three_way_source_disjoint_train_val_test_manifest(self):
-        self.write_image("train/train-source/frame.png", "train.png", (10, 20, 30))
-        self.write_image("val/validation-source/frame.png", "val.png", (30, 20, 10))
-        self.write_image("test/test-source/frame.png", "test.png", (80, 90, 100))
+        self.write_image("train", "train-source/frame.png", (10, 20, 30))
+        self.write_image("val", "validation-source/frame.png", (30, 20, 10))
+        self.write_image("test", "test-source/frame.png", (80, 90, 100))
         self.write_source_manifest([
             self.source("train-source", "train", self.digest("a")),
             self.source("validation-source", "val", self.digest("b")),
