@@ -71,40 +71,11 @@ def assess_quality_gate(
     if train_unique > train_files:
         raise ValueError("Unique audited training tiles cannot exceed the number of files used.")
 
-    if train_unique < MIN_TRAIN_IMAGES or epochs < 20:
-        return {
-            "status": "INSUFFICIENT_TRAINING_SCALE",
-            "images": metrics.get("images_evaluated", 0),
-            "gain_db": None,
-            "ssim_gain": None,
-            "train_images": train_unique,
-            "train_files": train_files,
-            "epochs": epochs,
-            "minimum_train_images": MIN_TRAIN_IMAGES,
-            "minimum_train_epochs": 20,
-            "minimum_gain_db": min_gain_db,
-            "minimum_ssim_gain": min_ssim_gain,
-            "dataset_audit_sha256": audit_hash,
-        }
-
+    # Preserve real measured image-quality deltas even when another gate (such
+    # as training scale or validation coverage) prevents model signing.
     images = metrics.get("images_evaluated")
     if not isinstance(images, int) or images < 0:
         raise ValueError("Benchmark image count is invalid.")
-    if images < min_images or validation_unique < min_images or images != validation_unique:
-        return {
-            "status": "INSUFFICIENT_VALIDATION_COVERAGE",
-            "images": images,
-            "gain_db": None,
-            "ssim_gain": None,
-            "train_images": train_unique,
-            "train_files": train_files,
-            "epochs": epochs,
-            "minimum_train_images": MIN_TRAIN_IMAGES,
-            "minimum_train_epochs": 20,
-            "minimum_gain_db": min_gain_db,
-            "minimum_ssim_gain": min_ssim_gain,
-            "dataset_audit_sha256": audit_hash,
-        }
 
     pulse = float(metrics.get("pulse_global_psnr_db", float("nan")))
     baseline = float(metrics.get("bicubic_global_psnr_db", float("nan")))
@@ -117,9 +88,8 @@ def assess_quality_gate(
 
     gain = pulse - baseline
     ssim_gain = pulse_ssim - baseline_ssim
-    status = "PASS" if gain >= min_gain_db and ssim_gain >= min_ssim_gain else "BELOW_BICUBIC"
-    return {
-        "status": status,
+
+    result = {
         "images": images,
         "gain_db": gain,
         "ssim_gain": ssim_gain,
@@ -131,4 +101,14 @@ def assess_quality_gate(
         "minimum_gain_db": min_gain_db,
         "minimum_ssim_gain": min_ssim_gain,
         "dataset_audit_sha256": audit_hash,
+        "inference_abi": metrics.get("inference_abi"),
+        "tile_size": metrics.get("tile_size"),
     }
+
+    if train_unique < MIN_TRAIN_IMAGES or epochs < 20:
+        return {"status": "INSUFFICIENT_TRAINING_SCALE", **result}
+    if images < min_images or validation_unique < min_images or images != validation_unique:
+        return {"status": "INSUFFICIENT_VALIDATION_COVERAGE", **result}
+
+    status = "PASS" if gain >= min_gain_db and ssim_gain >= min_ssim_gain else "BELOW_BICUBIC"
+    return {"status": status, **result}
