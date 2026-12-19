@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""Train PULSE neural middle-frame interpolation from source-split licensed videos."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import random
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from PIL import Image, ImageOps
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch.utils.data import DataLoader, Dataset
+
+from audit_dataset import audit_dataset
+from evaluate_paired_sr import percentile, ssim_score
+from frame_interpolation_model import PULSEFrameInterpolationNet
+
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+
+
+class VideoFrameTriplets(Dataset):
+    """Adjacent endpoint/middle/endpoint samples, never crossing source videos."""
+
+    def __init__(
+        self,
+        folder: Path,
+        patch_size: int = 128,
+        training: bool = True,
+        max_triplets: int = 0,
+    ) -> None:
+        if patch_size < 32 or patch_size % 8:
+            raise ValueError("patch_size must be >= 32 and divisible by 8")
+        if max_triplets < 0:
+            raise ValueError("max_triplets cannot be negative")
+        if not folder.is_dir():
+            raise RuntimeError(f"Video split directory is missing: {folder}")
+        self.patch_size = patch_size
+        self.training = training
+        self.triplets: list[tuple[Path, Path, Path]] = []
+        clip_dirs = sorted(path for path in folder.iterdir() if path.is_dir())
+        for clip_dir in clip_dirs:
+            frames = sorted(
+                path for path in clip_dir.rglob("*")
+                if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS
+            )
+            for index in range(len(frames) - 2):
+                self.triplets.append((frames[index], frames[index + 1], frames[index + 2]))
+        if max_triplets:
+            self.triplets = self.triplets[:max_triplets]
+        if not self.triplets:
+            raise RuntimeError(f"No consecutive three-frame samples found in {folder}")
+
+    def __len__(self) -> int:
+        return len(self.triplets)
+
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        paths = self.triplets[index]
+        with Image.open(paths[0]) as image:
+            frame0 = image.convert("RGB")
+        with Image.open(paths[1]) as image:
+            target = image.convert("RGB")
+        with Image.open(paths[2]) as image:
+            frame2 = image.convert("RGB")
+        sizes = {frame0.size, target.size, frame2.size}
+        if len(sizes) != 1:
+            raise RuntimeError(f"Video triplet has inconsistent frame dimensions: {[str(p) for p in paths]}")
+        width, height = frame0.size
+        if width < self.patch_size or height < self.patch_size:
+            raise RuntimeError(f"Video frame is smaller than the {self.patch_size}px training patch.")
+
+        max_x, max_y = width - self.patch_size, height - self.patch_size
+        if self.training:
+            left = random.randint(0, max_x) if max_x else 0
+            top = random.randint(0, max_y) if max_y else 0
+        else:
+            left, top = max_x // 2, max_y // 2
+        crop = (left, top, left + self.patch_size, top + self.patch_size)
+        images = [image.crop(crop) for image in (frame0, target, frame2)]
+
+        if self.training:
+            if random.random() < 0.5:
+                images = [ImageOps.mirror(image) for image in images]
+            if random.random() < 0.5:
+                images = [ImageOps.flip(image) for image in images]
+            if random.random() < 0.5:
+                images = [image.transpose(Image.Transpose.ROTATE_90) for image in images]
+
+        tensors = []
+        for image in images:
+            array = np.asarray(image, dtype=np.float32).copy() / 255.0
+            tensors.append(torch.from_numpy(array).permute(2, 0, 1).contiguous())
+        return tensors[0], tensors[1], tensors[2]
+
+
+def edge_loss(prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    gray_pred = prediction.mean(dim=1, keepdim=True)
+    gray_target = target.mean(dim=1, keepdim=True)
+    kernel_x = prediction.new_tensor(
+        [[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]]
+    ).view(1, 1, 3, 3)
+    kernel_y = kernel_x.transpose(2, 3)
+    pred_x = F.conv2d(gray_pred, kernel_x, padding=1)
+    pred_y = F.conv2d(gray_pred, kernel_y, padding=1)
+    target_x = F.conv2d(gray_target, kernel_x, padding=1)
+    target_y = F.conv2d(gray_target, kernel_y, padding=1)
+    return F.l1_loss(pred_x, target_x) + F.l1_loss(pred_y, target_y)
+
+
+def psnr_from_mse(value: float) -> float:
+    return -10.0 * math.log10(max(float(value), 1e-12))
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def audit_video_sources(data: Path, provenance: str) -> dict[str, Any]:
+    report = audit_dataset(data, provenance)
+    groups = report.get("source_groups")
+    if not isinstance(groups, dict) or groups.get("source_group_overlap") != 0:
+        raise RuntimeError("Frame interpolation requires a verified whole-source-video train/val split.")
+    return report
+
+
+@torch.inference_mode()
+def validate(
+    model: nn.Module,
+    loader: DataLoader,
+    device: torch.device,
+) -> dict[str, float]:
+    model.eval()
+    pulse_squared_error = 0.0
+    blend_squared_error = 0.0
+    sample_count = 0
+    pulse_ssim_total = 0.0
+    blend_ssim_total = 0.0
+    per_triplet_gain: list[float] = []
+
+    for frame0, target, frame2 in loader:
+        frame0 = frame0.to(device, non_blocking=device.type == "cuda")
+        target = target.to(device, non_blocking=device.type == "cuda")
+        frame2 = frame2.to(device, non_blocking=device.type == "cuda")
+        prediction = model(frame0, frame2).clamp(0.0, 1.0)
+        blend = ((frame0 + frame2) * 0.5).clamp(0.0, 1.0)
+        for index in range(target.shape[0]):
+            model_mse = F.mse_loss(prediction[index:index + 1], target[index:index + 1]).item()
+            blend_mse = F.mse_loss(blend[index:index + 1], target[index:index + 1]).item()
+            per_triplet_gain.append(psnr_from_mse(model_mse) - psnr_from_mse(blend_mse))
+        pixels = target.numel()
+        pulse_squared_error += F.mse_loss(prediction, target).item() * pixels
+        blend_squared_error += F.mse_loss(blend, target).item() * pixels
+        sample_count += int(target.shape[0])
+        pulse_ssim_total += ssim_score(prediction, target) * int(target.shape[0])
+        blend_ssim_total += ssim_score(blend, target) * int(target.shape[0])
+
+    if sample_count == 0:
+        raise RuntimeError("Validation video-triplet dataset is empty.")
+    model_mse = pulse_squared_error / (sample_count * loader.dataset.patch_size ** 2 * 3)
+    blend_mse = blend_squared_error / (sample_count * loader.dataset.patch_size ** 2 * 3)
+    return {
+        "triplets_evaluated": float(sample_count),
+        "pulse_psnr_db": psnr_from_mse(model_mse),
+        "linear_blend_psnr_db": psnr_from_mse(blend_mse),
+        "psnr_gain_db": psnr_from_mse(model_mse) - psnr_from_mse(blend_mse),
+        "pulse_mean_ssim": pulse_ssim_total / sample_count,
+        "linear_blend_mean_ssim": blend_ssim_total / sample_count,
+        "mean_ssim_gain": (pulse_ssim_total - blend_ssim_total) / sample_count,
+        "p10_triplet_gain_db": percentile(per_triplet_gain, 0.10),
+        "triplet_regression_fraction": sum(value < -0.25 for value in per_triplet_gain) / len(per_triplet_gain),
+    }
+
+
+def choose_device(name: str) -> torch.device:
+    if name != "auto":
+        device = torch.device(name)
+        if device.type == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError("CUDA was requested but no CUDA device is available.")
+        return device
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+def atomic_torch_save(payload: object, path: Path) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    torch.save(payload, temporary)
+    temporary.replace(path)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, required=True, help="Output directory from prepare_video_frames.py.")
+    parser.add_argument("--output", type=Path, default=Path("artifacts/framegen"))
+    parser.add_argument("--epochs", type=int, default=40)
+    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--patch-size", type=int, default=128)
+    parser.add_argument("--learning-rate", type=float, default=2e-4)
+    parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--max-train-triplets", type=int, default=0)
+    parser.add_argument("--max-validation-triplets", type=int, default=0)
+    parser.add_argument("--device", default="auto")
+    parser.add_argument("--seed", type=int, default=20261219)
+    parser.add_argument("--dataset-provenance", required=True)
+    args = parser.parse_args()
+    if args.epochs < 1 or args.batch_size < 1 or args.learning_rate <= 0 or args.num_workers < 0:
+        parser.error("epochs, batch-size and learning-rate must be positive; workers cannot be negative")
+    if args.patch_size < 32 or args.patch_size % 8 or args.max_train_triplets < 0 or args.max_validation_triplets < 0:
+        parser.error("patch-size must be >=32 and divisible by 8; triplet limits cannot be negative")
+    if len(args.dataset_provenance.strip()) < 12:
+        parser.error("dataset-provenance must identify the source and training rights")
+
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    device = choose_device(args.device)
+    audit = audit_video_sources(args.data, args.dataset_provenance)
+    audit_path = args.output / "dataset_audit.json"
+    args.output.mkdir(parents=True, exist_ok=True)
+    audit_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    audit_hash = sha256_file(audit_path)
+
+    train_data = VideoFrameTriplets(
+        args.data / "train", args.patch_size, True, args.max_train_triplets
+    )
+    val_data = VideoFrameTriplets(
+        args.data / "val", args.patch_size, False, args.max_validation_triplets
+    )
+    train_sources = audit["source_groups"]["train_sources"]
+    validation_sources = audit["source_groups"]["validation_sources"]
+    if train_sources < 1 or validation_sources < 1:
+        raise RuntimeError("Both training and validation require distinct source videos.")
+
+    options: dict[str, Any] = {
+        "batch_size": args.batch_size,
+        "num_workers": args.num_workers,
+        "pin_memory": device.type == "cuda",
+    }
+    if args.num_workers:
+        options["persistent_workers"] = True
+        options["prefetch_factor"] = 2
+    generator = torch.Generator()
+    generator.manual_seed(args.seed)
+    train_loader = DataLoader(train_data, shuffle=True, generator=generator, **options)
+    val_loader = DataLoader(val_data, shuffle=False, **options)
+
+    model = PULSEFrameInterpolationNet().to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-5)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=args.epochs, eta_min=args.learning_rate * 0.10
+    )
+    best_psnr = float("-inf")
+    history: list[dict[str, Any]] = []
+
+    for epoch in range(1, args.epochs + 1):
+        model.train()
+        train_loss_total = 0.0
+        samples_seen = 0
+        for frame0, target, frame2 in train_loader:
+            frame0 = frame0.to(device, non_blocking=device.type == "cuda")
+            target = target.to(device, non_blocking=device.type == "cuda")
+            frame2 = frame2.to(device, non_blocking=device.type == "cuda")
+            optimizer.zero_grad(set_to_none=True)
+            prediction = model(frame0, frame2)
+            loss = (
+                F.l1_loss(prediction, target)
+                + 6.0 * F.mse_loss(prediction, target)
+                + 0.04 * edge_loss(prediction, target)
+            )
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+            optimizer.step()
+            batch_size = int(target.shape[0])
+            train_loss_total += float(loss.detach().item()) * batch_size
+            samples_seen += batch_size
+
+        metrics = validate(model, val_loader, device)
+        metrics["epoch"] = float(epoch)
+        metrics["train_loss"] = train_loss_total / max(1, samples_seen)
+        history.append(metrics)
+        print(json.dumps(metrics, ensure_ascii=False), flush=True)
+
+        if metrics["pulse_psnr_db"] > best_psnr:
+            best_psnr = metrics["pulse_psnr_db"]
+            state = {key: value.detach().cpu() for key, value in model.state_dict().items()}
+            atomic_torch_save(state, args.output / "best.pt")
+        scheduler.step()
+
+        resume_state = {
+            "schema_version": 1,
+            "epoch": epoch,
+            "epochs_planned": args.epochs,
+            "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
+            "optimizer_state_dict": optimizer.state_dict(),
+            "scheduler_state_dict": scheduler.state_dict(),
+            "best_validation_psnr_db": best_psnr,
+            "dataset_audit_sha256": audit_hash,
+            "history": history,
+        }
+        atomic_torch_save(resume_state, args.output / "last_training_state.pt")
+        report = {
+            "schema_version": 1,
+            "model": "PULSEFrameInterpolationNet-v1",
+            "model_abi": "PULSE_FRAMEGEN_PAIR_128X128",
+            "dataset_audit_sha256": audit_hash,
+            "train_sources": train_sources,
+            "validation_sources": validation_sources,
+            "source_group_overlap": audit["source_groups"]["source_group_overlap"],
+            "train_triplets": len(train_data),
+            "validation_triplets": len(val_data),
+            "epochs": epoch,
+            "epochs_planned": args.epochs,
+            "device": str(device),
+            "best_validation_psnr_db": best_psnr,
+            "history": history,
+            "status": "EXPERIMENTAL_TRAINING_ONLY",
+            "android_package_eligible": False,
+        }
+        (args.output / "training_metrics.json").write_text(
+            json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+
+
+if __name__ == "__main__":
+    main()

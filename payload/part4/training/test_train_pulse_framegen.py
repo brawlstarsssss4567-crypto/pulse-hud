@@ -1,0 +1,81 @@
+"""Tests for source-isolated PULSE Frame Generation training samples."""
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+from train_pulse_framegen import VideoFrameTriplets, audit_video_sources
+
+
+class FrameGenerationDatasetTests(unittest.TestCase):
+    def create_split(self, root: Path, split: str, source_id: str, offset: int) -> str:
+        clip = root / split / source_id
+        clip.mkdir(parents=True)
+        for index in range(4):
+            image = Image.new("RGB", (160, 128))
+            pixels = image.load()
+            for y in range(128):
+                for x in range(160):
+                    pixels[x, y] = (
+                        (x + offset + index * 13) % 256,
+                        (y + offset * 3 + index * 7) % 256,
+                        (x + y + offset * 5 + index * 17) % 256,
+                    )
+            image.save(clip / f"frame_{index + 1:08d}.png")
+        return hashlib.sha256(f"{source_id}-{offset}".encode()).hexdigest()
+
+    def make_dataset(self, root: Path) -> None:
+        train_hash = self.create_split(root, "train", "training-clip", 3)
+        val_hash = self.create_split(root, "val", "validation-clip", 91)
+        manifest = {
+            "schema_version": 1,
+            "split_policy": "whole-source-video; no source video crosses train/val",
+            "extraction_fps": 30.0,
+            "sources": [
+                {"id": "training-clip", "split": "train", "video_sha256": train_hash},
+                {"id": "validation-clip", "split": "val", "video_sha256": val_hash},
+            ],
+        }
+        (root / "dataset_sources.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_triplet_dataset_pairs_consecutive_frames_with_shared_crop(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            train_data = VideoFrameTriplets(root / "train", patch_size=128, training=True)
+            val_data = VideoFrameTriplets(root / "val", patch_size=128, training=False)
+            self.assertEqual(len(train_data), 2)
+            self.assertEqual(len(val_data), 2)
+            frame0, target, frame2 = val_data[0]
+            self.assertEqual(tuple(frame0.shape), (3, 128, 128))
+            self.assertEqual(tuple(target.shape), (3, 128, 128))
+            self.assertEqual(tuple(frame2.shape), (3, 128, 128))
+            self.assertFalse((frame0 == frame2).all())
+
+    def test_requires_source_manifest_for_leakage_safe_training(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            (root / "dataset_sources.json").unlink()
+            with self.assertRaisesRegex(RuntimeError, "Source-group manifest"):
+                audit_video_sources(root, "Licensed video sources with training rights confirmed.")
+
+    def test_rejects_source_group_overlap(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            manifest_path = root / "dataset_sources.json"
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+            payload["sources"][0]["split"] = "val"
+            manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Source-group leakage or missing frames"):
+                audit_video_sources(root, "Licensed video sources with training rights confirmed.")
+
+
+if __name__ == "__main__":
+    unittest.main()
