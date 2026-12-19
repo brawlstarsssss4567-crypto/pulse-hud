@@ -36,6 +36,34 @@ on:
         required: true
         default: "4"
         type: string
+  workflow_call:
+    inputs:
+      profile:
+        description: Training profile
+        required: false
+        default: cpu_smoke
+        type: string
+      gpu_runner_label:
+        description: Configured GPU larger-runner name or self-hosted runner label
+        required: false
+        default: ""
+        type: string
+      train_shards:
+        required: false
+        default: "1"
+        type: string
+      max_train_images:
+        required: false
+        default: "128"
+        type: string
+      epochs:
+        required: false
+        default: "1"
+        type: string
+      batch_size:
+        required: false
+        default: "4"
+        type: string
   push:
     branches: [pulse-black-hole-foundation]
     paths:
@@ -48,26 +76,25 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
-  group: pulse-model-training-${{ github.ref }}-${{ github.event.inputs.profile || 'cpu_smoke' }}
+  group: pulse-model-training-${{ github.ref }}-${{ inputs.profile || 'cpu_smoke' }}
   cancel-in-progress: false
 
 jobs:
   train-and-evaluate:
     name: PULSE x2 training, independent benchmark and signed package
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.profile == 'full_gpu' && github.event.inputs.gpu_runner_label || 'ubuntu-latest' }}
-    timeout-minutes: ${{ github.event.inputs.profile == 'full_gpu' && 360 || 60 }}
+    runs-on: ${{ inputs.profile == 'full_gpu' && inputs.gpu_runner_label || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.profile == 'full_gpu' && 360 || 60 }}
     env:
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
-      PROFILE: ${{ github.event.inputs.profile || 'cpu_smoke' }}
-      TRAIN_SHARDS: ${{ github.event.inputs.profile == 'full_gpu' && '146' || github.event.inputs.train_shards || '1' }}
-      MAX_TRAIN_IMAGES: ${{ github.event.inputs.profile == 'full_gpu' && '0' || github.event.inputs.max_train_images || '128' }}
-      EPOCHS: ${{ github.event.inputs.profile == 'full_gpu' && '20' || github.event.inputs.epochs || '1' }}
-      BATCH_SIZE: ${{ github.event.inputs.profile == 'full_gpu' && '32' || github.event.inputs.batch_size || '4' }}
-      NUM_WORKERS: ${{ github.event.inputs.profile == 'full_gpu' && '4' || '2' }}
+      PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
+      TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
+      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '128' }}
+      EPOCHS: ${{ inputs.profile == 'full_gpu' && '20' || inputs.epochs || '1' }}
+      BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '4' }}
+      NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '2' }}
       HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
       MODEL_ARTIFACTS: /tmp/pulse-model-artifacts
     steps:
@@ -79,7 +106,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${{ github.event.inputs.gpu_runner_label }}" || {
+          test -n "${{ inputs.gpu_runner_label }}" || {
             echo "::error::full_gpu requires a configured GPU larger-runner name or self-hosted GPU label."
             exit 1
           }
@@ -242,15 +269,3 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Dispatch internal Android verification with signed PULSE x2
-        if: ${{ env.PROFILE == 'full_gpu' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh workflow run build-apk.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref "$GITHUB_REF_NAME" \
-            -f training_artifact_run_id="$GITHUB_RUN_ID"
-          echo "Requested internal Android verification for signed PULSE x2 artifact from run $GITHUB_RUN_ID."
