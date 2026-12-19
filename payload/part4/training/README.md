@@ -16,6 +16,8 @@ Each source image must be at least 128x128 pixels. The loader extracts 128x128 H
 
 Do not use third-party game captures or textures unless the relevant licence permits model training and redistribution of derived weights.
 
+Before training, the pipeline audits both splits: it verifies image readability and minimum dimensions, rejects byte-identical images shared by train and validation, and writes `artifacts/dataset_audit.json` with split counts and reproducibility digests. The audit does not establish copyright ownership; the provenance statement remains the operator's responsibility.
+
 ## Train
 
 From this directory, create a Python environment and install requirements:
