@@ -244,6 +244,20 @@ jobs:
           python -m py_compile $(find payload/part4/training -maxdepth 1 -name '*.py' -print)
           python -m unittest discover -s payload/part4/training -p 'test_*.py' -v
 
+      - name: Select GPU-memory-aware PULSE x2 micro-batch
+        if: env.PROFILE == 'full_gpu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          gpu_memory_mib="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | awk 'NF { print $1; exit }')"
+          test -n "$gpu_memory_mib" || {
+            echo "::error::Could not detect dedicated GPU memory with nvidia-smi."
+            exit 1
+          }
+          python payload/part4/training/select_gpu_training_profile.py \
+            --memory-mib "$gpu_memory_mib" \
+            --github-env "$GITHUB_ENV"
+
       - name: Prepare pinned CC0 dataset with cache cleanup
         shell: bash
         run: |
@@ -310,22 +324,29 @@ jobs:
           AMP_ARGS=()
           DEVICE_ARGS=(--device auto)
           RESUME_ARGS=()
+          CHECKPOINTING_ARGS=()
           if [ "$PROFILE" = "full_gpu" ]; then
             AMP_ARGS+=(--amp)
             DEVICE_ARGS=(--device cuda)
+            if [ "${GRADIENT_CHECKPOINTING:-false}" = "true" ]; then
+              CHECKPOINTING_ARGS+=(--gradient-checkpointing)
+            fi
             if [ -s "$MODEL_ARTIFACTS/last_training_state.pt" ]; then
               RESUME_ARGS+=(--resume "$MODEL_ARTIFACTS/last_training_state.pt" --allow-dataset-extension)
             fi
           fi
+          echo "PULSE x2 effective batch: $((BATCH_SIZE * ${GRADIENT_ACCUMULATION_STEPS:-1}))"
           python payload/part4/training/train_pulse_sr.py \
             --data "$DATASET_ROOT" \
             --output "$MODEL_ARTIFACTS" \
             --epochs "$EPOCHS" \
             --batch-size "$BATCH_SIZE" \
+            --gradient-accumulation-steps "${GRADIENT_ACCUMULATION_STEPS:-1}" \
             --num-workers "$NUM_WORKERS" \
             --log-every-steps 500 \
             "${DEVICE_ARGS[@]}" "${AMP_ARGS[@]}" "${RESUME_ARGS[@]}" \
-            --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
+            --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded." \
+            "${CHECKPOINTING_ARGS[@]}"
 
       - name: Save resumable full-GPU checkpoint
         if: always() && env.PROFILE == 'full_gpu'
