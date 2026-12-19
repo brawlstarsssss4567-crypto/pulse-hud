@@ -28,6 +28,24 @@ def main()->None:
     if not isinstance(training,dict) or not isinstance(benchmark,dict): p.error("training and benchmark reports must be JSON objects")
     provenance=str(training.get("dataset_provenance","")).strip()
     if len(provenance)<12: p.error("training metadata must include documented dataset provenance")
+    if training.get("train_sample_unit") != "LUCID_TILE":
+        p.error("PULSE Android package requires audited LUCID_TILE training samples.")
+    audit_name=training.get("dataset_audit")
+    if audit_name != "dataset_audit.json": p.error("training metadata references an unexpected dataset audit path")
+    audit_path=a.metrics.parent/audit_name
+    if not audit_path.is_file(): p.error("the dataset audit report is missing")
+    audit_hash=sha256_file(audit_path)
+    if audit_hash != training.get("dataset_audit_sha256"): p.error("dataset audit report hash mismatch")
+    audit=json.loads(audit_path.read_text(encoding="utf-8"))
+    lucid=audit.get("lucid_ingestion",{})
+    if lucid.get("train_sample_unit") != "LUCID_TILE" or lucid.get("train_license") != "cc0-1.0":
+        p.error("audited training samples are not licensed LUCID tiles")
+    if lucid.get("validation_license") != "cc0-1.0" or lucid.get("source_disjoint_independently_verified") is not False:
+        p.error("LUCID validation provenance does not match the reviewed audit contract")
+    if audit.get("train_images") != training.get("train_images_audited"):
+        p.error("unique audited train tile count does not match training metrics")
+    if audit.get("validation_images") != training.get("validation_images_audited"):
+        p.error("unique audited validation count does not match training metrics")
     checkpoint_hash=sha256_file(a.checkpoint)
     try: gate=assess_quality_gate(benchmark,checkpoint_hash,training)
     except (TypeError,ValueError) as error: p.error(str(error))
@@ -47,7 +65,10 @@ def main()->None:
       "fileName":"model.onnx","modelBytes":model_path.stat().st_size,"maxTensorBytes":3*128*128*4,
       "inputWidth":64,"inputHeight":64,"inputChannels":3,"outputWidth":128,"outputHeight":128,
       "precision":"fp32","scaleFactor":2,"sha256":sha256_file(model_path),
-      "datasetProvenance":provenance,"trainingImagesUsed":training["train_images_used"],"trainingEpochs":training["epochs"],"validationPsnrDb":training["best_validation_psnr_db"],
+      "datasetProvenance":provenance,"trainingImagesUsed":training["train_images_audited"],
+      "trainingFilesUsed":training["train_images_used"],"trainingSampleUnit":training["train_sample_unit"],
+      "datasetAuditSha256":training["dataset_audit_sha256"],"trainingEpochs":training["epochs"],
+      "validationPsnrDb":training["best_validation_psnr_db"],
       "validationMetricType":"SYNTHETIC_BICUBIC_PATCH_VALIDATION",
       "benchmarkDataset":benchmark.get("dataset_provenance",""),"benchmarkImages":gate["images"],
       "benchmarkPulsePsnrDb":benchmark.get("pulse_global_psnr_db"),
