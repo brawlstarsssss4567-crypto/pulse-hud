@@ -113,8 +113,8 @@ class DatasetAuditTests(unittest.TestCase):
         self.assertEqual(report["source_groups"]["source_group_overlap"], 0)
 
     def test_rejects_pixel_identical_content_crossing_into_independent_test(self):
-        self.write_image("train/train.png", "train.png", (10, 20, 30))
-        self.write_image("val/val.png", "val.png", (30, 20, 10))
+        self.write_image("train", "train.png", (10, 20, 30))
+        self.write_image("val", "val.png", (30, 20, 10))
         train_image = self.root / "train/train.png"
         (self.root / "test").mkdir()
         (self.root / "test/copy.png").write_bytes(train_image.read_bytes())
