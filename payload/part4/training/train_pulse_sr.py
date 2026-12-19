@@ -93,6 +93,22 @@ def edge_loss(prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     return F.l1_loss(pred_x, target_x) + F.l1_loss(pred_y, target_y)
 
 
+def combine_training_losses(
+    l1: torch.Tensor,
+    mse: torch.Tensor,
+    edges: torch.Tensor,
+    profile: str,
+    mse_weight: float,
+    edge_weight: float,
+) -> torch.Tensor:
+    """Select the objective aligned with the benchmark or a balanced renderer loss."""
+    if profile == "psnr":
+        return mse_weight * mse
+    if profile == "balanced":
+        return l1 + mse_weight * mse + edge_weight * edges
+    raise ValueError("loss profile must be 'psnr' or 'balanced'.")
+
+
 def _resize_axis_pillow_bicubic_x2(source: torch.Tensor, axis: int) -> torch.Tensor:
     """Apply Pillow's a=-0.5 bicubic half-scale filter along one image axis."""
     input_size = int(source.shape[axis])
@@ -354,6 +370,12 @@ def main() -> None:
     )
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--mse-weight", type=float, default=8.0, help="PSNR-aligned MSE loss weight.")
+    parser.add_argument(
+        "--loss-profile",
+        choices=("psnr", "balanced"),
+        default="psnr",
+        help="Optimize weighted MSE for absolute PSNR, or combine L1, MSE and edge losses.",
+    )
     parser.add_argument("--edge-weight", type=float, default=0.04)
     parser.add_argument(
         "--degradation-profile",
@@ -511,6 +533,12 @@ def main() -> None:
         model.load_state_dict(saved["model_state_dict"], strict=True)
         # Legacy checkpoints used mixed synthetic degradations; changing the
         # degradation distribution mid-run would make the resumed schedule incomparable.
+        saved_loss_profile = saved.get("loss_profile", "balanced")
+        if saved_loss_profile != args.loss_profile:
+            parser.error(
+                "Resume must preserve loss profile "
+                f"({saved_loss_profile}); requested {args.loss_profile}. Use --fresh to restart."
+            )
         saved_degradation_profile = saved.get("degradation_profile", "mixed")
         if saved_degradation_profile != args.degradation_profile:
             parser.error(
@@ -597,7 +625,7 @@ def main() -> None:
                 l1 = F.l1_loss(prediction_fp32, target_fp32)
                 mse = F.mse_loss(prediction_fp32, target_fp32)
                 edges = edge_loss(prediction_fp32, target_fp32)
-                loss = l1 + args.mse_weight * mse + args.edge_weight * edges
+                loss = combine_training_losses(\n                    l1, mse, edges, args.loss_profile, args.mse_weight, args.edge_weight\n                )
             # Keep each sample equally weighted, including a short final batch.
             scaler.scale(loss * (batch_samples / window_samples)).backward()
             if should_optimizer_step:
@@ -669,6 +697,7 @@ def main() -> None:
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
             "gradient_checkpointing": args.gradient_checkpointing,
             "degradation_profile": args.degradation_profile,
+            "loss_profile": args.loss_profile,
             "ema_decay": args.ema_decay,
             "ema_model_state_dict": {key: value.detach().cpu() for key, value in ema_model.state_dict().items()},
             "best_validation_model": best_model_source,
@@ -716,6 +745,7 @@ def main() -> None:
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
             "gradient_checkpointing": args.gradient_checkpointing,
             "degradation_profile": args.degradation_profile,
+            "loss_profile": args.loss_profile,
             "ema_decay": args.ema_decay,
             "best_validation_model": best_model_source,
         }

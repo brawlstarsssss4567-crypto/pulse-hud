@@ -25,6 +25,31 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "blocks"):
             PULSEReconstructionNet(blocks=0)
 
+    def test_psnr_loss_profile_optimizes_weighted_mse_only(self):
+        from train_pulse_sr import combine_training_losses
+
+        l1 = torch.tensor(0.20)
+        mse = torch.tensor(0.01)
+        edges = torch.tensor(0.30)
+        actual = combine_training_losses(l1, mse, edges, "psnr", 8.0, 0.04)
+        self.assertAlmostEqual(float(actual), 0.08, places=7)
+
+    def test_balanced_loss_profile_preserves_l1_mse_and_edge_terms(self):
+        from train_pulse_sr import combine_training_losses
+
+        l1 = torch.tensor(0.20)
+        mse = torch.tensor(0.01)
+        edges = torch.tensor(0.30)
+        actual = combine_training_losses(l1, mse, edges, "balanced", 8.0, 0.04)
+        self.assertAlmostEqual(float(actual), 0.292, places=7)
+
+    def test_loss_profile_rejects_unknown_value(self):
+        from train_pulse_sr import combine_training_losses
+
+        values = torch.tensor(0.1)
+        with self.assertRaisesRegex(ValueError, "loss profile"):
+            combine_training_losses(values, values, values, "unknown", 1.0, 1.0)
+
     def test_benchmark_degradation_profile_matches_pillow_without_random_noise(self):
         from train_pulse_sr import make_low_resolution, pillow_bicubic_downsample_x2
 
