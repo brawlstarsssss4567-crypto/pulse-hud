@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_generated_content_rights:
-        description: I reviewed the procedural-scene generator and confirm commercial-use and ML-training rights for these original generated scenes.
+        description: I control these original procedural scenes and grant PULSE commercial-use and ML-training rights for this internal pilot; this is not a CC0 declaration.
         required: true
         type: boolean
         default: false
@@ -101,6 +101,7 @@ jobs:
       - name: Generate and render source-disjoint train, validation and test scenes
         env:
           DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          ARTIFACT_ROOT: ${{ steps.paths.outputs.artifact_root }}
           WORKSPACE: ${{ steps.paths.outputs.workspace }}
         shell: bash
         run: |
@@ -133,7 +134,7 @@ jobs:
               --split "$split" \
               --source-url "$source_url" \
               --attribution "PULSE original procedural scene generator; no third-party assets loaded" \
-              --license "CC0-1.0 (owner-confirmed procedural output)" \
+              --license "PULSE owner-granted commercial-use and ML-training permission (internal pilot)" \
               --commercial-use-allowed \
               --training-use-confirmed \
               --noisy-spp 4 \
