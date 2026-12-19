@@ -324,11 +324,17 @@ jobs:
             if [ "$PROFILE" = "full_gpu" ] && [ -d "$DATASET_ROOT" ]; then
               rmdir "$DATASET_ROOT"
             fi
+            if [ "$PROFILE" = "full_gpu" ]; then
+              TRAIN_CROP_SIZE=0
+            else
+              TRAIN_CROP_SIZE=128
+            fi
+            echo "PULSE x2 training crop policy: $TRAIN_CROP_SIZE (0 keeps full source tiles for epoch-random crops)."
             python payload/part4/training/prepare_lucid_dataset.py \
               --output "$DATASET_ROOT" \
               --train-shards "$TRAIN_SHARDS" \
               --max-train-images "$MAX_TRAIN_IMAGES" \
-              --train-crop-size 128 \
+              --train-crop-size "$TRAIN_CROP_SIZE" \
               --cache-dir "$HF_CACHE_DIR"
           fi
 
