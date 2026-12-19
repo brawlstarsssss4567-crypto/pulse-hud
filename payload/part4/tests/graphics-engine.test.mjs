@@ -174,6 +174,9 @@ test('runtime feature gating requires reverse motion, pacing, normals and accele
   assert.equal(sdk.resolveFeature('screen_space_ao', caps, full), 'EXPERIMENTAL');
   assert.equal(sdk.resolveFeature('screen_space_gi', caps, full), 'EXPERIMENTAL');
   assert.equal(sdk.resolveFeature('screen_space_contact_shadows', caps, { ...full, depth: false }), 'MISSING_RENDER_INPUTS');
+  assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, { ...full, depth: false }), 'MISSING_RENDER_INPUTS');
+  assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, { ...full, normals: false }), 'MISSING_RENDER_INPUTS');
+  assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'EXPERIMENTAL');
   caps.accelerationStructures = false;
   assert.equal(sdk.resolveFeature('hardware_ray_tracing', caps, full), 'UNAVAILABLE');
 });
