@@ -223,7 +223,7 @@ def evaluate_checkpoint(
     source_commit = __import__("os").environ.get("GITHUB_SHA", "LOCAL_UNPINNED")
     experiment_id = (
         f"pulse-rtx-neural-test-v{MODEL_ARCHITECTURE_VERSION}-"
-        f"{checkpoint_hash[:12]}-{metrics['dataset_manifest_sha256'][:12]}"
+        f"{checkpoint_hash[:12]}-{metrics['dataset_manifest_sha256'][:12]}-{source_commit[:7]}"
     )
     ledger_path = checkpoint_path.parent / "experiment_ledger.jsonl"
     ledger_metrics = {
