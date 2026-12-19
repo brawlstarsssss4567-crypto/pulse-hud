@@ -10,12 +10,50 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from evaluate_rt_denoiser import evaluate_checkpoint, ssim_per_image
+from evaluate_rt_denoiser import assess_research_quality_gate, evaluate_checkpoint, ssim_per_image
 from recursive_learning import read_experiment_ledger
 from neural_denoiser import PULSENeuralDenoiser
 
 
 class RTDenoiserEvaluatorTests(unittest.TestCase):
+    def test_research_gate_checks_scene_coverage_tail_quality_and_regression_fraction(self):
+        good = {
+            "scenes_evaluated": 136,
+            "psnr_gain_over_noisy_db": 0.18,
+            "mean_ssim_gain": 0.001,
+            "p10_scene_psnr_gain_db": -0.10,
+            "p10_scene_ssim_gain": -0.005,
+            "tile_psnr_regression_fraction": 0.08,
+        }
+        passed = assess_research_quality_gate(good)
+        self.assertEqual(passed["status"], "RESEARCH_QUALITY_PASS")
+        self.assertFalse(passed["is_release_gate"])
+
+        small = dict(good, scenes_evaluated=20)
+        rejected = assess_research_quality_gate(small)
+        self.assertEqual(rejected["status"], "REJECTED")
+        self.assertIn("INSUFFICIENT_INDEPENDENT_SCENES", rejected["reasons"])
+
+        regressed = dict(good, tile_psnr_regression_fraction=0.40)
+        rejected = assess_research_quality_gate(regressed)
+        self.assertIn("TOO_MANY_TILE_REGRESSIONS", rejected["reasons"])
+
+        tail_regressed = dict(good, p10_scene_psnr_gain_db=-0.8)
+        rejected = assess_research_quality_gate(tail_regressed)
+        self.assertIn("LOWER_TAIL_SCENE_PSNR_REGRESSION", rejected["reasons"])
+
+    def test_research_gate_rejects_non_finite_measurements(self):
+        payload = {
+            "scenes_evaluated": 136,
+            "psnr_gain_over_noisy_db": float("nan"),
+            "mean_ssim_gain": 0.001,
+            "p10_scene_psnr_gain_db": 0.0,
+            "p10_scene_ssim_gain": 0.0,
+            "tile_psnr_regression_fraction": 0.0,
+        }
+        with self.assertRaisesRegex(ValueError, "finite measured value"):
+            assess_research_quality_gate(payload)
+
     def create_dataset(self, root: Path) -> None:
         scenes = []
         for split_index, split in enumerate(("train", "validation", "test")):
@@ -85,6 +123,8 @@ class RTDenoiserEvaluatorTests(unittest.TestCase):
             self.assertEqual(result["scenes_evaluated"], 1)
             self.assertEqual(result["tiles_evaluated"], 1)
             self.assertEqual(result["promotion_status"], "NOT_PROMOTABLE_MISSING_LPIPS_AND_ANDROID_BENCHMARK")
+            self.assertEqual(result["research_quality_gate"]["status"], "REJECTED")
+            self.assertIn("INSUFFICIENT_INDEPENDENT_SCENES", result["research_quality_gate"]["reasons"])
             self.assertEqual(result["lpips_status"], "NOT_MEASURED")
             self.assertEqual(result["android_latency_status"], "NOT_MEASURED")
             self.assertTrue(output.is_file())
