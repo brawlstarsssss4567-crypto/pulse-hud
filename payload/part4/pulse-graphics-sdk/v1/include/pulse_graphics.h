@@ -4,7 +4,7 @@
 namespace pulse::graphics {
 constexpr std::uint32_t kAbiVersion = 1;
 constexpr std::uint32_t kSdkMajor = 1;
-constexpr std::uint32_t kSdkMinor = 0;
+constexpr std::uint32_t kSdkMinor = 1;
 constexpr std::uint32_t kMaxDimension = 8192;
 
 enum class PixelFormat : std::uint32_t { Unknown = 0, Rgba8Unorm = 1, Rgba16Float = 2, Rg16Float = 3, R16Float = 4 };

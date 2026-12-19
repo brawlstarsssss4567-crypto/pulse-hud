@@ -117,6 +117,9 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   const lightingComposite = await read(base + 'screen_space_lighting_composite.comp');
   const rayQuery = await read(base + 'hardware_ray_query.comp');
   assert.ok(temporal.includes('motionVectors') && temporal.includes('historyLinearDepth'));
+  assert.ok(temporal.includes('sumSquares') && temporal.includes('sigma'), 'temporal clipping must use local variance');
+  assert.ok(temporal.includes('resourcesMatch') && temporal.includes('imageSize(outputColor)'), 'temporal inputs must match dispatch extents');
+  assert.ok(temporal.includes('depthConfidence') && temporal.includes('motionConfidence'), 'history weight must react to disocclusion and motion');
   assert.ok(temporal.includes('vec4 current = texture(currentColor,uv)'));
   assert.ok(!temporal.includes('texelFetch(currentColor,pixel,0)'), 'temporal pass must support output sizes larger than the input');
   assert.ok(frameGen.includes('motion0') && frameGen.includes('motion1'));
@@ -128,6 +131,12 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(gi.includes('sceneColor') && gi.includes('inverseProjection'));
   assert.ok(shadows.includes('lightDirectionMaxDistance') && shadows.includes('linearDepth'));
   assert.ok(lightingComposite.includes('indirectLight') && lightingComposite.includes('aoTexture'));
+  assert.ok(rayQuery.includes('textureSize(viewNormal,0)') && rayQuery.includes('rayQueryInitializeEXT'));
+  const cpp = await read('graphics-sdk/v1/include/pulse_graphics.h');
+  const javaEngine = await read('native/android/PulseGraphicsEngine.java');
+  assert.ok(cpp.includes('bufferDeviceAddress') && cpp.includes('accelerationStructureBuild'));
+  assert.ok(javaEngine.includes('vulkan12OrNewer') && javaEngine.includes('bufferDeviceAddress')
+    && javaEngine.includes('accelerationStructureBuild'));
 });
 
 test('runtime SDK accepts a valid frame packet and rejects invalid planes', async () => {

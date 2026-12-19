@@ -18,10 +18,10 @@ Most compute passes use GLSL 4.50 for a Vulkan-style renderer. The hardware ray-
 | Pass | Inputs | Purpose |
 |---|---|---|
 | `spatial_upscale.comp` | low-resolution linear color | Catmull-Rom reconstruction with anti-ringing clamp |
-| `temporal_reconstruct.comp` | current/history color, motion, current/history depth | relative depth rejection, YCoCg history clipping and motion/color confidence |
+| `temporal_reconstruct.comp` | low-resolution current color, output-resolution history color/depth and motion | output-extent validation, relative depth rejection, 3x3 YCoCg mean/variance clipping, motion/depth/color confidence |
 | `contrast_adaptive_sharpen.comp` | reconstructed color | bounded edge/detail enhancement |
 
-Reset history after camera cuts, resize, render-scale changes or broken frame continuity. Use conservative history weights during fast motion and disocclusion. These compute filters are not a trained neural network and must not be presented as NVIDIA DLSS.
+Reset history after camera cuts, resize, render-scale changes or broken frame continuity. The v2 pass falls back to current color when history-plane extents mismatch, ignores non-finite neighborhood samples, and reduces history weight with motion, luminance disagreement and depth error. Use conservative history weights during fast motion and disocclusion. These compute filters are not a trained neural network and must not be presented as NVIDIA DLSS.
 
 ## PULSE Lighting — RTX-like goal, first stage
 | Pass | Inputs | Purpose |
@@ -45,7 +45,7 @@ Screen-space effects cannot see off-screen geometry, hidden surfaces or full sce
 |---|---|---|
 | `hardware_ray_query.comp` | renderer-owned TLAS, linear depth, signed view normals, inverse view/projection, light direction | Vulkan ray-query direct-light visibility/contact-shadow mask |
 
-This is the first actual ray-query shader, not a screen-space approximation. It requires a TLAS built from the current scene and a device/driver exposing the required Vulkan ray-query, acceleration-structure and buffer-device-address capabilities. The renderer must apply the output to its direct-light term. It is not a complete path tracer, reflection solution or global-illumination system.
+This is the first actual ray-query shader, not a screen-space approximation. It requires a TLAS built from the current scene and a device/driver exposing Vulkan 1.2-or-newer support, ray query, acceleration structures, acceleration-structure build support and buffer-device-address. PULSE's capability gate now requires each of these independently rather than inferring ray tracing from a generic Vulkan declaration. The renderer must apply the output to its direct-light term. It is not a complete path tracer, reflection solution or global-illumination system.
 
 ## Invalid-input behavior
 - Spatial upscale rejects mismatched push-constant and resource extents before any `texelFetch`.
