@@ -54,10 +54,10 @@ void main() {
     }
     vec3 worldNormal = worldNormalRaw / worldNormalLength;
     vec3 lightDirection = rawLight / lightLength;
-    vec3 origin = worldPosition + worldNormal * clamp(normalBias, 0.0, 0.05);
     float maxDistance = params.lightDirectionMaxDistance.w;
     float minRayT = params.minRayT;
     float normalBias = params.normalBias;
+    vec3 origin = worldPosition + worldNormal * clamp(normalBias, 0.0, 0.05);
     if (isnan(maxDistance) || isinf(maxDistance) || maxDistance <= 0.0
         || isnan(minRayT) || isinf(minRayT) || isnan(normalBias) || isinf(normalBias)) {
         imageStore(shadowVisibility, pixel, vec4(1.0));
