@@ -30,6 +30,8 @@ class SignModelPackageTests(unittest.TestCase):
             manifest = {
                 "qualityGate": "PASS",
                 "trainingImagesUsed": 1_000_000,
+                "trainingSampleUnit": "LUCID_TILE",
+                "datasetAuditSha256": "b" * 64,
                 "trainingEpochs": 20,
                 "benchmarkImages": 136,
                 "benchmarkDataset": "Phips/lucid-val-512 CC0-1.0; 136 held-out images.",
