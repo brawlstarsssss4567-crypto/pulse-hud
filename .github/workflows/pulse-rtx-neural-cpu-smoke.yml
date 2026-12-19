@@ -1,0 +1,187 @@
+name: PULSE RTX Neural — procedural Blender CPU pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_generated_content_rights:
+        description: I reviewed the procedural-scene generator and confirm commercial-use and ML-training rights for these original generated scenes.
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-rtx-neural-cpu-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  render-train-evaluate:
+    if: inputs.confirm_generated_content_rights == true
+    name: Render paired Cycles data, train a CPU pilot and evaluate held-out scenes
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TRAINING_DIR: payload/part4/training
+      DATA_ROOT: ${{ runner.temp }}/pulse-rtx-neural-data
+      ARTIFACT_ROOT: ${{ runner.temp }}/pulse-rtx-neural-artifacts
+      WORKSPACE: ${{ runner.temp }}/pulse-rtx-blender-scenes
+    steps:
+      - name: Checkout PULSE branch
+        uses: actions/checkout@v4
+        with:
+          ref: pulse-black-hole-foundation
+
+      - name: Install Blender and inspect bundled Python
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes blender
+          blender --version
+          blender --background --factory-startup --python-expr "import bpy, numpy; print('Blender:', bpy.app.version_string, '| NumPy:', numpy.__version__)"
+          
+      - name: Set up Python 3.11 for model training
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: payload/part4/training/requirements.txt
+
+      - name: Install CPU training and export dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.9"
+          python -m pip install -r "$TRAINING_DIR/requirements.txt"
+
+      - name: Enforce explicit procedural-content rights attestation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ inputs.confirm_generated_content_rights }}" = "true"
+          echo "Owner explicitly confirmed commercial-use and ML-training rights for the original procedural scenes."
+
+      - name: Generate and render source-disjoint train, validation and test scenes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$DATA_ROOT" "$ARTIFACT_ROOT" "$WORKSPACE"
+          generator="$TRAINING_DIR/generate_pulse_rt_scene.py"
+          renderer="$TRAINING_DIR/render_blender_rt_denoise.py"
+          source_url="https://github.com/brawlstarsssss4567-crypto/pulse-hud/blob/pulse-black-hole-foundation/$TRAINING_DIR/generate_pulse_rt_scene.py"
+
+          render_scene() {
+            local split="$1"
+            local index="$2"
+            local style="$3"
+            local seed="$4"
+            local scene_id="pulse-proc-${split}-${index}"
+            local blend="$WORKSPACE/$scene_id.blend"
+
+            echo "::group::Generate $scene_id ($split)"
+            blender --background --factory-startup --python "$generator" -- \
+              --output "$blend" --seed "$seed" --style "$style" \
+              --resolution 128 --objects 16 --cycles-device CPU
+            test -s "$blend"
+            echo "::endgroup::"
+
+            echo "::group::Render paired Cycles passes for $scene_id"
+            blender --background "$blend" --python "$renderer" -- \
+              --output "$DATA_ROOT" \
+              --scene-id "$scene_id" \
+              --source-group-id "$scene_id" \
+              --split "$split" \
+              --source-url "$source_url" \
+              --attribution "PULSE original procedural scene generator; no third-party assets loaded" \
+              --license "CC0-1.0 (owner-confirmed procedural output)" \
+              --commercial-use-allowed \
+              --training-use-confirmed \
+              --noisy-spp 4 \
+              --reference-spp 32 \
+              --resolution-x 128 \
+              --resolution-y 128 \
+              --radiance-peak 64 \
+              --depth-far 100
+            test -s "$DATA_ROOT/rt_denoise_manifest.json"
+            rm -f "$blend"
+            echo "::endgroup::"
+          }
+
+          train_styles=(studio warm cool industrial neon studio)
+          validation_styles=(warm cool)
+          test_styles=(industrial neon)
+          for i in 1 2 3 4 5 6; do
+            style="${train_styles[$((i-1))]}"
+            render_scene train "$i" "$style" "$((1100+i))"
+          done
+          for i in 1 2; do
+            style="${validation_styles[$((i-1))]}"
+            render_scene validation "$i" "$style" "$((2200+i))"
+          done
+          for i in 1 2; do
+            style="${test_styles[$((i-1))]}"
+            render_scene test "$i" "$style" "$((3300+i))"
+          done
+
+      - name: Audit paired HDR and G-buffer dataset
+        shell: bash
+        run: |
+          set -euo pipefail
+          python "$TRAINING_DIR/audit_rt_denoise_dataset.py" \
+            --data "$DATA_ROOT" \
+            --output "$ARTIFACT_ROOT/dataset_audit.json"
+
+      - name: Train three-epoch CPU denoiser pilot
+        shell: bash
+        run: |
+          set -euo pipefail
+          python "$TRAINING_DIR/train_pulse_neural_denoiser.py" \
+            --data "$DATA_ROOT" \
+            --output "$ARTIFACT_ROOT" \
+            --epochs 3 \
+            --batch-size 2 \
+            --max-train-tiles 24 \
+            --max-validation-tiles 8 \
+            --num-workers 0 \
+            --device cpu \
+            --seed 20261220
+
+      - name: Evaluate only independent held-out render scenes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python "$TRAINING_DIR/evaluate_rt_denoiser.py" \
+            --data "$DATA_ROOT" \
+            --checkpoint "$ARTIFACT_ROOT/best.pt" \
+            --output "$ARTIFACT_ROOT/independent_test.json" \
+            --batch-size 2 \
+            --device cpu
+
+      - name: Export ONNX and verify CPU Runtime parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python "$TRAINING_DIR/export_rt_denoiser.py" \
+            --data "$DATA_ROOT" \
+            --training-metrics "$ARTIFACT_ROOT/training_metrics.json" \
+            --checkpoint "$ARTIFACT_ROOT/best.pt" \
+            --output "$ARTIFACT_ROOT/onnx-smoke"
+
+      - name: Upload RTX Neural pilot evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-rtx-neural-procedural-cpu-pilot
+          path: |
+            ${{ runner.temp }}/pulse-rtx-neural-artifacts/dataset_audit.json
+            ${{ runner.temp }}/pulse-rtx-neural-artifacts/training_metrics.json
+            ${{ runner.temp }}/pulse-rtx-neural-artifacts/independent_test.json
+            ${{ runner.temp }}/pulse-rtx-neural-artifacts/best.pt
+            ${{ runner.temp }}/pulse-rtx-neural-artifacts/last_training_state.pt
+            ${{ runner.temp }}/pulse-rtx-neural-artifacts/experiment_ledger.jsonl
+            ${{ runner.temp }}/pulse-rtx-neural-artifacts/onnx-smoke/**
+          if-no-files-found: warn
+          retention-days: 7
