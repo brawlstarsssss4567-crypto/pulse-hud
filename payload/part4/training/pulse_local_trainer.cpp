@@ -286,7 +286,7 @@ void updateLibraryCounts() {
     if (g_librarySelected) {
         std::wstring label = L"Выбрано на странице: " + std::to_wstring(
             g_libraryList ? ListView_GetSelectedCount(g_libraryList) : 0) +
-            L"  ·  Добавлено к обучению: " + std::to_wstring(g_selected.size());
+            L"  ·  Добавлено к обучению: " + std::to_wstring(g_selected.size()) + L" / 128";
         SetWindowTextW(g_librarySelected, label.c_str());
     }
     if (g_libraryList) {
@@ -1177,7 +1177,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         g_libraryInfo = makeLabel(hwnd, L"Изображения ещё не загружены.", ID_LIBRARY_INFO, g_fontBody);
         g_librarySelected = makeLabel(hwnd, L"Выбрано: 0", ID_LIBRARY_SELECTED, g_fontSmall);
         g_libraryStatus = makeUiControl(hwnd, WS_EX_TRANSPARENT, L"STATIC",
-            L"УКАЖИ ПАПКУ ДАТАСЕТА\n\nПример: D:\\PULSE\\lucid-dataset\n\nЕсли внутри есть train, браузер откроет его автоматически. Встроенный каталог кода не содержит сами фотографии: большие наборы хранятся отдельно, чтобы не раздувать EXE.",
+            L"НАШ КАТАЛОГ ИСТОЧНИКОВ\n\nLUCID CC0 v2: 1 169 792 тайла из примерно 33 000 исходных фото. Полный набор занимает около 158 ГБ и не вшит в EXE или GitHub.\n\nВыбери локальную папку датасета. Если внутри есть train, браузер откроет её автоматически.",
             SS_LEFT | SS_NOPREFIX, ID_LIBRARY_STATUS, g_fontSmall);
 
         (void)brand; (void)subtitle; (void)dataTitle; (void)dataHint;
@@ -1313,12 +1313,25 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         g_libraryFiles = files ? std::move(*files) : std::vector<std::wstring>{};
         g_libraryPage = 0;
         populateLibraryPage();
-        std::wstring status = L"Сканирование завершено. Найдено изображений: " +
-            std::to_wstring(g_libraryFiles.size()) + L".\n\nПоказаны только локальные файлы. Папки val, validation, test и benchmark исключены.";
+        std::wstring status = L"Сканирование завершено. Найдено локальных изображений: " +
+            std::to_wstring(g_libraryFiles.size()) +
+            L".\n\nПапки val, validation, test и benchmark исключены.";
+        fs::path manifest = fs::path(g_libraryRoot) / L"lucid_ingestion.json";
+        if (!fs::is_regular_file(manifest)) manifest = fs::path(g_libraryRoot).parent_path() / L"lucid_ingestion.json";
+        if (fs::is_regular_file(manifest)) {
+            std::string manifestText = readText(manifest);
+            if (manifestText.find("Phips/lucid-cc0-v2") != std::string::npos &&
+                manifestText.find("cc0-1.0") != std::string::npos)
+                status += L"\n\nМанифест LUCID CC0 найден. Источник указан в локальных метаданных.";
+            else
+                status += L"\n\nМанифест найден, но источник и лицензия не подтверждены этим тренером.";
+        } else {
+            status += L"\n\nМанифест LUCID не найден. Для пользовательской папки происхождение и лицензия изображений отдельно не проверены.";
+        }
         if (g_libraryFiles.size() >= LIBRARY_SCAN_LIMIT)
-            status += L"\n\nДостигнут предел просмотра 10 000 файлов. Это ограничение браузера, а не размер базы.";
+            status += L"\n\nПоказ первых 10 000 найденных файлов. Остальная часть большого набора не индексируется в этой лёгкой версии.";
         if (g_libraryFiles.empty())
-            status = L"Подходящие изображения не найдены.\nПроверь, что выбрана папка train или папка с JPG/PNG/BMP/TIFF.";
+            status = L"Подходящие изображения не найдены.\nПроверь папку train и наличие JPG/PNG/BMP/TIFF.";
         SetWindowTextW(g_libraryStatus, status.c_str());
         appendLog(L"Библиотека просканирована: " + std::to_wstring(g_libraryFiles.size()) + L" изображений.");
         return 0;
