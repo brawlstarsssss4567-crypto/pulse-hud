@@ -58,6 +58,44 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive"):
             gradient_accumulation_window(1, 1, 0, 4, 2)
 
+    def test_gradient_checkpointing_preserves_forward_and_backward(self):
+        torch.manual_seed(19)
+        reference = PULSEReconstructionNet().train()
+        checkpointed = PULSEReconstructionNet().train()
+        checkpointed.load_state_dict(reference.state_dict())
+        with torch.no_grad():
+            reference.output.weight.normal_(mean=0.0, std=0.01)
+            reference.output.bias.normal_(mean=0.0, std=0.01)
+            checkpointed.load_state_dict(reference.state_dict())
+        checkpointed.set_gradient_checkpointing(True)
+
+        low = torch.rand(1, 3, 64, 64)
+        target = torch.rand(1, 3, 128, 128)
+        reference_loss = F.mse_loss(reference(low), target)
+        checkpointed_loss = F.mse_loss(checkpointed(low), target)
+        torch.testing.assert_close(checkpointed_loss, reference_loss, rtol=0.0, atol=1e-7)
+
+        reference_loss.backward()
+        checkpointed_loss.backward()
+        for (reference_name, reference_parameter), (checkpointed_name, checkpointed_parameter) in zip(
+            reference.named_parameters(), checkpointed.named_parameters()
+        ):
+            self.assertEqual(reference_name, checkpointed_name)
+            self.assertIsNotNone(checkpointed_parameter.grad)
+            torch.testing.assert_close(
+                checkpointed_parameter.grad, reference_parameter.grad, rtol=1e-5, atol=1e-7
+            )
+
+    def test_gradient_checkpointing_is_inactive_for_eval_inference(self):
+        torch.manual_seed(23)
+        model = PULSEReconstructionNet().eval()
+        low = torch.rand(1, 3, 64, 64)
+        with torch.no_grad():
+            baseline = model(low)
+            model.set_gradient_checkpointing(True)
+            actual = model(low)
+        torch.testing.assert_close(actual, baseline, rtol=0.0, atol=0.0)
+
     def test_resume_can_extend_epoch_target_with_a_new_cosine_phase(self):
         from train_pulse_sr import restore_training_scheduler
 

@@ -269,6 +269,11 @@ def main() -> None:
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--amp", action="store_true", help="Use CUDA FP16 autocast and gradient scaling.")
+    parser.add_argument(
+        "--gradient-checkpointing",
+        action="store_true",
+        help="Recompute residual-block activations during backward to reduce training VRAM at some speed cost.",
+    )
     parser.add_argument("--resume", type=Path, default=None, help="Resume from last_training_state.pt.")
     parser.add_argument(
         "--allow-dataset-extension",
@@ -347,6 +352,7 @@ def main() -> None:
     val_loader = DataLoader(val_data, shuffle=False, **loader_options)
 
     model = PULSEReconstructionNet().to(device)
+    model.set_gradient_checkpointing(args.gradient_checkpointing)
     if device.type == "cuda":
         model = model.to(memory_format=torch.channels_last)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-5)
@@ -505,8 +511,7 @@ def main() -> None:
             "batch_size": args.batch_size,
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
-            "gradient_accumulation_steps": args.gradient_accumulation_steps,
-            "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
+            "gradient_checkpointing": args.gradient_checkpointing,
             "epoch": epoch,
             "epochs_planned": args.epochs,
             "schedule_extended": schedule_extended,
@@ -548,6 +553,7 @@ def main() -> None:
             "batch_size": args.batch_size,
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
+            "gradient_checkpointing": args.gradient_checkpointing,
         }
         (args.output / "training_metrics.json").write_text(
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -579,6 +585,9 @@ def main() -> None:
         "amp_enabled": use_amp,
         "schedule_extended": schedule_extended,
         "batch_size": args.batch_size,
+        "gradient_accumulation_steps": args.gradient_accumulation_steps,
+        "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
+        "gradient_checkpointing": args.gradient_checkpointing,
     }
     (args.output / "training_metrics.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

@@ -2,6 +2,7 @@
 import torch
 from torch import nn
 from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
 
 
 class ResidualBlock(nn.Module):
@@ -31,8 +32,13 @@ class PULSEReconstructionNet(nn.Module):
         self.body = nn.Sequential(*(ResidualBlock(channels) for _ in range(blocks)))
         self.body_tail = nn.Conv2d(channels, channels, 3, padding=1)
         self.output = nn.Conv2d(channels, 3, 3, padding=1)
+        self.gradient_checkpointing = False
         nn.init.zeros_(self.output.weight)
         nn.init.zeros_(self.output.bias)
+
+    def set_gradient_checkpointing(self, enabled: bool) -> None:
+        """Recompute residual-block activations during backward to reduce training VRAM."""
+        self.gradient_checkpointing = bool(enabled)
 
     def forward(self, low_resolution: torch.Tensor) -> torch.Tensor:
         base = F.interpolate(
@@ -42,7 +48,11 @@ class PULSEReconstructionNet(nn.Module):
             align_corners=False,
         )
         features = self.stem(low_resolution)
-        features = self.body(features)
+        if self.training and self.gradient_checkpointing and torch.is_grad_enabled():
+            for block in self.body:
+                features = checkpoint(block, features, use_reentrant=False)
+        else:
+            features = self.body(features)
         features = self.body_tail(features)
         features = F.interpolate(features, size=base.shape[-2:], mode="bilinear", align_corners=False)
         residual = 0.1 * torch.tanh(self.output(features))
