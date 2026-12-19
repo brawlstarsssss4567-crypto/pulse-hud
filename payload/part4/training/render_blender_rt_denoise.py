@@ -150,14 +150,25 @@ def create_output_nodes(
         node = tree.nodes.new("CompositorNodeOutputFile")
         node.name = f"PULSE_{name}"
         node.label = f"PULSE {name}"
-        node.base_path = str(base_path / name)
-        node.file_slots[0].path = f"{name}_"
+        if hasattr(node, "file_slots"):
+            # Blender 4.x legacy File Output API.
+            node.base_path = str(base_path / name)
+            node.file_slots[0].path = f"{name}_"
+            input_socket = node.inputs[0]
+        else:
+            # Blender 5.x File Output API uses named items and a directory/file name.
+            node.directory = str(base_path / name)
+            node.file_name = f"{name}_"
+            node.file_output_items.clear()
+            socket_type = "VECTOR" if socket_name in {"Position", "Normal"} else "RGBA"
+            output_item = node.file_output_items.new(socket_type, name)
+            input_socket = node.inputs[output_item.name]
         node.format.file_format = "OPEN_EXR"
         node.format.color_depth = "32"
         node.format.color_mode = color_mode
         node.location = (320, -index * 180)
         node.save_as_render = False
-        tree.links.new(render_layers.outputs[socket_name], node.inputs[0])
+        tree.links.new(render_layers.outputs[socket_name], input_socket)
 
 
 def render_pass_set(
