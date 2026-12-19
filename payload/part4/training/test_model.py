@@ -8,22 +8,34 @@ except ImportError:
     F = None
 
 if torch is not None:
-    from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
+    from model import (
+        MODEL_ARCHITECTURE_VERSION,
+        MultiScaleContextBlock,
+        PULSEReconstructionNet,
+        ResidualDenseBlock,
+    )
 
 
 @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
 class PULSEReconstructionModelTests(unittest.TestCase):
-    def test_v2_architecture_has_deeper_residual_trunk_and_subpixel_upsampling(self):
+    def test_v3_architecture_uses_dense_blocks_multiscale_context_and_subpixel_upsampling(self):
         model = PULSEReconstructionNet()
-        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 2)
+        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 3)
         self.assertEqual(len(model.body), 12)
+        self.assertTrue(all(isinstance(block, ResidualDenseBlock) for block in model.body))
+        self.assertIsInstance(model.context, MultiScaleContextBlock)
+        self.assertEqual(len(model.context.branches), 3)
+        self.assertEqual(model.feature_fusion.in_channels, 48 * 4)
         self.assertIsInstance(model.upsample[1], torch.nn.PixelShuffle)
+        self.assertLess(sum(parameter.numel() for parameter in model.parameters()), 1_500_000)
 
     def test_rejects_invalid_architecture_dimensions(self):
         with self.assertRaisesRegex(ValueError, "channels"):
             PULSEReconstructionNet(channels=4)
         with self.assertRaisesRegex(ValueError, "blocks"):
             PULSEReconstructionNet(blocks=0)
+        with self.assertRaisesRegex(ValueError, "growth_channels"):
+            PULSEReconstructionNet(growth_channels=2)
 
     def test_psnr_loss_profile_optimizes_weighted_mse_only(self):
         from train_pulse_sr import combine_training_losses
@@ -112,6 +124,43 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         loss.backward()
         self.assertIsNotNone(model.output.weight.grad)
         self.assertGreater(float(model.output.weight.grad.abs().sum()), 0.0)
+
+    def test_dense_trunk_receives_gradient_after_output_head_is_opened(self):
+        model = PULSEReconstructionNet().train()
+        with torch.no_grad():
+            model.output.weight.normal_(mean=0.0, std=0.01)
+        low = torch.rand(1, 3, 64, 64)
+        target = torch.rand(1, 3, 128, 128)
+        F.mse_loss(model(low), target).backward()
+        gradient = model.body[0].convs[0].weight.grad
+        self.assertIsNotNone(gradient)
+        self.assertGreater(float(gradient.abs().sum()), 0.0)
+
+    def test_full_tile_dataset_produces_random_crops_for_epoch_level_diversity(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import numpy as np
+        from PIL import Image
+        from train_pulse_sr import HighResolutionPatches
+
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            pixels = np.arange(256 * 256 * 3, dtype=np.uint32).reshape(256, 256, 3)
+            pixels = (pixels % 256).astype(np.uint8)
+            Image.fromarray(pixels, mode="RGB").save(folder / "tile.png")
+            dataset = HighResolutionPatches(folder, training=True)
+            with patch("train_pulse_sr.random.randint", side_effect=[0, 0]), patch(
+                "train_pulse_sr.random.random", return_value=1.0
+            ):
+                top_left = dataset[0]
+            with patch("train_pulse_sr.random.randint", side_effect=[128, 128]), patch(
+                "train_pulse_sr.random.random", return_value=1.0
+            ):
+                bottom_right = dataset[0]
+            self.assertEqual(tuple(top_left.shape), (3, 128, 128))
+            self.assertEqual(tuple(bottom_right.shape), (3, 128, 128))
+            self.assertFalse(torch.equal(top_left, bottom_right))
 
     def test_gradient_accumulation_weights_partial_final_micro_batch(self):
         from train_pulse_sr import gradient_accumulation_window
