@@ -20,6 +20,34 @@ int main() {
     packet.hasNextFrame = true;
     assert(validateFramePacket(packet).valid);
 
+    TemporalReconstructionPacket temporal;
+    temporal.frameId = 20;
+    temporal.timestampNs = 4000000;
+    temporal.outputWidth = 1280;
+    temporal.outputHeight = 720;
+    temporal.currentColor = {21, 640, 360, PixelFormat::Rgba16Float};
+    temporal.historyColor = {22, 1280, 720, PixelFormat::Rgba16Float};
+    temporal.motionVectors = {23, 1280, 720, PixelFormat::Rg16Float};
+    temporal.currentLinearDepth = {24, 1280, 720, PixelFormat::R16Float};
+    temporal.historyLinearDepth = {25, 1280, 720, PixelFormat::R16Float};
+    assert(validateTemporalReconstructionPacket(temporal).valid);
+    TemporalReconstructionPacket badTemporal = temporal;
+    badTemporal.currentColor.width = 1920;
+    assert(validateTemporalReconstructionPacket(badTemporal).reason
+        == std::string("current-color-exceeds-output-extent"));
+    badTemporal = temporal;
+    badTemporal.historyColor.height = 360;
+    assert(validateTemporalReconstructionPacket(badTemporal).reason
+        == std::string("temporal-output-resource-dimensions-mismatch"));
+    badTemporal = temporal;
+    badTemporal.historyLinearDepth.format = PixelFormat::Rgba16Float;
+    assert(validateTemporalReconstructionPacket(badTemporal).reason
+        == std::string("invalid-temporal-depth-plane"));
+    badTemporal = temporal;
+    badTemporal.frameId = 0;
+    assert(validateTemporalReconstructionPacket(badTemporal).reason
+        == std::string("temporal-frame-identity-invalid"));
+
     FrameInterpolationPacket framePair;
     framePair.frame0Id = 10;
     framePair.frame1Id = 11;

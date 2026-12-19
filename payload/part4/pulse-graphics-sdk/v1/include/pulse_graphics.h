@@ -40,6 +40,21 @@ struct FramePacket {
 // Explicit pair of adjacent frames used by the frame-interpolation shader.
 // Motion vectors are normalized UV displacement from frame0 to frame1 and
 // from frame1 to frame0 respectively. Depth is positive linear view-space distance.
+// Temporal reconstruction inputs. currentColor may be lower resolution;
+ // history, motion and depth planes must match the requested output extent.
+struct TemporalReconstructionPacket {
+    std::uint32_t abiVersion = kAbiVersion;
+    std::uint64_t frameId = 0;
+    std::uint64_t timestampNs = 0;
+    std::uint32_t outputWidth = 0;
+    std::uint32_t outputHeight = 0;
+    ImagePlane currentColor;
+    ImagePlane historyColor;
+    ImagePlane motionVectors;
+    ImagePlane currentLinearDepth;
+    ImagePlane historyLinearDepth;
+};
+
 struct FrameInterpolationPacket {
     std::uint32_t abiVersion = kAbiVersion;
     std::uint64_t frame0Id = 0;
@@ -92,6 +107,37 @@ inline bool validPlane(const ImagePlane& plane, PixelFormat expected) {
 inline bool validColorPlane(const ImagePlane& plane) {
     return validPlane(plane, PixelFormat::Rgba8Unorm)
         || validPlane(plane, PixelFormat::Rgba16Float);
+}
+
+inline ValidationResult validateTemporalReconstructionPacket(const TemporalReconstructionPacket& packet) {
+    if (packet.abiVersion != kAbiVersion) return {false, "abi-version-mismatch"};
+    if (packet.frameId == 0 || packet.timestampNs == 0)
+        return {false, "temporal-frame-identity-invalid"};
+    if (packet.outputWidth == 0 || packet.outputHeight == 0
+        || packet.outputWidth > kMaxDimension || packet.outputHeight > kMaxDimension)
+        return {false, "temporal-output-extent-invalid"};
+    if (!validColorPlane(packet.currentColor) || !validColorPlane(packet.historyColor))
+        return {false, "invalid-temporal-color-plane"};
+    if (packet.currentColor.width > packet.outputWidth
+        || packet.currentColor.height > packet.outputHeight)
+        return {false, "current-color-exceeds-output-extent"};
+    if (!validPlane(packet.motionVectors, PixelFormat::Rg16Float))
+        return {false, "invalid-temporal-motion-plane"};
+    if (!validPlane(packet.currentLinearDepth, PixelFormat::R16Float)
+        || !validPlane(packet.historyLinearDepth, PixelFormat::R16Float))
+        return {false, "invalid-temporal-depth-plane"};
+
+    const bool outputExtentMatches =
+        packet.historyColor.width == packet.outputWidth
+        && packet.historyColor.height == packet.outputHeight
+        && packet.motionVectors.width == packet.outputWidth
+        && packet.motionVectors.height == packet.outputHeight
+        && packet.currentLinearDepth.width == packet.outputWidth
+        && packet.currentLinearDepth.height == packet.outputHeight
+        && packet.historyLinearDepth.width == packet.outputWidth
+        && packet.historyLinearDepth.height == packet.outputHeight;
+    if (!outputExtentMatches) return {false, "temporal-output-resource-dimensions-mismatch"};
+    return {true, "ok"};
 }
 
 inline ValidationResult validateFrameInterpolationPacket(const FrameInterpolationPacket& packet) {
