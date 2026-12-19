@@ -1,25 +1,38 @@
-name: PULSE Graphics AI — CPU pilot training
+name: PULSE Graphics AI — model training and benchmark
 
 on:
   workflow_dispatch:
     inputs:
+      profile:
+        description: Training profile
+        required: true
+        default: cpu_smoke
+        type: choice
+        options:
+          - cpu_smoke
+          - full_gpu
+      gpu_runner_label:
+        description: Configured GPU larger-runner name or self-hosted runner label (full_gpu only)
+        required: false
+        default: ""
+        type: string
       train_shards:
-        description: Number of LUCID training shards
+        description: Training shards for cpu_smoke only
         required: true
         default: "1"
         type: string
       max_train_images:
-        description: Image cap (0 means all images in selected shards)
+        description: CPU smoke image cap (0 means all selected-shard tiles)
         required: true
         default: "128"
         type: string
       epochs:
-        description: Training epochs
+        description: CPU smoke epochs; full_gpu is fixed to 20
         required: true
         default: "1"
         type: string
       batch_size:
-        description: CPU batch size
+        description: CPU smoke batch size; full_gpu is fixed to 32
         required: true
         default: "4"
         type: string
@@ -29,95 +42,201 @@ on:
       - "payload/part4/training/prepare_lucid_dataset.py"
       - "payload/part4/training/audit_dataset.py"
       - "payload/part4/training/train_pulse_sr.py"
-      - "payload/part4/training/test_prepare_lucid_dataset.py"
+      - "payload/part4/training/model.py"
+      - "payload/part4/training/test_*.py"
       - ".github/workflows/pulse-model-training.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: pulse-model-training-${{ github.ref }}
-  cancel-in-progress: true
+  group: pulse-model-training-${{ github.ref }}-${{ github.event.inputs.profile || 'cpu_smoke' }}
+  cancel-in-progress: false
 
 jobs:
   train-and-evaluate:
-    name: Download CC0 data, train x2 model and benchmark
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    name: PULSE x2 training, independent benchmark and signed package
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.profile == 'full_gpu' && github.event.inputs.gpu_runner_label || 'ubuntu-latest' }}
+    timeout-minutes: ${{ github.event.inputs.profile == 'full_gpu' && 360 || 60 }}
     env:
-      OMP_NUM_THREADS: "2"
-      MKL_NUM_THREADS: "2"
-      TRAIN_SHARDS: ${{ github.event.inputs.train_shards || '1' }}
-      MAX_TRAIN_IMAGES: ${{ github.event.inputs.max_train_images || '128' }}
-      EPOCHS: ${{ github.event.inputs.epochs || '1' }}
-      BATCH_SIZE: ${{ github.event.inputs.batch_size || '4' }}
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      PROFILE: ${{ github.event.inputs.profile || 'cpu_smoke' }}
+      TRAIN_SHARDS: ${{ github.event.inputs.profile == 'full_gpu' && '146' || github.event.inputs.train_shards || '1' }}
+      MAX_TRAIN_IMAGES: ${{ github.event.inputs.profile == 'full_gpu' && '0' || github.event.inputs.max_train_images || '128' }}
+      EPOCHS: ${{ github.event.inputs.profile == 'full_gpu' && '20' || github.event.inputs.epochs || '1' }}
+      BATCH_SIZE: ${{ github.event.inputs.profile == 'full_gpu' && '32' || github.event.inputs.batch_size || '4' }}
+      NUM_WORKERS: ${{ github.event.inputs.profile == 'full_gpu' && '4' || '2' }}
+      HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
+      MODEL_ARTIFACTS: /tmp/pulse-model-artifacts
     steps:
       - name: Checkout PULSE branch
         uses: actions/checkout@v4
+
+      - name: Refuse full training without a configured GPU runner label
+        if: env.PROFILE == 'full_gpu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${{ github.event.inputs.gpu_runner_label }}" || {
+            echo "::error::full_gpu requires a configured GPU larger-runner name or self-hosted GPU label."
+            exit 1
+          }
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: payload/part4/training/requirements.txt
+
+      - name: Install CUDA PyTorch and dependencies
+        if: env.PROFILE == 'full_gpu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cu128 "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+          nvidia-smi
+          python - <<'PY'
+          import torch
+          if not torch.cuda.is_available():
+              raise SystemExit("Full GPU profile requires a visible CUDA device.")
+          print("CUDA device:", torch.cuda.get_device_name(0))
+          print("CUDA capability:", torch.cuda.get_device_capability(0))
+          PY
+          available_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
+          if [ "$available_kb" -lt 60000000 ]; then
+            echo "::error::At least 60 GB of free disk is required after runner checkout."
+            exit 1
+          fi
+
       - name: Install CPU PyTorch and dependencies
+        if: env.PROFILE == 'cpu_smoke'
         shell: bash
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.9"
           python -m pip install -r payload/part4/training/requirements.txt
+
+      - name: Restore resumable full-GPU training state
+        if: env.PROFILE == 'full_gpu'
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/pulse-model-artifacts/best.pt
+            /tmp/pulse-model-artifacts/last_training_state.pt
+          key: pulse-x2-fullgpu-${{ github.ref }}-${{ github.run_id }}
+          restore-keys: |
+            pulse-x2-fullgpu-${{ github.ref }}-
+
+      - name: Prepare output directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$MODEL_ARTIFACTS" "$HF_CACHE_DIR"
+
       - name: Run data and evaluator unit tests
         shell: bash
         run: |
           set -euo pipefail
           python -m py_compile $(find payload/part4/training -maxdepth 1 -name '*.py' -print)
           python -m unittest discover -s payload/part4/training -p 'test_*.py' -v
-      - name: Cache Hugging Face dataset archives
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/huggingface/hub
-          key: hf-lucid-${{ runner.os }}-cc0-v1
-      - name: Download pinned LUCID CC0 data
+
+      - name: Prepare pinned CC0 dataset with cache cleanup
         shell: bash
         run: |
           set -euo pipefail
-          python payload/part4/training/prepare_lucid_dataset.py --output /tmp/pulse-lucid-dataset --train-shards "$TRAIN_SHARDS" --max-train-images "$MAX_TRAIN_IMAGES"
-      - name: Train PULSE x2 model
+          python payload/part4/training/prepare_lucid_dataset.py \
+            --output /tmp/pulse-lucid-dataset \
+            --train-shards "$TRAIN_SHARDS" \
+            --max-train-images "$MAX_TRAIN_IMAGES" \
+            --train-crop-size 128 \
+            --cache-dir "$HF_CACHE_DIR"
+
+      - name: Train PULSE x2
         shell: bash
         run: |
           set -euo pipefail
-          python payload/part4/training/train_pulse_sr.py --data /tmp/pulse-lucid-dataset --output /tmp/pulse-model-artifacts --epochs "$EPOCHS" --batch-size "$BATCH_SIZE" --num-workers 2 --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0; Phips/lucid-val-512 CC0-1.0; immutable revisions and upstream split provenance recorded."
+          AMP_ARGS=()
+          DEVICE_ARGS=(--device auto)
+          RESUME_ARGS=()
+          if [ "$PROFILE" = "full_gpu" ]; then
+            AMP_ARGS+=(--amp)
+            DEVICE_ARGS=(--device cuda)
+            if [ -s "$MODEL_ARTIFACTS/last_training_state.pt" ]; then
+              RESUME_ARGS+=(--resume "$MODEL_ARTIFACTS/last_training_state.pt")
+            fi
+          fi
+          python payload/part4/training/train_pulse_sr.py \
+            --data /tmp/pulse-lucid-dataset \
+            --output "$MODEL_ARTIFACTS" \
+            --epochs "$EPOCHS" \
+            --batch-size "$BATCH_SIZE" \
+            --num-workers "$NUM_WORKERS" \
+            --log-every-steps 500 \
+            "${DEVICE_ARGS[@]}" "${AMP_ARGS[@]}" "${RESUME_ARGS[@]}" \
+            --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0; immutable revisions and dataset-card source-split provenance recorded."
+
       - name: Evaluate held-out paired LUCID x2 images
         shell: bash
         run: |
           set -euo pipefail
-          python payload/part4/training/evaluate_paired_sr.py --checkpoint /tmp/pulse-model-artifacts/best.pt --hr-dir /tmp/pulse-lucid-dataset/val --lr-dir /tmp/pulse-lucid-dataset/benchmark/x2 --dataset-provenance "Phips/lucid-val-512 CC0-1.0; held-out UHD-IQA validation/test scenes; exact x2 pairs verified." --output /tmp/pulse-model-artifacts/lucid_val_metrics.json
+          python payload/part4/training/evaluate_paired_sr.py \
+            --checkpoint "$MODEL_ARTIFACTS/best.pt" \
+            --hr-dir /tmp/pulse-lucid-dataset/val \
+            --lr-dir /tmp/pulse-lucid-dataset/benchmark/x2 \
+            --dataset-provenance "Phips/lucid-val-512 CC0-1.0; 136 held-out UHD-IQA scenes; exact x2 pairs verified." \
+            --output "$MODEL_ARTIFACTS/lucid_val_metrics.json"
+
       - name: Export ONNX and verify CPU parity
         shell: bash
         run: |
           set -euo pipefail
-          python payload/part4/training/export_model.py --checkpoint /tmp/pulse-model-artifacts/best.pt --metrics /tmp/pulse-model-artifacts/training_metrics.json --benchmark-metrics /tmp/pulse-model-artifacts/lucid_val_metrics.json --output /tmp/pulse-model-artifacts/model --version 0.1.0
-      - name: Sign only with owner-managed key
+          python payload/part4/training/export_model.py \
+            --checkpoint "$MODEL_ARTIFACTS/best.pt" \
+            --metrics "$MODEL_ARTIFACTS/training_metrics.json" \
+            --benchmark-metrics "$MODEL_ARTIFACTS/lucid_val_metrics.json" \
+            --output "$MODEL_ARTIFACTS/model" \
+            --version 0.1.0
+
+      - name: Enforce PULSE x2 completion quality gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          gate="$(python -c 'import json; print(json.load(open("'"$MODEL_ARTIFACTS"'/model/manifest.json"))["qualityGate"])')"
+          if [ "$gate" != "PASS" ]; then
+            echo "::error::PULSE x2 did not pass the independent quality gate: $gate"
+            exit 1
+          fi
+
+      - name: Sign model with owner-managed P-256 key
         shell: bash
         env:
           PULSE_MODEL_SIGNING_KEY_B64: ${{ secrets.PULSE_MODEL_SIGNING_KEY_B64 }}
         run: |
           set -euo pipefail
-          gate=$(python -c 'import json; print(json.load(open("/tmp/pulse-model-artifacts/model/manifest.json"))["qualityGate"])')
-          if [ -n "${PULSE_MODEL_SIGNING_KEY_B64:-}" ] && [ "$gate" = "PASS" ]; then
-            key="$RUNNER_TEMP/pulse-model-signing-key.pem"
-            printf '%s' "$PULSE_MODEL_SIGNING_KEY_B64" | base64 --decode > "$key"
-            chmod 600 "$key"
-            python payload/part4/training/sign_model.py --model-dir /tmp/pulse-model-artifacts/model --private-key "$key"
-            rm -f "$key"
-          else
-            printf '%s\n' "Model intentionally unsigned (quality gate: $gate). Configure the owner-held P-256 key only after the benchmark passes." > /tmp/pulse-model-artifacts/model/SIGNING_REQUIRED.txt
+          if [ -z "${PULSE_MODEL_SIGNING_KEY_B64:-}" ]; then
+            echo "::error::Add the owner-held PULSE_MODEL_SIGNING_KEY_B64 secret before signing."
+            exit 1
           fi
-      - name: Upload training artifacts only (not an APK)
+          key="$RUNNER_TEMP/pulse-model-signing-key.pem"
+          printf '%s' "$PULSE_MODEL_SIGNING_KEY_B64" | base64 --decode > "$key"
+          chmod 600 "$key"
+          python payload/part4/training/sign_model.py \
+            --model-dir "$MODEL_ARTIFACTS/model" \
+            --private-key "$key"
+          rm -f "$key"
+          test -s "$MODEL_ARTIFACTS/model/manifest.sig"
+          test -s "$MODEL_ARTIFACTS/model/public-key.pem"
+
+      - name: Upload training artifacts only, never raw dataset or APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-graphics-ai-training-${{ github.run_id }}
+          name: pulse-graphics-x2-${{ github.run_id }}
           path: /tmp/pulse-model-artifacts/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
