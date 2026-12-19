@@ -88,7 +88,7 @@ def assess_quality_gate(
     images = metrics.get("images_evaluated")
     if not isinstance(images, int) or images < 0:
         raise ValueError("Benchmark image count is invalid.")
-    if images < min_images or validation_unique < min_images:
+    if images < min_images or validation_unique < min_images or images != validation_unique:
         return {
             "status": "INSUFFICIENT_VALIDATION_COVERAGE",
             "images": images,
