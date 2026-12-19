@@ -11,6 +11,7 @@ import numpy as np
 import torch
 
 from evaluate_rt_denoiser import evaluate_checkpoint, ssim_per_image
+from recursive_learning import read_experiment_ledger
 from neural_denoiser import PULSENeuralDenoiser
 
 
@@ -88,6 +89,18 @@ class RTDenoiserEvaluatorTests(unittest.TestCase):
             self.assertEqual(result["android_latency_status"], "NOT_MEASURED")
             self.assertTrue(output.is_file())
             self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["checkpoint_sha256"], result["checkpoint_sha256"])
+            self.assertTrue(result["experiment_id"].startswith("pulse-rtx-neural-test-v1-"))
+            ledger_path = checkpoint.parent / "experiment_ledger.jsonl"
+            records = read_experiment_ledger(ledger_path)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["track"], "rtx_neural_denoise")
+            self.assertEqual(records[0]["gate"]["status"], "NOT_PROMOTABLE_MISSING_LPIPS_AND_ANDROID_BENCHMARK")
+            # Re-evaluating the same frozen checkpoint and test manifest is idempotent.
+            repeated = evaluate_checkpoint(
+                root, checkpoint, batch_size=1, device_name="cpu", output_path=output
+            )
+            self.assertEqual(repeated["experiment_id"], result["experiment_id"])
+            self.assertEqual(len(read_experiment_ledger(ledger_path)), 1)
 
 
 if __name__ == "__main__":
