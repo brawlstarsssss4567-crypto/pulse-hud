@@ -119,4 +119,20 @@ export async function buildTarArchive(entries) {
   for (const part of parts) { output.set(part, offset); offset += part.length; }
   return new Blob([output], { type: "application/x-tar" });
 }
+export function trainingImagePath(index, sourceName) {
+  if (!Number.isSafeInteger(index) || index < 1) {
+    throw new RangeError("Training sample index must be a positive safe integer.");
+  }
+  if (typeof sourceName !== "string" || !sourceName.trim()) {
+    throw new TypeError("Source image name must be non-empty text.");
+  }
+  const basename = sourceName.split(/[\\/]/).pop();
+  const match = /\\.([a-z0-9]+)$/i.exec(basename);
+  const extension = match ? match[1].toLowerCase() : "";
+  if (!["png", "jpg", "jpeg", "webp", "bmp"].includes(extension)) {
+    throw new TypeError("Unsupported training image extension: " + (extension || "(none)"));
+  }
+  return "train/" + String(index).padStart(4, "0") + "." + extension;
+}
+
 export const PULSE_TAR_BLOCK_SIZE = BLOCK;
