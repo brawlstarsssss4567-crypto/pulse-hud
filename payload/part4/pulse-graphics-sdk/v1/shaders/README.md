@@ -11,6 +11,8 @@ All compute passes use GLSL 4.50 for a Vulkan-style renderer. They are renderer-
 - Projection and inverse-projection matrices must match renderer clip-space and UV orientation, including Vulkan Y orientation.
 - Motion vectors are normalized UV displacement from current frame to previous frame; temporal reprojection subtracts the vector from current UV.
 - Matrix/settings blocks are std140 UBOs where declared.
+- Every pass must validate that the bound image extents and sampled texture extents match its declared dispatch dimensions before sampling.
+- Invalid/non-finite motion vectors or depth values must invalidate history samples; they must never be treated as valid zero displacement/depth.
 
 ## PULSE Reconstruction — DLSS-like goal, first stage
 | Pass | Inputs | Purpose |
@@ -37,11 +39,16 @@ Screen-space effects cannot see off-screen geometry, hidden surfaces or full sce
 - Skip optional passes when thermal headroom, GPU budget or required inputs are insufficient.
 - PackageManager Vulkan declarations and WebView WebGPU support do not prove a selected Vulkan queue, format or feature is usable.
 
-
 ## PULSE Hardware Ray Query — second stage
 
 | Pass | Inputs | Purpose |
 |---|---|---|
-| hardware_ray_query.comp | renderer-owned TLAS, linear depth, signed view normals, inverse view/projection, light direction | Vulkan ray-query direct-light visibility/contact-shadow mask |
+| `hardware_ray_query.comp` | renderer-owned TLAS, linear depth, signed view normals, inverse view/projection, light direction | Vulkan ray-query direct-light visibility/contact-shadow mask |
 
 This is the first actual ray-query shader, not a screen-space approximation. It requires a TLAS built from the current scene and a device/driver exposing the required Vulkan ray-query, acceleration-structure and buffer-device-address capabilities. The renderer must apply the output to its direct-light term. It is not a complete path tracer, reflection solution or global-illumination system.
+
+## Invalid-input behavior
+- Spatial upscale rejects mismatched push-constant and resource extents before any `texelFetch`.
+- Spatial upscale ignores non-finite source texels and falls back to a finite center sample if a neighborhood contains no usable data.
+- Frame interpolation rejects mismatched input extents, validates both motion vectors and positive finite depth, and falls back to the available source frame when one reprojection is invalid.
+- The host must still validate Vulkan image layouts, access masks, queue-family ownership and fences/semaphores before dispatch; shader-side checks cannot repair invalid synchronization.

@@ -11,13 +11,21 @@ float catmullRom(float x) {
     if (x < 2.0) return -0.5*x*x*x + 2.5*x*x - 4.0*x + 2.0;
     return 0.0;
 }
+bool finite4(vec4 value) {
+    return !any(isnan(value)) && !any(isinf(value));
+}
 void main() {
     ivec2 outPixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 actualSourceSize = textureSize(sourceColor, 0);
+    ivec2 actualTargetSize = imageSize(targetColor);
+    // The host must bind resources that exactly match the declared dispatch contract.
     if (any(lessThanEqual(params.sourceSize, ivec2(0)))
         || any(lessThanEqual(params.targetSize, ivec2(0)))
-        || any(greaterThanEqual(outPixel, params.targetSize))) return;
-    vec2 sourcePosition = (vec2(outPixel) + 0.5) * vec2(params.sourceSize)
-        / vec2(params.targetSize) - 0.5;
+        || any(notEqual(params.sourceSize, actualSourceSize))
+        || any(notEqual(params.targetSize, actualTargetSize))
+        || any(greaterThanEqual(outPixel, actualTargetSize))) return;
+    vec2 sourcePosition = (vec2(outPixel) + 0.5) * vec2(actualSourceSize)
+        / vec2(actualTargetSize) - 0.5;
     ivec2 basePixel = ivec2(floor(sourcePosition));
     vec2 fraction = fract(sourcePosition);
     vec4 sum = vec4(0.0);
@@ -25,12 +33,24 @@ void main() {
     vec4 high = vec4(-3.402823e+38);
     float totalWeight = 0.0;
     for (int y = -1; y <= 2; ++y) for (int x = -1; x <= 2; ++x) {
-        ivec2 p = clamp(basePixel + ivec2(x, y), ivec2(0), params.sourceSize - 1);
+        ivec2 p = clamp(basePixel + ivec2(x, y), ivec2(0), actualSourceSize - 1);
         vec4 c = texelFetch(sourceColor, p, 0);
+        // Corrupt HDR texels must not propagate NaNs through the reconstruction neighborhood.
+        if (!finite4(c)) continue;
         float w = catmullRom(float(x)-fraction.x) * catmullRom(float(y)-fraction.y);
-        sum += c*w; totalWeight += w; low = min(low,c); high = max(high,c);
+        sum += c*w;
+        totalWeight += w;
+        low = min(low,c);
+        high = max(high,c);
     }
-    vec4 fallbackColor = texelFetch(sourceColor, clamp(basePixel, ivec2(0), params.sourceSize-1), 0);
+    ivec2 fallbackPixel = clamp(basePixel, ivec2(0), actualSourceSize-1);
+    vec4 fallbackColor = texelFetch(sourceColor, fallbackPixel, 0);
+    if (!finite4(fallbackColor)) fallbackColor = vec4(0.0);
     vec4 reconstructed = totalWeight > 0.00001 ? sum/totalWeight : fallbackColor;
+    if (!finite4(reconstructed)) reconstructed = fallbackColor;
+    if (totalWeight <= 0.00001) {
+        imageStore(targetColor, outPixel, fallbackColor);
+        return;
+    }
     imageStore(targetColor, outPixel, clamp(reconstructed, low, high));
 }

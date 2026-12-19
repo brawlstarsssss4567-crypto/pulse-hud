@@ -1,6 +1,7 @@
 #version 450
 // Bidirectional motion-vector interpolation prototype, NOT neural frame generation.
 // motion0: UV displacement from frame 0 to frame 1. motion1: displacement frame 1 to frame 0.
+// All input planes must have identical extents and match outputSize.
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(binding = 0) uniform sampler2D frame0;
 layout(binding = 1) uniform sampler2D frame1;
@@ -11,21 +12,62 @@ layout(binding = 5) uniform sampler2D depth1;
 layout(rgba16f, binding = 6) writeonly uniform image2D interpolatedFrame;
 layout(push_constant) uniform Params { ivec2 outputSize; float t; float depthThreshold; } params;
 
+bool finite1(float value) { return !isnan(value) && !isinf(value); }
+bool finite2(vec2 value) { return !any(isnan(value)) && !any(isinf(value)); }
+bool finite4(vec4 value) { return !any(isnan(value)) && !any(isinf(value)); }
+
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(pixel, params.outputSize))) return;
-    vec2 uv = (vec2(pixel) + 0.5) / vec2(params.outputSize);
-    float t = clamp(params.t, 0.0, 1.0);
-    vec2 uv0 = uv - texture(motion0, uv).xy * t;
-    vec2 uv1 = uv - texture(motion1, uv).xy * (1.0 - t);
-    bool valid0 = all(greaterThanEqual(uv0, vec2(0.0))) && all(lessThanEqual(uv0, vec2(1.0)));
-    bool valid1 = all(greaterThanEqual(uv1, vec2(0.0))) && all(lessThanEqual(uv1, vec2(1.0)));
-    vec4 a = valid0 ? texture(frame0, uv0) : (valid1 ? texture(frame1, uv1) : vec4(0.0));
-    vec4 b = valid1 ? texture(frame1, uv1) : a;
+    ivec2 targetExtent = imageSize(interpolatedFrame);
+    ivec2 expectedExtent = params.outputSize;
+    ivec2 frame0Extent = textureSize(frame0, 0);
+    // Reject mismatched resources before any sampled coordinate can address the wrong plane.
+    if (any(lessThanEqual(expectedExtent, ivec2(0)))
+        || any(notEqual(targetExtent, expectedExtent))
+        || any(notEqual(frame0Extent, expectedExtent))
+        || any(notEqual(textureSize(frame1, 0), expectedExtent))
+        || any(notEqual(textureSize(motion0, 0), expectedExtent))
+        || any(notEqual(textureSize(motion1, 0), expectedExtent))
+        || any(notEqual(textureSize(depth0, 0), expectedExtent))
+        || any(notEqual(textureSize(depth1, 0), expectedExtent))
+        || any(greaterThanEqual(pixel, targetExtent))) return;
+
+    float t = finite1(params.t) ? clamp(params.t, 0.0, 1.0) : 0.5;
+    float depthThreshold = finite1(params.depthThreshold)
+        ? max(params.depthThreshold, 0.0) : 0.0;
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(expectedExtent);
+    vec2 displacement0 = texture(motion0, uv).xy;
+    vec2 displacement1 = texture(motion1, uv).xy;
+    bool valid0 = finite2(displacement0);
+    bool valid1 = finite2(displacement1);
+    vec2 uv0 = valid0 ? uv - displacement0 * t : vec2(-1.0);
+    vec2 uv1 = valid1 ? uv - displacement1 * (1.0 - t) : vec2(-1.0);
+    valid0 = valid0 && all(greaterThanEqual(uv0, vec2(0.0)))
+        && all(lessThan(uv0, vec2(1.0)));
+    valid1 = valid1 && all(greaterThanEqual(uv1, vec2(0.0)))
+        && all(lessThan(uv1, vec2(1.0)));
+
+    vec4 a = valid0 ? texture(frame0, uv0) : vec4(0.0);
+    vec4 b = valid1 ? texture(frame1, uv1) : vec4(0.0);
+    valid0 = valid0 && finite4(a);
+    valid1 = valid1 && finite4(b);
     float da = valid0 ? texture(depth0, uv0).r : 0.0;
     float db = valid1 ? texture(depth1, uv1).r : 0.0;
-    bool depthConsistent = valid0 && valid1 && abs(da - db) <= params.depthThreshold;
-    vec4 result = !valid0 && valid1 ? b : (!valid1 && valid0 ? a
-        : (depthConsistent ? mix(a, b, t) : (da <= db ? a : b)));
+    valid0 = valid0 && finite1(da) && da > 0.0;
+    valid1 = valid1 && finite1(db) && db > 0.0;
+
+    vec4 result;
+    if (valid0 && valid1) {
+        bool depthConsistent = abs(da - db) <= depthThreshold;
+        result = depthConsistent ? mix(a, b, t) : (da <= db ? a : b);
+    } else if (valid0) {
+        result = a;
+    } else if (valid1) {
+        result = b;
+    } else {
+        // Missing/invalid vectors or depth fall back to a real source frame, never black/NaN.
+        result = texture(t < 0.5 ? frame0 : frame1, uv);
+        if (!finite4(result)) result = vec4(0.0);
+    }
     imageStore(interpolatedFrame, pixel, result);
 }
