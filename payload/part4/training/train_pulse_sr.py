@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Train the PULSE x2 RGB reconstruction model on owned/licensed high-resolution images."""
+"""Train the PULSE x2 RGB reconstruction model on owned/licensed high-resolution tiles."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import random
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -21,21 +24,30 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
 class HighResolutionPatches(Dataset):
-    def __init__(self, folder: Path, training: bool, max_images: int = 0) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        training: bool,
+        max_images: int = 0,
+        already_audited: bool = False,
+    ) -> None:
         if max_images < 0:
             raise ValueError("max_images cannot be negative")
         self.files = sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_EXTENSIONS)
         self.training = training
         if not self.files:
             raise RuntimeError(f"No supported images found in {folder}")
-        self.valid_files = []
-        for path in self.files:
-            try:
-                with Image.open(path) as image:
-                    if image.width >= 128 and image.height >= 128:
-                        self.valid_files.append(path)
-            except Exception:
-                continue
+        if already_audited:
+            self.valid_files = self.files
+        else:
+            self.valid_files = []
+            for path in self.files:
+                try:
+                    with Image.open(path) as image:
+                        if image.width >= 128 and image.height >= 128:
+                            self.valid_files.append(path)
+                except Exception:
+                    continue
         if max_images:
             self.valid_files = self.valid_files[:max_images]
         if not self.valid_files:
@@ -69,21 +81,24 @@ class HighResolutionPatches(Dataset):
 def edge_loss(prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     gray_pred = prediction.mean(dim=1, keepdim=True)
     gray_target = target.mean(dim=1, keepdim=True)
-    kernel_x = torch.tensor([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]],
-                            dtype=prediction.dtype, device=prediction.device).view(1, 1, 3, 3)
+    kernel_x = prediction.new_tensor(
+        [[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]]
+    ).view(1, 1, 3, 3)
     kernel_y = kernel_x.transpose(2, 3)
-    pred_x, pred_y = F.conv2d(gray_pred, kernel_x, padding=1), F.conv2d(gray_pred, kernel_y, padding=1)
-    target_x, target_y = F.conv2d(gray_target, kernel_x, padding=1), F.conv2d(gray_target, kernel_y, padding=1)
+    pred_x = F.conv2d(gray_pred, kernel_x, padding=1)
+    pred_y = F.conv2d(gray_pred, kernel_y, padding=1)
+    target_x = F.conv2d(gray_target, kernel_x, padding=1)
+    target_y = F.conv2d(gray_target, kernel_y, padding=1)
     return F.l1_loss(pred_x, target_x) + F.l1_loss(pred_y, target_y)
 
 
 def make_low_resolution(target: torch.Tensor, training: bool) -> torch.Tensor:
-    """Create aligned x2 inputs with mild game/render-pipeline degradation diversity."""
+    """Create aligned x2 inputs with bounded rendering degradation diversity."""
     source = target
     mode = "bicubic"
     if training:
-        mode = random.choices(("bicubic", "bilinear", "area"), weights=(0.70, 0.20, 0.10), k=1)[0]
-        if random.random() < 0.20:
+        mode = random.choices(("bicubic", "bilinear", "area"), weights=(0.80, 0.15, 0.05), k=1)[0]
+        if random.random() < 0.10:
             channels = target.shape[1]
             kernel = target.new_tensor([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16.0
             kernel = kernel.view(1, 1, 3, 3).expand(channels, 1, 3, 3).contiguous()
@@ -93,16 +108,20 @@ def make_low_resolution(target: torch.Tensor, training: bool) -> torch.Tensor:
     else:
         low = F.interpolate(source, size=(64, 64), mode=mode, align_corners=False, antialias=True)
     if training:
-        if random.random() < 0.35:
+        if random.random() < 0.20:
             levels = random.choice((63.0, 127.0, 255.0))
             low = torch.round(low * levels) / levels
-        low = low + torch.randn_like(low) * random.uniform(0.001, 0.008)
+        if random.random() < 0.30:
+            low = low + torch.randn_like(low) * random.uniform(0.0005, 0.003)
     return torch.clamp(low, 0.0, 1.0)
 
 
 def choose_device(name: str) -> torch.device:
     if name != "auto":
-        return torch.device(name)
+        device = torch.device(name)
+        if device.type == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError("CUDA was requested but no CUDA device is available.")
+        return device
     if torch.cuda.is_available():
         return torch.device("cuda")
     if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
@@ -110,13 +129,29 @@ def choose_device(name: str) -> torch.device:
     return torch.device("cpu")
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 @torch.no_grad()
-def validate(model: nn.Module, loader: DataLoader, device: torch.device) -> tuple[float, float]:
+def validate(
+    model: nn.Module,
+    loader: DataLoader,
+    device: torch.device,
+    memory_format: torch.memory_format,
+) -> tuple[float, float]:
     model.eval()
-    absolute_error, squared_error, element_count = 0.0, 0.0, 0
+    absolute_error = 0.0
+    squared_error = 0.0
+    element_count = 0
     for target in loader:
-        target = target.to(device, non_blocking=True)
-        prediction = model(make_low_resolution(target, training=False))
+        target = target.to(device, non_blocking=device.type == "cuda", memory_format=memory_format)
+        prediction = model(make_low_resolution(target, training=False)).float()
+        target = target.float()
         difference = prediction - target
         absolute_error += float(difference.abs().sum().item())
         squared_error += float(difference.square().sum().item())
@@ -129,91 +164,243 @@ def validate(model: nn.Module, loader: DataLoader, device: torch.device) -> tupl
     return mean_l1, psnr
 
 
+def atomic_torch_save(payload: object, path: Path) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    torch.save(payload, temporary)
+    os.replace(temporary, path)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", type=Path, default=Path("dataset"))
     parser.add_argument("--output", type=Path, default=Path("artifacts"))
-    parser.add_argument("--epochs", type=int, default=40)
+    parser.add_argument("--epochs", type=int, default=40, help="Total target epochs, including any resumed epochs.")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--learning-rate", type=float, default=2e-4)
-    parser.add_argument("--max-train-images", type=int, default=0,
-                        help="Optional pilot cap; 0 uses every audited training image.")
-    parser.add_argument("--max-validation-images", type=int, default=0,
-                        help="Optional pilot cap; 0 uses every validation image.")
+    parser.add_argument("--mse-weight", type=float, default=8.0, help="PSNR-aligned MSE loss weight.")
+    parser.add_argument("--edge-weight", type=float, default=0.04)
+    parser.add_argument("--max-train-images", type=int, default=0)
+    parser.add_argument("--max-validation-images", type=int, default=0)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", default="auto")
-    parser.add_argument("--dataset-provenance", required=True,
-                        help="Describe the source and licence/ownership of the training images.")
+    parser.add_argument("--amp", action="store_true", help="Use CUDA FP16 autocast and gradient scaling.")
+    parser.add_argument("--resume", type=Path, default=None, help="Resume from last_training_state.pt.")
+    parser.add_argument("--log-every-steps", type=int, default=500)
+    parser.add_argument("--dataset-provenance", required=True)
     parser.add_argument("--seed", type=int, default=20261219)
     args = parser.parse_args()
-    if (args.epochs < 1 or args.batch_size < 1 or args.learning_rate <= 0
-            or args.max_train_images < 0 or args.max_validation_images < 0 or args.num_workers < 0):
-        parser.error("epochs/batch-size/learning-rate must be positive; image caps and workers cannot be negative")
+    if (
+        args.epochs < 1
+        or args.batch_size < 1
+        or args.learning_rate <= 0
+        or args.mse_weight < 0
+        or args.edge_weight < 0
+        or args.max_train_images < 0
+        or args.max_validation_images < 0
+        or args.num_workers < 0
+        or args.log_every_steps < 1
+    ):
+        parser.error("epochs/batch-size/learning-rate must be positive; loss weights, image caps and workers cannot be negative")
     if len(args.dataset_provenance.strip()) < 12:
-        parser.error("dataset-provenance must identify the source and usage rights")
+        parser.error("dataset-provenance must identify the source and training/distribution rights")
 
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = choose_device(args.device)
+    use_amp = bool(args.amp and device.type == "cuda")
+    if args.amp and not use_amp:
+        parser.error("--amp requires a CUDA device.")
+    if device.type == "cuda":
+        torch.backends.cudnn.benchmark = True
+        torch.set_float32_matmul_precision("high")
+        memory_format = torch.channels_last
+    else:
+        memory_format = torch.contiguous_format
+
     args.output.mkdir(parents=True, exist_ok=True)
     audit = audit_dataset(args.data, args.dataset_provenance)
-    (args.output / "dataset_audit.json").write_text(
-        json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    audit_path = args.output / "dataset_audit.json"
+    audit_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    audit_hash = sha256_file(audit_path)
+
+    ingestion_path = args.data / "lucid_ingestion.json"
+    sample_unit = "IMAGE_FILE"
+    if ingestion_path.is_file():
+        ingestion = json.loads(ingestion_path.read_text(encoding="utf-8"))
+        sample_unit = str(ingestion.get("training", {}).get("sample_unit", "LUCID_TILE"))
+
+    train_data = HighResolutionPatches(
+        args.data / "train", training=True, max_images=args.max_train_images, already_audited=True
     )
-    train_data = HighResolutionPatches(args.data / "train", training=True, max_images=args.max_train_images)
-    val_data = HighResolutionPatches(args.data / "val", training=False, max_images=args.max_validation_images)
-    train_loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True, num_workers=args.num_workers)
-    val_loader = DataLoader(val_data, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers)
+    val_data = HighResolutionPatches(
+        args.data / "val", training=False, max_images=args.max_validation_images, already_audited=True
+    )
+    pin_memory = device.type == "cuda"
+    loader_options: dict[str, object] = {
+        "batch_size": args.batch_size,
+        "num_workers": args.num_workers,
+        "pin_memory": pin_memory,
+    }
+    if args.num_workers:
+        loader_options["persistent_workers"] = True
+        loader_options["prefetch_factor"] = 2
+    train_generator = torch.Generator()
+    train_generator.manual_seed(args.seed)
+    train_loader = DataLoader(
+        train_data,
+        shuffle=True,
+        generator=train_generator,
+        **loader_options,
+    )
+    val_loader = DataLoader(val_data, shuffle=False, **loader_options)
 
     model = PULSEReconstructionNet().to(device)
+    if device.type == "cuda":
+        model = model.to(memory_format=torch.channels_last)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-5)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=args.epochs, eta_min=args.learning_rate * 0.10
+    )
+    scaler = torch.cuda.amp.GradScaler(enabled=use_amp)
     best_psnr = float("-inf")
-    history = []
+    history: list[dict[str, float | int]] = []
+    start_epoch = 1
 
-    for epoch in range(1, args.epochs + 1):
+    if args.resume is not None:
+        if not args.resume.is_file():
+            parser.error(f"Resume checkpoint does not exist: {args.resume}")
+        saved = torch.load(args.resume, map_location="cpu", weights_only=False)
+        if saved.get("schema_version") != 1 or saved.get("dataset_audit_sha256") != audit_hash:
+            parser.error("Resume checkpoint belongs to a different dataset or unsupported state schema.")
+        model.load_state_dict(saved["model_state_dict"], strict=True)
+        optimizer.load_state_dict(saved["optimizer_state_dict"])
+        scheduler.load_state_dict(saved["scheduler_state_dict"])
+        scaler.load_state_dict(saved.get("scaler_state_dict", {}))
+        best_psnr = float(saved.get("best_validation_psnr_db", float("-inf")))
+        history = list(saved.get("history", []))
+        start_epoch = int(saved["epoch"]) + 1
+        if "python_rng_state" in saved:
+            random.setstate(saved["python_rng_state"])
+        if "numpy_rng_state" in saved:
+            np.random.set_state(saved["numpy_rng_state"])
+        if "torch_rng_state" in saved:
+            torch.set_rng_state(saved["torch_rng_state"])
+        if "train_generator_state" in saved:
+            train_generator.set_state(saved["train_generator_state"])
+        if device.type == "cuda" and saved.get("cuda_rng_state_all"):
+            torch.cuda.set_rng_state_all(saved["cuda_rng_state_all"])
+        model.to(device)
+        if device.type == "cuda":
+            model.to(memory_format=torch.channels_last)
+
+    for epoch in range(start_epoch, args.epochs + 1):
         model.train()
-        train_total, samples_seen = 0.0, 0
-        for target in train_loader:
-            target = target.to(device, non_blocking=True)
+        train_total = 0.0
+        mse_total = 0.0
+        samples_seen = 0
+        for step, target in enumerate(train_loader, start=1):
+            target = target.to(device, non_blocking=pin_memory, memory_format=memory_format)
             low = make_low_resolution(target, training=True)
-            prediction = model(low)
-            loss = F.l1_loss(prediction, target) + 0.08 * edge_loss(prediction, target)
             optimizer.zero_grad(set_to_none=True)
-            loss.backward()
+            autocast_context = torch.cuda.amp.autocast(enabled=use_amp, dtype=torch.float16) if use_amp else nullcontext()
+            with autocast_context:
+                prediction = model(low)
+                prediction_fp32 = prediction.float()
+                target_fp32 = target.float()
+                l1 = F.l1_loss(prediction_fp32, target_fp32)
+                mse = F.mse_loss(prediction_fp32, target_fp32)
+                edges = edge_loss(prediction_fp32, target_fp32)
+                loss = l1 + args.mse_weight * mse + args.edge_weight * edges
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
             nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-            optimizer.step()
+            scaler.step(optimizer)
+            scaler.update()
             batch_samples = int(target.shape[0])
             train_total += float(loss.detach().item()) * batch_samples
+            mse_total += float(mse.detach().item()) * batch_samples
             samples_seen += batch_samples
-        val_l1, val_psnr = validate(model, val_loader, device)
-        row = {"epoch": epoch, "train_loss": train_total / max(1, samples_seen),
-               "validation_l1": val_l1, "validation_psnr_db": val_psnr}
+            if step % args.log_every_steps == 0:
+                print(
+                    json.dumps(
+                        {
+                            "epoch": epoch,
+                            "step": step,
+                            "steps_per_epoch": len(train_loader),
+                            "loss": train_total / max(1, samples_seen),
+                            "mse": mse_total / max(1, samples_seen),
+                            "learning_rate": optimizer.param_groups[0]["lr"],
+                        }
+                    ),
+                    flush=True,
+                )
+
+        val_l1, val_psnr = validate(model, val_loader, device, memory_format)
+        row = {
+            "epoch": epoch,
+            "train_loss": train_total / max(1, samples_seen),
+            "train_mse": mse_total / max(1, samples_seen),
+            "validation_l1": val_l1,
+            "validation_psnr_db": val_psnr,
+        }
         history.append(row)
-        print(json.dumps(row, ensure_ascii=False))
+        print(json.dumps(row, ensure_ascii=False), flush=True)
+
         if val_psnr > best_psnr:
             best_psnr = val_psnr
-            torch.save(model.cpu().state_dict(), args.output / "best.pt")
-            model.to(device)
+            best_state = {key: value.detach().cpu() for key, value in model.state_dict().items()}
+            atomic_torch_save(best_state, args.output / "best.pt")
+        scheduler.step()
 
-    metadata = {
-        "architecture": "PULSEReconstructionNet-x2",
-        "dataset_provenance": args.dataset_provenance.strip(),
-        "dataset_audit": "dataset_audit.json",
-        "train_images_audited": audit["train_images"],
-        "validation_images_audited": audit["validation_images"],
-        "train_images_used": len(train_data),
-        "validation_images_used": len(val_data),
-        "seed": args.seed,
-        "epochs": args.epochs,
-        "best_validation_psnr_db": best_psnr,
-        "history": history,
-        "torch_version": torch.__version__,
-    }
-    (args.output / "training_metrics.json").write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        resume_state = {
+            "schema_version": 1,
+            "epoch": epoch,
+            "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
+            "optimizer_state_dict": optimizer.state_dict(),
+            "scheduler_state_dict": scheduler.state_dict(),
+            "scaler_state_dict": scaler.state_dict(),
+            "best_validation_psnr_db": best_psnr,
+            "history": history,
+            "dataset_audit_sha256": audit_hash,
+            "python_rng_state": random.getstate(),
+            "numpy_rng_state": np.random.get_state(),
+            "torch_rng_state": torch.get_rng_state(),
+            "train_generator_state": train_generator.get_state(),
+            "cuda_rng_state_all": torch.cuda.get_rng_state_all() if device.type == "cuda" else [],
+        }
+        atomic_torch_save(resume_state, args.output / "last_training_state.pt")
+        metadata = {
+            "architecture": "PULSEReconstructionNet-x2",
+            "dataset_provenance": args.dataset_provenance.strip(),
+            "dataset_audit": "dataset_audit.json",
+            "dataset_audit_sha256": audit_hash,
+            "train_images_audited": audit["train_images"],
+            "validation_images_audited": audit["validation_images"],
+            "train_images_used": len(train_data),
+            "train_sample_unit": sample_unit,
+            "validation_images_used": len(val_data),
+            "seed": args.seed,
+            "epochs": epoch,
+            "epochs_planned": args.epochs,
+            "best_validation_psnr_db": best_psnr,
+            "history": history,
+            "torch_version": torch.__version__,
+            "device": str(device),
+            "amp_enabled": use_amp,
+            "batch_size": args.batch_size,
+        }
+        (args.output / "training_metrics.json").write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+
+    if start_epoch > args.epochs:
+        print(f"Checkpoint already reached target epoch {args.epochs}; no training steps were needed.")
+    print(
+        f"Best checkpoint: {args.output / 'best.pt'} | "
+        f"validation PSNR: {best_psnr:.3f} dB | epochs completed: {len(history)}",
+        flush=True,
     )
-    print(f"Best checkpoint: {args.output / 'best.pt'} | validation PSNR: {best_psnr:.3f} dB")
 
 
 if __name__ == "__main__":
