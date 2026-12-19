@@ -6,20 +6,25 @@ on:
     branches:
       - pulse-black-hole-foundation
     paths:
-      - "payload/part4/pulse-graphics-sdk/v1/shaders/denoise.comp"
-      - "payload/part4/pulse-graphics-sdk/v1/shaders/denoise_atrous.comp"
+      - "payload/part4/pulse-graphics-sdk/v1/shaders/**"
       - ".github/workflows/pulse-rtx-shader-validation.yml"
 
 permissions:
   contents: read
 
+concurrency:
+  group: pulse-rtx-shader-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  compile-denoisers:
-    name: Compile and validate PULSE denoising compute shaders
+  compile-graphics-shaders:
+    name: Compile and validate PULSE Vulkan compute shaders
     runs-on: ubuntu-latest
     steps:
       - name: Checkout PULSE branch
         uses: actions/checkout@v4
+        with:
+          ref: pulse-black-hole-foundation
 
       - name: Install GLSL and SPIR-V validators
         shell: bash
@@ -28,16 +33,40 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes glslang-tools spirv-tools
 
-      - name: Compile depth-only and guided à-trous denoisers
+      - name: Compile Vulkan 1.1 compute shaders
         shell: bash
         run: |
           set -euo pipefail
           shader_dir="payload/part4/pulse-graphics-sdk/v1/shaders"
-          for shader in denoise.comp denoise_atrous.comp; do
+          shaders=(
+            contrast_adaptive_sharpen.comp
+            denoise.comp
+            denoise_atrous.comp
+            frame_interpolate.comp
+            screen_space_ao.comp
+            screen_space_contact_shadows.comp
+            screen_space_indirect.comp
+            screen_space_lighting_composite.comp
+            screen_space_reflections.comp
+            spatial_upscale.comp
+            temporal_reconstruct.comp
+          )
+          for shader in "${shaders[@]}"; do
             input="$shader_dir/$shader"
-            output="$RUNNER_TEMP/${shader}.spv"
+            output="$RUNNER_TEMP/$shader.spv"
             test -s "$input"
             glslangValidator -V --target-env vulkan1.1 -S comp "$input" -o "$output"
             spirv-val --target-env vulkan1.1 "$output"
-            echo "Validated $shader"
+            echo "Validated Vulkan 1.1: $shader"
           done
+
+      - name: Compile and validate Vulkan 1.2 Ray Query shader
+        shell: bash
+        run: |
+          set -euo pipefail
+          input="payload/part4/pulse-graphics-sdk/v1/shaders/hardware_ray_query.comp"
+          output="$RUNNER_TEMP/hardware_ray_query.comp.spv"
+          test -s "$input"
+          glslangValidator -V --target-env vulkan1.2 -S comp "$input" -o "$output"
+          spirv-val --target-env vulkan1.2 "$output"
+          echo "Validated Vulkan 1.2 hardware Ray Query shader."
