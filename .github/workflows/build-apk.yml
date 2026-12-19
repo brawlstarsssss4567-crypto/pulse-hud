@@ -230,9 +230,9 @@ jobs:
           PULSE_MODEL_PUBLIC_KEY_SHA256: ${{ vars.PULSE_MODEL_PUBLIC_KEY_SHA256 }}
         run: |
           set -euo pipefail
-          python3 - pulsehud_work/native/android/PulseGraphicsInferenceRuntime.java <<'PY'
+          python3 - "$PULSE_MODEL_PUBLIC_KEY_SHA256" <<'PY'
           import pathlib, re, sys
-          expected = (sys.argv[1] if len(sys.argv) > 1 else "").strip().lower()
+          expected = sys.argv[1].strip().lower()
           if not re.fullmatch(r"[a-f0-9]{64}", expected):
               raise SystemExit("PULSE_MODEL_PUBLIC_KEY_SHA256 must be a 64-character SHA-256 hex fingerprint.")
           path = pathlib.Path("pulsehud_work/native/android/PulseGraphicsInferenceRuntime.java")
