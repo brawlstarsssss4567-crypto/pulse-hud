@@ -161,10 +161,20 @@ jobs:
           MANIFEST="$MODEL_DIR/manifest.json"
           SIGNATURE_B64="$MODEL_DIR/manifest.sig"
           PUBLIC_KEY_DER="$MODEL_DIR/keys/pulse-reconstruction-public.der"
+          EXPECTED_PUBLIC_KEY_SHA256="${{ vars.PULSE_MODEL_PUBLIC_KEY_SHA256 }}"
           test -s "$MODEL"
           test -s "$MANIFEST"
           test -s "$SIGNATURE_B64"
           test -s "$PUBLIC_KEY_DER"
+          if ! [[ "$EXPECTED_PUBLIC_KEY_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::Set the repository Actions variable PULSE_MODEL_PUBLIC_KEY_SHA256 to the SHA-256 fingerprint of the owner-held P-256 public key."
+            exit 1
+          fi
+          ACTUAL_PUBLIC_KEY_SHA256="$(sha256sum "$PUBLIC_KEY_DER" | awk '{print $1}')"
+          if [ "${ACTUAL_PUBLIC_KEY_SHA256,,}" != "${EXPECTED_PUBLIC_KEY_SHA256,,}" ]; then
+            echo "::error::The signed model public key does not match PULSE_MODEL_PUBLIC_KEY_SHA256."
+            exit 1
+          fi
           python3 - "$MODEL" "$MANIFEST" <<'PY'
           import hashlib, json, pathlib, sys
           model_path, manifest_path = map(pathlib.Path, sys.argv[1:])
@@ -212,6 +222,33 @@ jobs:
           grep -q 'pulseGraphicsOpen' pulsehud_work/www/js/graphics/pulse-graphics-lab.js
           test -f pulsehud_work/tests/graphics-engine.test.mjs
           test -f pulsehud_work/graphics-sdk/v1/include/pulse_graphics.h
+
+      - name: Pin owner-trusted PULSE x2 public key in Android code
+        if: ${{ github.event_name == 'workflow_dispatch' && vars.PULSE_GPU_RUNNER_LABEL != '' }}
+        shell: bash
+        env:
+          PULSE_MODEL_PUBLIC_KEY_SHA256: ${{ vars.PULSE_MODEL_PUBLIC_KEY_SHA256 }}
+        run: |
+          set -euo pipefail
+          python3 - pulsehud_work/native/android/PulseGraphicsInferenceRuntime.java <<'PY'
+          import pathlib, re, sys
+          expected = (sys.argv[1] if len(sys.argv) > 1 else "").strip().lower()
+          if not re.fullmatch(r"[a-f0-9]{64}", expected):
+              raise SystemExit("PULSE_MODEL_PUBLIC_KEY_SHA256 must be a 64-character SHA-256 hex fingerprint.")
+          path = pathlib.Path("pulsehud_work/native/android/PulseGraphicsInferenceRuntime.java")
+          source = path.read_text(encoding="utf-8")
+          placeholder = 'PINNED_MODEL_PUBLIC_KEY_SHA256="__PULSE_MODEL_PUBLIC_KEY_SHA256__"'
+          if source.count(placeholder) != 1:
+              raise SystemExit("Expected exactly one Android model public-key pin placeholder.")
+          source = source.replace(
+              placeholder,
+              f'PINNED_MODEL_PUBLIC_KEY_SHA256="{expected}"',
+          )
+          path.write_text(source, encoding="utf-8")
+          if expected not in source:
+              raise SystemExit("Android model public-key pin was not applied.")
+          print("Owner-trusted model public-key fingerprint pinned in Android loader.")
+          PY
 
       - name: Inspect gaming engine integration points
         shell: bash
@@ -441,6 +478,12 @@ jobs:
             test -s /tmp/pulse-model.onnx
             test -s /tmp/pulse-model-manifest.sig.b64
             test -s /tmp/pulse-model-public.der
+            EXPECTED_PUBLIC_KEY_SHA256="${{ vars.PULSE_MODEL_PUBLIC_KEY_SHA256 }}"
+            ACTUAL_PUBLIC_KEY_SHA256="$(sha256sum /tmp/pulse-model-public.der | awk '{print $1}')"
+            if [ "${ACTUAL_PUBLIC_KEY_SHA256,,}" != "${EXPECTED_PUBLIC_KEY_SHA256,,}" ]; then
+              echo "::error::Packaged model public key does not match the owner-pinned fingerprint."
+              exit 1
+            fi
             python3 - /tmp/pulse-model.onnx /tmp/pulse-model-manifest.json <<'PY'
           import hashlib, json, pathlib, sys
           model_path, manifest_path = map(pathlib.Path, sys.argv[1:])
