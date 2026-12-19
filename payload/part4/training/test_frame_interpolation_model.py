@@ -27,7 +27,8 @@ class FrameInterpolationModelTests(unittest.TestCase):
         model = PULSEFrameInterpolationNet()
         output, motion = model.forward_with_motion(frame0, frame2)
         expected = (frame0 + frame2) * 0.5
-        self.assertTrue(torch.allclose(output, expected, atol=1e-6, rtol=0.0))
+        # grid_sample identity warps have small backend-dependent FP32 interpolation error.
+        self.assertTrue(torch.allclose(output, expected, atol=2e-5, rtol=0.0))
         self.assertTrue(torch.allclose(motion["flow_to_frame0"], torch.zeros_like(frame0[:, :2])))
         self.assertTrue(torch.allclose(motion["flow_to_frame2"], torch.zeros_like(frame0[:, :2])))
         self.assertTrue(torch.allclose(motion["visibility"], torch.full_like(motion["visibility"], 0.5)))
