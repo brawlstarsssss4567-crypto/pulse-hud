@@ -94,3 +94,12 @@ Internal verification:
 - Added `hardware_ray_query.comp`, which uses `GL_EXT_ray_query` and a renderer-owned TLAS to produce direct-light visibility. It requires a Vulkan 1.2-compatible ray-query device, acceleration-structure support, buffer device address and a live renderer integration.
 - The neural runtime is a contract and scheduler only. No trained weights, native signature-verification implementation, NNAPI/LiteRT/Vulkan inference provider or model dispatch has been bundled. Hardware ray query is a shader, not a connected native Vulkan backend or a full path tracer.
 - CI for this new stage is pending. No device performance, FPS uplift, power or thermal results are claimed.
+
+
+### Part 4 — ONNX Runtime and model-loading integration (2026-12-19)
+
+- Added ONNX Runtime Android 1.32.0 as an application dependency.
+- Native capability reporting now enumerates the providers exposed by the real runtime binary: NNAPI, XNNPACK and CPU. NNAPI is Android's unified accelerator delegate; it does not guarantee dedicated NPU/GPU execution for every node.
+- Added a native x2 reconstruction session API for normalized 64x64 RGB tiles, bounded model package staging, ECDSA-signed manifest verification, SHA-256 model digest checks and fixed input/output tensor shapes.
+- The model loader rejects unsigned, malformed, oversized or digest-mismatched packages. NNAPI is tried first when present, then XNNPACK, then CPU fallback.
+- The repository still has no trained model weights or signed model package. The runtime adapter is real and connected; neural reconstruction is not yet active until the training/export/signing workflow produces verified weights.
