@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evaluate_paired_sr import pair_files, psnr_from_mse, ssim_score
+from evaluate_paired_sr import pair_files, psnr_from_mse, ssim_score, run_x2_tiled
 try:
     import torch
 except ImportError:
@@ -33,6 +33,59 @@ class PairedSrEvaluationTests(unittest.TestCase):
             self.write_placeholder(root / "lr/other.png")
             with self.assertRaisesRegex(RuntimeError, "file sets do not match"):
                 pair_files(root / "hr", root / "lr")
+
+    @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
+    def test_x2_tiled_runner_uses_exact_64_by_64_runtime_tiles(self):
+        from torch import nn
+        from torch.nn import functional as F
+
+        class RecordingUpscaler(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.shapes = []
+
+            def forward(self, tile):
+                self.shapes.append(tuple(tile.shape))
+                return F.interpolate(tile, scale_factor=2, mode="nearest")
+
+        model = RecordingUpscaler().eval()
+        low = torch.rand(1, 3, 64, 64)
+        with torch.no_grad():
+            actual = run_x2_tiled(model, low)
+            expected = F.interpolate(low, scale_factor=2, mode="nearest")
+        torch.testing.assert_close(actual, expected)
+        self.assertEqual(model.shapes, [(1, 3, 64, 64)])
+
+    @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
+    def test_x2_tiled_runner_stitches_and_crops_non_multiple_dimensions(self):
+        from torch import nn
+        from torch.nn import functional as F
+
+        class RecordingUpscaler(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.shapes = []
+
+            def forward(self, tile):
+                self.shapes.append(tuple(tile.shape))
+                return F.interpolate(tile, scale_factor=2, mode="nearest")
+
+        model = RecordingUpscaler().eval()
+        low = torch.rand(1, 3, 70, 130)
+        with torch.no_grad():
+            actual = run_x2_tiled(model, low)
+            padded = F.pad(low, (0, 62, 0, 58), mode="replicate")
+            expected = F.interpolate(padded, scale_factor=2, mode="nearest")[:, :, :140, :260]
+        torch.testing.assert_close(actual, expected)
+        self.assertEqual(actual.shape, (1, 3, 140, 260))
+        self.assertEqual(len(model.shapes), 6)
+        self.assertTrue(all(shape == (1, 3, 64, 64) for shape in model.shapes))
+
+    @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
+    def test_x2_tiled_runner_rejects_non_android_tile_size(self):
+        from torch import nn
+        with self.assertRaisesRegex(ValueError, "fixed at 64x64"):
+            run_x2_tiled(nn.Identity(), torch.rand(1, 3, 64, 64), tile_size=128)
 
     def test_psnr_is_capped_for_exact_reconstruction(self) -> None:
         self.assertEqual(psnr_from_mse(0.0), 120.0)
