@@ -25,6 +25,8 @@ def assess_quality_gate(
         raise ValueError("Training metrics must be a JSON object.")
     if metrics.get("model") != "PULSEReconstructionNet-x2" or metrics.get("scale_factor") != 2:
         raise ValueError("Benchmark report is not for the PULSE x2 model.")
+    if metrics.get("inference_abi") != "PULSE_ANDROID_X2_TILE_64X64" or metrics.get("tile_size") != 64:
+        raise ValueError("Benchmark must use the exact Android 64x64 tile inference ABI.")
     if metrics.get("checkpoint_sha256") != checkpoint_sha256:
         raise ValueError("Benchmark report checkpoint hash does not match the exported checkpoint.")
 
