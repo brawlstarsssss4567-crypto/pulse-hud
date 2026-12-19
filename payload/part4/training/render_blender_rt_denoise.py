@@ -91,7 +91,9 @@ def file_sha256(path: Path) -> str:
     return hasher.hexdigest()
 
 
-def read_blender_exr(bpy: Any, path: Path, channels: int) -> np.ndarray:
+def read_blender_exr(
+    bpy: Any, path: Path, channels: int, *, allow_nonfinite: bool = False
+) -> np.ndarray:
     if not path.is_file():
         raise RuntimeError(f"Expected EXR output was not created: {path}")
     image = bpy.data.images.load(str(path), check_existing=False)
@@ -110,7 +112,7 @@ def read_blender_exr(bpy: Any, path: Path, channels: int) -> np.ndarray:
                 f"{width}x{height}, {stored_channels} channels, {pixels.size} values."
             )
         array = pixels.reshape(height, width, stored_channels)[..., :channels].copy()
-        if not np.isfinite(array).all():
+        if not allow_nonfinite and not np.isfinite(array).all():
             raise RuntimeError(f"EXR {path.name} contains NaN or infinity.")
         return array
     finally:
@@ -218,7 +220,10 @@ def read_and_prepare_passes(
     )
 
     noisy = read_blender_exr(bpy, find_output(noisy_dir / "noisy_color", "noisy_color_"), 3)
-    depth = read_blender_exr(bpy, find_output(noisy_dir / "linear_depth", "linear_depth_"), 1)
+    depth = read_blender_exr(
+        bpy, find_output(noisy_dir / "linear_depth", "linear_depth_"), 1,
+        allow_nonfinite=True,
+    )
     world_normals = read_blender_exr(bpy, find_output(noisy_dir / "world_normals", "world_normals_"), 3)
     albedo = read_blender_exr(bpy, find_output(noisy_dir / "diffuse_albedo", "diffuse_albedo_"), 3)
     clean = read_blender_exr(bpy, find_output(clean_dir / "clean_color", "clean_color_"), 3)
@@ -239,10 +244,12 @@ def read_and_prepare_passes(
         raise RuntimeError(
             "Rendered radiance exceeds radiance-peak. Increase --radiance-peak; the exporter will not clamp HDR values."
         )
-    if not np.isfinite(arrays).all():
-        raise RuntimeError("One of the render passes contains non-finite values.")
+    if any(not np.isfinite(array).all() for array in (noisy, clean, normals, albedo)):
+        raise RuntimeError("A color, normal or albedo render pass contains non-finite values.")
 
     depth = np.nan_to_num(depth, nan=args.depth_far, posinf=args.depth_far, neginf=0.0)
+    if not np.isfinite(depth).all():
+        raise RuntimeError("Depth pass could not be sanitized to finite values.")
     depth = np.clip(depth, 0.0, args.depth_far) / args.depth_far
     normals = convert_world_normals_to_view_space(camera, world_normals)
     albedo = np.clip(albedo, 0.0, 1.0)
