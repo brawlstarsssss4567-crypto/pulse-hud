@@ -92,13 +92,13 @@ Internal verification:
 - Added `pulse-graphics-runtime.js` and `runtime/pulse_runtime.h`: model manifest validation, ABI/dimension/precision/size checks, SHA-256 metadata, external signature-verification gate, capability-based NPU/GPU/CPU provider selection, severe/critical thermal blocking and a bounded resource budget with safety reserve.
 - Added a dedicated C++ runtime-contract test and CI compilation of all compute shaders against Vulkan 1.2.
 - Added `hardware_ray_query.comp`, which uses `GL_EXT_ray_query` and a renderer-owned TLAS to produce direct-light visibility. It requires a Vulkan 1.2-compatible ray-query device, acceleration-structure support, buffer device address and a live renderer integration.
-- The neural runtime is a contract and scheduler only. No trained weights, native signature-verification implementation, NNAPI/LiteRT/Vulkan inference provider or model dispatch has been bundled. Hardware ray query is a shader, not a connected native Vulkan backend or a full path tracer.
+- The ONNX Runtime Android provider adapter and native P-256 ECDSA/SHA-256 model-package verifier are connected, but no trained weights exist yet and the application render graph does not dispatch model inference. Hardware ray query remains a shader rather than a connected native Vulkan backend or full path tracer.
 - CI for this new stage is pending. No device performance, FPS uplift, power or thermal results are claimed.
 
 
 ### Part 4 — ONNX Runtime and model-loading integration (2026-12-19)
 
-- Added ONNX Runtime Android 1.32.0 as an application dependency.
+- Added ONNX Runtime Android as an application dependency; the selected 1.18.0 AAR preserves the existing Android API 22 baseline (official Android AAR build defaults to minSdk 21).
 - Native capability reporting now enumerates the providers exposed by the real runtime binary: NNAPI, XNNPACK and CPU. NNAPI is Android's unified accelerator delegate; it does not guarantee dedicated NPU/GPU execution for every node.
 - Added a native x2 reconstruction session API for normalized 64x64 RGB tiles, bounded model package staging, ECDSA-signed manifest verification, SHA-256 model digest checks and fixed input/output tensor shapes.
 - The model loader rejects unsigned, malformed, oversized or digest-mismatched packages. NNAPI is tried first when present, then XNNPACK, then CPU fallback.
