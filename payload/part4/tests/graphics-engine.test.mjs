@@ -35,6 +35,21 @@ test('Native signed-model lifecycle is reachable from Graphics Lab', async () =>
   assert.ok(lab.includes('pulseGraphicsModelLoad'));
 });
 
+test('PULSE native inference refuses model loads under severe thermal or low-memory conditions', async () => {
+  const native = await read('native/android/PulseGraphicsInferenceRuntime.java');
+  const lab = await read('www/js/graphics/pulse-graphics-lab.js');
+  assert.ok(native.includes('getCurrentThermalStatus()'));
+  assert.ok(native.includes('THERMAL_STATUS_SEVERE'));
+  assert.ok(native.includes('THERMAL_GUARD_BLOCKED'));
+  assert.ok(native.includes('memory.lowMemory'));
+  assert.ok(native.includes('memory.availMem < requiredBytes'));
+  assert.ok(native.includes('INFERENCE_SAFETY_RESERVE_BYTES = 128L * 1024L * 1024L'));
+  assert.ok(native.includes('MEMORY_BUDGET_EXCEEDED'));
+  assert.ok(lab.includes("modelState.state === 'THERMAL_GUARD_BLOCKED'"));
+  assert.ok(lab.includes("modelState.state === 'MEMORY_BUDGET_EXCEEDED'"));
+  assert.ok(lab.includes("modelState.state === 'MEMORY_INFO_UNAVAILABLE'"));
+});
+
 test('PULSE reconstruction training, ONNX export and signing pipeline is present', async () => {
   const training = await read('../payload/part4/training/train_pulse_sr.py');
   const exporter = await read('../payload/part4/training/export_model.py');
