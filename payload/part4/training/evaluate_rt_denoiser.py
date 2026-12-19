@@ -17,6 +17,7 @@ from torch.utils.data import DataLoader
 from audit_rt_denoise_dataset import audit_rt_denoise_dataset
 from neural_denoiser import INPUT_ABI, MODEL_ARCHITECTURE_VERSION, PULSENeuralDenoiser
 from train_pulse_neural_denoiser import RTDenoiseTileDataset
+from recursive_learning import append_experiment, read_experiment_ledger
 
 
 def sha256_file(path: Path) -> str:
@@ -71,6 +72,9 @@ def evaluate_checkpoint(
         raise FileNotFoundError(f"Checkpoint does not exist: {checkpoint_path}")
 
     audit = audit_rt_denoise_dataset(data_root)
+    audit_fingerprint = hashlib.sha256(
+        json.dumps(audit, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
     manifest_path = data_root / "rt_denoise_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     test_scenes = [scene for scene in manifest["scenes"] if scene["split"] == "test"]
@@ -183,7 +187,7 @@ def evaluate_checkpoint(
         "input_abi": INPUT_ABI,
         "dataset_provenance": "PULSE RTX paired path-traced render manifest",
         "dataset_manifest_sha256": sha256_file(manifest_path),
-        "dataset_audit_sha256": audit["manifest_sha256"],
+        "dataset_audit_fingerprint_sha256": audit_fingerprint,
         "checkpoint_sha256": checkpoint_hash,
         "benchmark_split": "test",
         "independent_benchmark": True,
@@ -216,6 +220,67 @@ def evaluate_checkpoint(
         "promotion_status": "NOT_PROMOTABLE_MISSING_LPIPS_AND_ANDROID_BENCHMARK",
         "scenes": scene_rows,
     }
+    source_commit = __import__("os").environ.get("GITHUB_SHA", "LOCAL_UNPINNED")
+    experiment_id = (
+        f"pulse-rtx-neural-test-v{MODEL_ARCHITECTURE_VERSION}-"
+        f"{checkpoint_hash[:12]}-{metrics['dataset_manifest_sha256'][:12]}"
+    )
+    ledger_path = (output_path.parent if output_path is not None else checkpoint_path.parent) / "experiment_ledger.jsonl"
+    ledger_metrics = {
+        "checkpoint_sha256": checkpoint_hash,
+        "test_manifest_sha256": metrics["dataset_manifest_sha256"],
+        "test_scenes": len(scene_rows),
+        "test_tiles": inferred_tiles,
+        "model_global_psnr_db": model_psnr,
+        "noisy_input_global_psnr_db": baseline_psnr,
+        "psnr_gain_over_noisy_db": model_psnr - baseline_psnr,
+        "mean_ssim": metrics["mean_ssim"],
+        "mean_ssim_gain": metrics["mean_ssim_gain"],
+        "p10_scene_psnr_gain_db": metrics["p10_scene_psnr_gain_db"],
+        "host_inference_latency_ms_per_tile": metrics["host_inference_latency_ms_per_tile"],
+        "host_device": str(device),
+        "lpips_status": "NOT_MEASURED",
+        "android_latency_status": "NOT_MEASURED",
+    }
+    ledger_config = {
+        "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
+        "input_abi": INPUT_ABI,
+        "batch_size": batch_size,
+        "device": str(device),
+    }
+    ledger_gate = {
+        "status": "NOT_PROMOTABLE_MISSING_LPIPS_AND_ANDROID_BENCHMARK",
+        "reason": (
+            "Independent image-quality scores were measured, but LPIPS and real Android "
+            "latency/memory evidence are not present."
+        ),
+    }
+    prior_records = [
+        item for item in read_experiment_ledger(ledger_path)
+        if item.get("experiment_id") == experiment_id
+    ]
+    if prior_records:
+        prior = prior_records[-1]
+        if (
+            prior.get("metrics") != ledger_metrics
+            or prior.get("config") != ledger_config
+            or prior.get("gate") != ledger_gate
+            or prior.get("git_commit") != source_commit
+        ):
+            raise RuntimeError("Existing RTX independent-test record conflicts with current evidence.")
+    else:
+        append_experiment(
+            ledger_path,
+            experiment_id=experiment_id,
+            track="rtx_neural_denoise",
+            git_commit=source_commit,
+            dataset_fingerprint=metrics["dataset_manifest_sha256"],
+            config=ledger_config,
+            metrics=ledger_metrics,
+            gate=ledger_gate,
+        )
+    metrics["experiment_id"] = experiment_id
+    metrics["experiment_ledger"] = str(ledger_path)
     if output_path is not None:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(
