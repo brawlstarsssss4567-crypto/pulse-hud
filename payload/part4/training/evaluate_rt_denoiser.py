@@ -237,7 +237,6 @@ def evaluate_checkpoint(
         "mean_ssim": metrics["mean_ssim"],
         "mean_ssim_gain": metrics["mean_ssim_gain"],
         "p10_scene_psnr_gain_db": metrics["p10_scene_psnr_gain_db"],
-        "host_inference_latency_ms_per_tile": metrics["host_inference_latency_ms_per_tile"],
         "host_device": str(device),
         "lpips_status": "NOT_MEASURED",
         "android_latency_status": "NOT_MEASURED",
