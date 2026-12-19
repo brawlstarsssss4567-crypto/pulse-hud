@@ -102,14 +102,15 @@ jobs:
           PULSE_MODEL_SIGNING_KEY_B64: ${{ secrets.PULSE_MODEL_SIGNING_KEY_B64 }}
         run: |
           set -euo pipefail
-          if [ -n "${PULSE_MODEL_SIGNING_KEY_B64:-}" ]; then
+          gate=$(python -c 'import json; print(json.load(open("/tmp/pulse-model-artifacts/model/manifest.json"))["qualityGate"])')
+          if [ -n "${PULSE_MODEL_SIGNING_KEY_B64:-}" ] && [ "$gate" = "PASS" ]; then
             key="$RUNNER_TEMP/pulse-model-signing-key.pem"
             printf '%s' "$PULSE_MODEL_SIGNING_KEY_B64" | base64 --decode > "$key"
             chmod 600 "$key"
             python payload/part4/training/sign_model.py --model-dir /tmp/pulse-model-artifacts/model --private-key "$key"
             rm -f "$key"
           else
-            printf '%s\n' 'Model intentionally unsigned. Configure the owner-held P-256 key as PULSE_MODEL_SIGNING_KEY_B64 before Android packaging.' > /tmp/pulse-model-artifacts/model/SIGNING_REQUIRED.txt
+            printf '%s\n' "Model intentionally unsigned (quality gate: $gate). Configure the owner-held P-256 key only after the benchmark passes." > /tmp/pulse-model-artifacts/model/SIGNING_REQUIRED.txt
           fi
       - name: Upload training artifacts only (not an APK)
         uses: actions/upload-artifact@v4
