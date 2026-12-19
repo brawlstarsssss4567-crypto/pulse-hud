@@ -86,28 +86,38 @@ installer = replaceOnce(installer,
   "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java'",
   "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java'",
   'native installer copies Graphics Engine classes');
+installer += '\n\n// PULSE Graphics: install ONNX Runtime after Capacitor creates the Android project.\n' +
+  'const __pulseFs = await import("node:fs/promises");\n' +
+  'const __pulsePath = await import("node:path");\n' +
+  'const __pulseGradleCandidates = ["android/app/build.gradle", "android/app/build.gradle.kts"];\n' +
+  'let __pulseGradlePath = null;\n' +
+  'for (const candidate of __pulseGradleCandidates) {\n' +
+  '  try { await __pulseFs.access(candidate); __pulseGradlePath = candidate; break; }\n' +
+  '  catch (error) { if (!error || error.code !== "ENOENT") throw error; }\n' +
+  '}\n' +
+  'if (!__pulseGradlePath) throw new Error("PULSE Graphics: Android Gradle app file is missing after Capacitor sync.");\n' +
+  'let __pulseGradle = await __pulseFs.readFile(__pulseGradlePath, "utf8");\n' +
+  'if (!__pulseGradle.includes("com.microsoft.onnxruntime:onnxruntime-android")) {\n' +
+  '  const __pulseDependency = __pulseGradlePath.endsWith(".kts")\n' +
+  '    ? "    implementation(\\"com.microsoft.onnxruntime:onnxruntime-android:1.32.0\\")"\n' +
+  '    : "    implementation \\'com.microsoft.onnxruntime:onnxruntime-android:1.32.0\\'";\n' +
+  '  const __pulseAnchor = __pulseGradle.indexOf("dependencies {");\n' +
+  '  if (__pulseAnchor < 0) throw new Error("PULSE Graphics: Gradle dependencies block not found.");\n' +
+  '  const __pulseInsertAt = __pulseAnchor + "dependencies {".length;\n' +
+  '  __pulseGradle = __pulseGradle.slice(0, __pulseInsertAt) + "\\n" + __pulseDependency + __pulseGradle.slice(__pulseInsertAt);\n' +
+  '  await __pulseFs.writeFile(__pulseGradlePath, __pulseGradle, "utf8");\n' +
+  '}\n' +
+  'const __pulseModelSource = "native/android/assets/pulse-models";\n' +
+  'try {\n' +
+  '  await __pulseFs.access(__pulseModelSource);\n' +
+  '  const __pulseModelTarget = "android/app/src/main/assets/pulse-models";\n' +
+  '  await __pulseFs.mkdir(__pulseModelTarget, { recursive: true });\n' +
+  '  await __pulseFs.cp(__pulseModelSource, __pulseModelTarget, { recursive: true, force: true });\n' +
+  '} catch (error) { if (!error || error.code !== "ENOENT") throw error; }\n';
 await write('scripts/install-native.mjs', installer);
 
-const gradleGroovy = 'android/app/build.gradle';
-const gradleKts = 'android/app/build.gradle.kts';
-let gradlePath = gradleGroovy;
-let gradle;
-try { gradle = await read(gradleGroovy); }
-catch (error) {
-  if (!error || error.code !== 'ENOENT') throw error;
-  gradlePath = gradleKts;
-  gradle = await read(gradleKts);
-}
-if (!gradle.includes('com.microsoft.onnxruntime:onnxruntime-android')) {
-  const dependency = gradlePath.endsWith('.kts')
-    ? '    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")'
-    : "    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'";
-  gradle = replaceOnce(gradle, 'dependencies {', 'dependencies {\n' + dependency,
-    'add ONNX Runtime Android dependency');
-  await write(gradlePath, gradle);
-}
 try {
-  await cp(path.join(sourceRoot, 'models'), path.join(root, 'android/app/src/main/assets/pulse-models'), {
+  await cp(path.join(sourceRoot, 'models'), path.join(root, 'native/android/assets/pulse-models'), {
     recursive: true, force: true
   });
 } catch (error) {
