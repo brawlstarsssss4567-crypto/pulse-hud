@@ -238,7 +238,7 @@ jobs:
           grep -q 'TRAINING_BACKEND = .UNAVAILABLE.' pulsehud_work/www/js/ai/pulse-ai-lab.js
           grep -q 'pulseAiLabOpen' pulsehud_work/www/js/ai/pulse-ai-lab.js
 
-      # Apply after all five payload parts have assembled their native plugin contracts.
+      # Resolve the current Capacitor registry, then refresh native access state on app resume.
       - name: Apply Astra 3.2 native bridge, Device Profile and permission recovery
         working-directory: pulsehud_work
         shell: bash
