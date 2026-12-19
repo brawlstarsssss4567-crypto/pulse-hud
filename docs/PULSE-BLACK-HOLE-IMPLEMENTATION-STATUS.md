@@ -61,15 +61,17 @@ Internal verification:
 - GitHub Actions run `50369840854` passed: source restoration, Parts 1–3 application, Java tests, 57 regression tests, JavaScript syntax, Gradle Android debug build and packaged native/asset verification.
 - The APK was built only in the CI runner for verification; it was not uploaded or released.
 - Physical-device lifecycle, game recognition, thermal behavior and Samsung One UI validation remain pending.
-## Part 4 — PULSE Graphics Lab <implemented in branch; internal CI passed; production renderer integration and physical-device validation pending>
+## Part 4 — PULSE Graphics Lab <integrated Android runtime; internal CI passed; renderer integration and physical-device validation pending>
 
-- Added native `PulseGraphicsEngine` policy and `PulseGraphicsAndroidCapabilities` public capability snapshot.
-- Added native bridge methods `getGraphicsCapabilities`, `getGraphicsState` and `setGraphicsMode`. Settings are persisted as user preferences and explicitly report that a renderer is not connected.
-- Added `PULSE Graphics SDK v1` contract in C++ and JavaScript with frame/ABI/format/dimension/input validation.
-- Added original GLSL compute prototypes for spatial reconstruction, temporal reconstruction, denoising, frame interpolation, screen-space AO and approximate screen-space reflections.
-- Added Unity and Unreal integration boundary examples and a Graphics Lab UI entry point connected to the existing game session panel.
-- Added Java/C++/JavaScript tests and shader compilation checks to the internal Android verification workflow. CI passed in run `50381759479`: 63/63 npm tests, Java policy/session tests, C++ SDK contract tests, all six GLSL kernels compiled, Android Gradle `BUILD SUCCESSFUL`, and packaged JS assets/native DEX classes verified. No APK was uploaded.
-- Not yet included: trained neural model weights/inference runtime, production Vulkan render graph/dispatch backend, hardware ray-tracing acceleration-structure implementation, complete shadow/reflection quality pipeline or measured game performance uplift.
+- Added native `PulseGraphicsEngine` policy and `PulseGraphicsAndroidCapabilities` capability snapshot.
+- Added native bridge methods `getGraphicsCapabilities`, `getGraphicsState`, `setGraphicsMode`, `getGraphicsModelState`, `loadGraphicsModel` and `unloadGraphicsModel`. The app's Graphics Lab exposes model load/unload controls; loading runs off the UI thread, verifies the signed package and reports the actual NNAPI/XNNPACK/CPU provider. The model session can be released explicitly to free memory.
+- Added ONNX Runtime Android 1.18.0, selected to preserve the app's Android API 22 baseline. Runtime capability discovery enumerates the providers exposed by the binary. NNAPI is attempted first when present, then XNNPACK and CPU. NNAPI is an Android accelerator delegate, not a guarantee of dedicated NPU/GPU execution; its platform support begins at Android API 27.
+- Added a fixed x2 neural reconstruction session ABI: normalized NCHW RGB FP32 64x64 input to 128x128 output. Package loading validates model ID/version/ABI/shapes, P-256 ECDSA signature, SHA-256 digest and bounded size before creating the ONNX session.
+- Added an original compact PULSE x2 PyTorch network, data-pair preparation, train/validation loop with PSNR measurement, ONNX export/checker/runtime parity test, manifest generation and external-key signing utility.
+- **Training status:** no licensed game-frame dataset, trained checkpoint, ONNX weights or signed model package is present in the repository. The training pipeline exists, but the model has not yet been trained; the native loader correctly disables loading when weights are absent. No image-quality gain or FPS uplift is claimed.
+- Added spatial and temporal reconstruction, denoising, frame interpolation, screen-space AO/reflection shader prototypes, plus Vulkan 1.2 hardware ray-query shader for direct-light visibility against a renderer-owned TLAS.
+- Unity/Unreal examples are integration boundaries, not complete engine plugins. There is no live native Vulkan render graph, TLAS construction, game frame/depth/motion-vector feed or arbitrary third-party game injection. The app does not claim these graphics effects are active in an unrelated game.
+- Android CI run **50450168753** passed end-to-end on this branch: all 69 JS tests, JavaScript syntax, Python training-script syntax, C++ runtime contract, all Vulkan compute shaders and SPIR-V validation, Android Gradle `BUILD SUCCESSFUL`, APK integrity and DEX checks for all PULSE native classes/methods. The APK remained an internal CI build; no artifact was published or uploaded.
 
 ## Not yet verified
 
@@ -81,25 +83,16 @@ Internal verification:
 
 ## Next implementation gates
 
-1. Validate permissions, overlay lifecycle, stop notification, recovery and Device Bridge state on physical devices.
-2. Implement Part 3 Gaming Engine with real game-session detection, profile selection, thermal protection and measurable supported optimizations.
-4. Finish Part 4 validation: GLSL compilation, C++/Java/JS contracts, integrated Android package and renderer/device capability verification.: original reconstruction/upscaling, renderer-integrated frame generation research, RTX-style graphics research, Vulkan backends and SDK samples for owned/compatible renderers.
-5. Publish the coordinated four-part update only after all four parts pass their respective gates and the final integrated build is validated. The optional cosmic Part 5 is separate and is not included in this release.
+1. Run physical-device validation for Parts 1–3 and graphics capability discovery, including overlay lifecycle, permissions, Usage Access, Samsung One UI, thermal behavior and memory limits.
+2. Supply a lawful training dataset consisting of owned/licensed game frames and textures; execute training, record measured validation metrics, export ONNX and sign the model package with a private key kept outside the repository.
+3. Connect an owned/compatible renderer (Unity, Unreal or native) to real GPU render targets and frame/depth/motion inputs; implement and probe the Vulkan backend/TLAS before enabling the ray-query path.
+4. Perform image-quality, latency, FPS, power and thermal measurements on target hardware. Publish the coordinated four-part update only after all four parts pass physical-device and final regression gates. Part 5 remains separate.
 
+## Part 4 — second stage: Neural Runtime and Hardware Ray Query
 
-## Part 4 — second stage: Neural Runtime and Hardware Ray Query <in progress>
-
-- Added `pulse-graphics-runtime.js` and `runtime/pulse_runtime.h`: model manifest validation, ABI/dimension/precision/size checks, SHA-256 metadata, external signature-verification gate, capability-based NPU/GPU/CPU provider selection, severe/critical thermal blocking and a bounded resource budget with safety reserve.
-- Added a dedicated C++ runtime-contract test and CI compilation of all compute shaders against Vulkan 1.2.
-- Added `hardware_ray_query.comp`, which uses `GL_EXT_ray_query` and a renderer-owned TLAS to produce direct-light visibility. It requires a Vulkan 1.2-compatible ray-query device, acceleration-structure support, buffer device address and a live renderer integration.
-- The ONNX Runtime Android provider adapter and native P-256 ECDSA/SHA-256 model-package verifier are connected, but no trained weights exist yet and the application render graph does not dispatch model inference. Hardware ray query remains a shader rather than a connected native Vulkan backend or full path tracer.
-- CI for this new stage is pending. No device performance, FPS uplift, power or thermal results are claimed.
-
-
-### Part 4 — ONNX Runtime and model-loading integration (2026-12-19)
-
-- Added ONNX Runtime Android as an application dependency; the selected 1.18.0 AAR preserves the existing Android API 22 baseline (official Android AAR build defaults to minSdk 21).
-- Native capability reporting now enumerates the providers exposed by the real runtime binary: NNAPI, XNNPACK and CPU. NNAPI is Android's unified accelerator delegate; it does not guarantee dedicated NPU/GPU execution for every node.
-- Added a native x2 reconstruction session API for normalized 64x64 RGB tiles, bounded model package staging, ECDSA-signed manifest verification, SHA-256 model digest checks and fixed input/output tensor shapes.
-- The model loader rejects unsigned, malformed, oversized or digest-mismatched packages. NNAPI is tried first when present, then XNNPACK, then CPU fallback.
-- The repository still has no trained model weights or signed model package. A reproducible PyTorch training, ONNX export/parity-check and external-key signing pipeline has now been added. The runtime adapter is connected, but neural reconstruction is not active until a licensed dataset is used to train and validate weights.
+- Runtime and signed model lifecycle are connected through the Android plugin and Graphics Lab. Model load/unload methods are included in the DEX and were verified in the final internal CI run.
+- ONNX Runtime Android 1.18.0 keeps API 22 compatibility. Native capability reporting exposes NNAPI, XNNPACK and CPU according to the actual runtime binary. NNAPI support is OS/device dependent and is not reported as guaranteed NPU dispatch.
+- The PULSE reconstruction training/export/signing workflow is implemented, but actual training awaits owned/licensed image data. No model weights are bundled, so model load controls remain disabled until a signed package is supplied.
+- The hardware ray-query shader compiles and validates as SPIR-V for Vulkan 1.2. Native physical-device feature probing, acceleration-structure/TLAS construction and live renderer dispatch are still open.
+- Final CI: run **50450168753** — success. It reports 69/69 JavaScript tests, C++ contract tests, Python/JS syntax checks, Vulkan/SPIR-V validation, Android debug build and all APK/Dex package checks successful.
+- No physical-device test, trained-model quality measurement, renderer integration or FPS improvement is claimed.
