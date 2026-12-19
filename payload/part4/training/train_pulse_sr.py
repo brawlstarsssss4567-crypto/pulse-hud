@@ -336,7 +336,7 @@ def main() -> None:
             parser.error(
                 f"Resume target cannot decrease from {previous_plan} epochs to {args.epochs}."
             )
-        scheduler, schedule_extended = restore_training_scheduler(
+        scheduler, schedule_extended_now = restore_training_scheduler(
             optimizer,
             saved["scheduler_state_dict"],
             previous_plan,
@@ -344,6 +344,7 @@ def main() -> None:
             args.learning_rate,
             saved_completed_epochs=int(saved["epoch"]),
         )
+        schedule_extended = bool(schedule_extended_now or saved.get("schedule_extended", False))
         scaler.load_state_dict(saved.get("scaler_state_dict", {}))
         best_psnr = float(saved.get("best_validation_psnr_db", float("-inf")))
         history = list(saved.get("history", []))
@@ -425,6 +426,7 @@ def main() -> None:
             "schema_version": 1,
             "epoch": epoch,
             "epochs_planned": args.epochs,
+            "schedule_extended": schedule_extended,
             "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
             "optimizer_state_dict": optimizer.state_dict(),
             "scheduler_state_dict": scheduler.state_dict(),
