@@ -166,6 +166,43 @@ jobs:
           set -euo pipefail
           mkdir -p "$MODEL_ARTIFACTS" "$HF_CACHE_DIR"
 
+      - name: Verify owner signing key and public-key fingerprint before dataset download
+        if: env.PROFILE == 'full_gpu'
+        shell: bash
+        env:
+          PULSE_MODEL_SIGNING_KEY_B64: ${{ secrets.PULSE_MODEL_SIGNING_KEY_B64 }}
+          PULSE_MODEL_PUBLIC_KEY_SHA256: ${{ vars.PULSE_MODEL_PUBLIC_KEY_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PULSE_MODEL_SIGNING_KEY_B64:-}" ]; then
+            echo "::error::Set the repository Actions secret PULSE_MODEL_SIGNING_KEY_B64 before full training."
+            exit 1
+          fi
+          if ! [[ "${PULSE_MODEL_PUBLIC_KEY_SHA256:-}" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::Set the repository Actions variable PULSE_MODEL_PUBLIC_KEY_SHA256 before full training."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/pulse-model-signing-preflight.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$PULSE_MODEL_SIGNING_KEY_B64" | base64 --decode > "$key"
+          chmod 600 "$key"
+          python - "$key" "$PULSE_MODEL_PUBLIC_KEY_SHA256" <<'PY'
+          import hashlib, pathlib, sys
+          from cryptography.hazmat.primitives import serialization
+          from cryptography.hazmat.primitives.asymmetric import ec
+          private = serialization.load_pem_private_key(pathlib.Path(sys.argv[1]).read_bytes(), password=None)
+          if not isinstance(private, ec.EllipticCurvePrivateKey) or not isinstance(private.curve, ec.SECP256R1):
+              raise SystemExit("PULSE signing secret must contain an ECDSA P-256 private key.")
+          public_der = private.public_key().public_bytes(
+              serialization.Encoding.DER,
+              serialization.PublicFormat.SubjectPublicKeyInfo,
+          )
+          fingerprint = hashlib.sha256(public_der).hexdigest()
+          if fingerprint != sys.argv[2].strip().lower():
+              raise SystemExit("PULSE_MODEL_PUBLIC_KEY_SHA256 does not match the owner signing secret.")
+          print("Owner P-256 signing key and pinned public-key fingerprint verified.")
+          PY
+
       - name: Run data and evaluator unit tests
         shell: bash
         run: |
