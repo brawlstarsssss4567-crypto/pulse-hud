@@ -40,12 +40,18 @@ def main()->None:
     lucid=audit.get("lucid_ingestion",{})
     if lucid.get("train_sample_unit") != "LUCID_TILE" or lucid.get("train_license") != "cc0-1.0":
         p.error("audited training samples are not licensed LUCID tiles")
-    if lucid.get("validation_license") != "cc0-1.0" or lucid.get("source_disjoint_independently_verified") is not False:
+    if (lucid.get("validation_license") != "cc0-1.0"
+            or lucid.get("upstream_source_disjoint_status") != "UPSTREAM_DATASET_CARD_ASSERTION"
+            or lucid.get("source_disjoint_independently_verified") is not False):
         p.error("LUCID validation provenance does not match the reviewed audit contract")
     if audit.get("train_images") != training.get("train_images_audited"):
         p.error("unique audited train tile count does not match training metrics")
+    if audit.get("lucid_ingestion", {}).get("train_samples") != training.get("train_images_used"):
+        p.error("training file count does not match the LUCID ingestion manifest")
     if audit.get("validation_images") != training.get("validation_images_audited"):
         p.error("unique audited validation count does not match training metrics")
+    if audit.get("lucid_ingestion", {}).get("validation_samples") != training.get("validation_images_used"):
+        p.error("validation file count does not match the LUCID ingestion manifest")
     checkpoint_hash=sha256_file(a.checkpoint)
     try: gate=assess_quality_gate(benchmark,checkpoint_hash,training)
     except (TypeError,ValueError) as error: p.error(str(error))
