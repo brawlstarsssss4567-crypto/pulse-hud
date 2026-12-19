@@ -4,13 +4,13 @@ This directory contains a reproducible training pipeline for the original PULSE 
 
 ## Data sources and rights
 
-See DATA_SOURCES.md for the reviewed source shortlist, licence notes, and recommended roles. The preferred large-scale SISR candidate is LUCID CC0, subject to source-level split and provenance checks. Blender Open Movies are CC BY 3.0 and require attribution. Preserve source manifests, hashes, dataset cards and notices with every run.
+See DATA_SOURCES.md for the reviewed source shortlist, licence notes, and recommended roles. The preferred first real-image benchmark is LUCID val-512 (held-out CC0 paired evaluation); the large-scale training candidate is LUCID CC0 v2, which requires a source-aware WebDataset ingestion step. Blender Open Movies are CC BY 3.0 and require attribution. Preserve source manifests, hashes, dataset cards and notices with every run.
 
 Keep raw media outside the repository. Do not use any source unless its licence and provenance permit model training and the intended distribution of derived weights.
 
 ## Prepare video frames
 
-Install ffmpeg separately and download the two open movies named in open_movie_sources.example.json. Verify filenames and credit entries against the original project pages. The sample uses Big Buck Bunny for training and holds the entire Sintel source out for validation. It excludes Tears of Steel from the pilot because the production notes call out actors' portrait and privacy rights.
+Install ffmpeg separately and download the two open movies named in open_movie_sources.example.json. The Big Buck Bunny source entry points to the official 4K ZIP; extract the MP4 from the ZIP before running. Sintel is held out for validation. The sample filenames are checked against the official Blender download indexes and the attribution is recorded. Tears of Steel is excluded from the pilot because the production notes call out actors' portrait and privacy rights.
 
 Run a bounded pilot first:
 
@@ -40,6 +40,19 @@ Video-derived frames are still-frame SISR samples for the current model. They do
 
 The trainer generates paired 64x64 LR inputs from 128x128 HR patches. It writes the best checkpoint and validation history. PSNR is a measured value for that dataset/checkpoint, not a universal quality claim.
 
+## Independent paired evaluation
+
+Use a held-out benchmark with matching HR and x2 LR files. LUCID val-512 provides 136 whole-scene, source-disjoint validation tiles with matching 512x512 GT and 256x256 x2 inputs. The evaluator reports PULSE and bicubic baseline PSNR, plus per-image deltas:
+
+    python evaluate_paired_sr.py \
+      --checkpoint artifacts/best.pt \
+      --hr-dir /absolute/path/to/lucid-val-512/gt \
+      --lr-dir /absolute/path/to/lucid-val-512/x2 \
+      --dataset-provenance "LUCID val-512; CC0 1.0; held-out UHD-IQA validation/test scenes." \
+      --output artifacts/lucid_val_metrics.json
+
+The evaluator requires matching relative filenames and exact x2 dimensions. It does not accept a benchmark split as training data. The current exported network is x2 only; x4 benchmark inputs must not be reported as supported.
+
 ## Export and sign
 
     python export_model.py --checkpoint artifacts/best.pt --metrics artifacts/training_metrics.json --output ../models --version 1.0.0
@@ -53,4 +66,4 @@ Keep the private signing key outside the repository and Android assets. Export r
 - ABI: NCHW RGB float32, 64x64 input, 128x128 output, x2.
 - Current degradation is synthetic bicubic with small noise; it does not yet model game-specific TAA, motion blur, sharpening, compression or renderer jitter.
 - This is spatial super-resolution only. It does not implement full DLSS, temporal reconstruction, optical flow, frame generation, Vulkan rendering or ray tracing.
-- Do not claim successful training until an actual checkpoint, source audit, validation metrics, ONNX parity and a signed model package exist and have been tested on target Android devices.
+- Do not claim successful training until an actual checkpoint, source audit, independent benchmark metrics, ONNX parity and a signed model package exist and have been tested on target Android devices.

@@ -8,11 +8,12 @@ This registry distinguishes training candidates, independent evaluation sets, PB
 - [LUCID CC0 v2 HC](https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc): high-complexity 256x256 subset, about 271,000 tiles / 35 GB, CC0-1.0; intended for fine-tuning.
 - [LUCID CC0 v2 HC 512](https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc-512): high-complexity 512x512 subset, about 100,866 tiles / 51 GB, CC0-1.0. Dataset viewer reports generation issues; verify downloaded shards locally.
 
-Start with a bounded pilot, then scale. The project trainer currently expects a normal train/val image-folder layout; LUCID is published as WebDataset TAR shards and needs a source-aware conversion stage before feeding it to the trainer.
+Start with a bounded pilot, then scale. The project trainer currently expects a normal train/val image-folder layout; LUCID is published as WebDataset TAR shards and needs a source-aware ingestion/conversion stage before feeding it to the trainer.
 
 ## Independent evaluation
 
-- [PSISRD_VAL125](https://huggingface.co/datasets/Phips/PSISRD_val125): 125 CC0-1.0 validation images with paired x2/x4 LR variants. Keep it out of training. A dedicated evaluator is needed because the current trainer generates bicubic LR inputs itself.
+- [LUCID val-512](https://huggingface.co/datasets/Phips/lucid-val-512): 136 whole-scene 512x512 GT tiles, each from a distinct photo, with matched x2 256x256 and x4 128x128 bicubic LR versions. Its card identifies the source imagery as UHD-IQA validation/test photos under CC0-1.0 and describes this split as source-disjoint from the LUCID training stages. Recommended primary evaluation set.
+- [PSISRD_VAL125](https://huggingface.co/datasets/Phips/PSISRD_val125): 125 CC0-1.0 validation images with paired x2/x4 LR variants; 512x512 HR. Keep it out of training and use it as an independent secondary benchmark. The current paired evaluator handles x2 only.
 
 ## Graphics, materials and lighting
 
@@ -27,8 +28,8 @@ Blender Foundation open movies below are CC BY 3.0. Their project pages permit c
 
 | Film | Licence / source | Attribution |
 |---|---|---|
-| Big Buck Bunny | [4K file](https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm), [official licence](https://peach.blender.org/about/) | (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org |
-| Sintel | [official download](https://durian.blender.org/download/), [sharing terms](https://durian.blender.org/sharing/) | (c) copyright Blender Foundation / durian.blender.org |
+| Big Buck Bunny | [Official 4K MP4 archive](https://download.blender.org/demo/movies/BBB/bbb_sunflower_2160p_30fps_normal.mp4.zip), [official licence](https://peach.blender.org/about/) | (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org |
+| Sintel | [Official 1080p MKV](https://download.blender.org/demo/movies/Sintel.2010.1080p.mkv), [sharing terms](https://durian.blender.org/sharing/) | (c) copyright Blender Foundation / durian.blender.org |
 
 Tears of Steel is not in the sample: its production notes state that actors retain portrait and privacy rights and describe footage use as suitable for technical demos/showcases/tutorials. Obtain a separate rights review before considering it for a commercial training/product dataset.
 
