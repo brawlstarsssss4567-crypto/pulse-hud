@@ -15,7 +15,7 @@ The LUCID validation card reports source-level separation from its training stag
     pip install -r requirements.txt
     python prepare_lucid_dataset.py --output /absolute/path/to/pulse-lucid --train-shards 1 --max-train-images 2048
 
-The downloader checks CC0-1.0 on both dataset cards, pins exact revisions, verifies every validation HR image has an exact 2:1 x2 counterpart, excludes and records unpaired extra LR files, and checks exact dimensions, and writes lucid_ingestion.json plus ATTRIBUTION.txt.
+The downloader checks CC0-1.0 on both dataset cards, pins exact revisions, verifies every validation HR image has an exact 2:1 x2 counterpart, excludes and records unpaired extra LR files, and writes lucid_ingestion.json plus ATTRIBUTION.txt. For the mobile x2 network it stores one deterministic 128x128 crop per 256x256 training tile and removes each processed Hub archive from the explicit cache. The unit counted by the training gate is a LUCID tile, not a unique original photograph: the dataset card reports 1,169,792 tiles sourced from roughly 33,000 photos.
 
 For all images in selected training shards, pass --max-train-images 0. To select the full 146-shard LUCID v2 corpus, pass --train-shards 146 --max-train-images 0; this requires roughly 158 GB plus cache and working space. Do not attempt the full corpus on a small CI runner.
 
@@ -23,13 +23,13 @@ For all images in selected training shards, pass --max-train-images 0. To select
 
     python train_pulse_sr.py --data /absolute/path/to/pulse-lucid --output artifacts --epochs 40 --batch-size 8 --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0; Phips/lucid-val-512 CC0-1.0; immutable revisions and source provenance retained."
 
-The trainer generates 64x64 LR inputs from 128x128 HR patches. Training degradation augmentation mixes bicubic, bilinear and area downsampling with mild blur, quantization and noise. Validation remains deterministic bicubic. Image caps are available for pilots; zero means use the complete audited split. Metrics are weighted by pixel/sample count rather than averaging batch averages.
+The trainer generates 64x64 LR inputs from 128x128 HR patches. The final residual head starts at zero, making the untrained model exactly bicubic instead of adding random image noise. The objective includes a PSNR-aligned MSE term alongside L1 and edge losses. Training degradation augmentation mixes bicubic, bilinear and area downsampling with bounded blur, quantization and noise. CUDA FP16 autocast, channels-last memory layout and resumable epoch checkpoints are supported. Validation remains deterministic bicubic. Image caps are available for pilots; zero means use the complete audited split. Metrics are weighted by pixel/sample count rather than averaging batch averages.
 
 ## Independent paired evaluation
 
     python evaluate_paired_sr.py --checkpoint artifacts/best.pt --hr-dir /absolute/path/to/pulse-lucid/val --lr-dir /absolute/path/to/pulse-lucid/benchmark/x2 --dataset-provenance "Phips/lucid-val-512; CC0-1.0; immutable validation revision recorded in lucid_ingestion.json." --output artifacts/lucid_val_metrics.json
 
-The evaluator requires matching relative filenames and exact x2 dimensions. It reports PULSE and bicubic PSNR and SSIM globally and per image. The signing gate requires at least 1,000,000 training images, 20 epochs, at least 100 held-out images, a PSNR gain of at least 0.05 dB and no SSIM regression. CPU smoke pilots are deliberately ineligible for signing. The current exported network is x2 only; x4 inputs must not be reported as supported.
+The evaluator requires matching relative filenames and exact x2 dimensions. It reports PULSE and bicubic PSNR and SSIM globally and per image. The signing gate requires at least 1,000,000 training tiles, 20 completed epochs, at least 100 held-out images, a PSNR gain of at least 0.05 dB and no SSIM regression. The held-out LUCID set contains 136 whole-scene tiles. Its data card reports that its source photos are disjoint from the training stages; the project's local audit does not independently reconstruct original-photo IDs. CPU smoke pilots are deliberately ineligible for signing. The current exported network is x2 only; x4 inputs must not be reported as supported.
 
 ## Export and sign
 
@@ -46,3 +46,12 @@ Export requires the independent paired benchmark. The model must beat bicubic by
 - This is spatial super-resolution only. It does not implement full DLSS, temporal reconstruction, optical flow, frame generation, Vulkan rendering or ray tracing.
 - The ONNX Runtime Java runner can execute a 64x64 tile. It is not automatically connected to arbitrary third-party game renderers.
 - Do not claim successful production training until a real checkpoint, dataset audit, independent benchmark metrics, ONNX parity, signed model package and target-device performance/thermal tests all exist.
+
+
+## Full GPU training workflow
+
+The Actions workflow keeps its small CPU smoke profile for regression checks. A full run must be started manually with profile `full_gpu` and a configured GPU runner label. The standard runner used for CI is CPU-only; the full profile refuses to train unless CUDA is visible.
+
+For a GitHub-hosted T4 larger runner, GitHub documents 4 vCPUs, 28 GB RAM, 16 GB VRAM and 176 GB SSD. Larger runners require a GitHub Team or Enterprise organization and billing. A self-hosted Linux GPU runner can also be selected by its configured runner label. The full workflow uses all 146 training shards, a 128x128 crop per tile, 20 epochs, batch size 32 and CUDA AMP. It fails closed if CUDA is unavailable, the free-disk reserve is too small, the independent quality gate does not pass, or the owner-held signing key secret is missing.
+
+The full profile caches only the best and last training checkpoints between runs so it can resume from a completed epoch. It does not cache or upload the raw dataset. The private key remains in the owner-managed `PULSE_MODEL_SIGNING_KEY_B64` Actions secret and is never placed in the repository or artifacts.
