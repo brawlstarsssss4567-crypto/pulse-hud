@@ -1202,8 +1202,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
     case WM_GETMINMAXINFO: {
         auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
-        info->ptMinTrackSize.x = 1080;
-        info->ptMinTrackSize.y = 800;
+        info->ptMinTrackSize.x = 1000;
+        info->ptMinTrackSize.y = 760;
         return 0;
     }
     case WM_ERASEBKGND:
@@ -1391,7 +1391,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return 1;
     HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"PULSE Local Trainer",
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-        CW_USEDEFAULT, CW_USEDEFAULT, 1240, 900, nullptr, nullptr, instance, nullptr);
+        CW_USEDEFAULT, CW_USEDEFAULT, 1080, 800, nullptr, nullptr, instance, nullptr);
     if (!hwnd) {
         GdiplusShutdown(g_gdiplusToken);
         return 1;
