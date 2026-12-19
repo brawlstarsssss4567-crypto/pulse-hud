@@ -25,6 +25,28 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "blocks"):
             PULSEReconstructionNet(blocks=0)
 
+    def test_training_bicubic_downsample_matches_pillow_lucid_filter(self):
+        import numpy as np
+        from PIL import Image
+        from train_pulse_sr import pillow_bicubic_downsample_x2
+
+        rng = np.random.default_rng(42)
+        pixels = rng.integers(0, 256, size=(128, 128, 3), dtype=np.uint8)
+        expected = np.asarray(
+            Image.fromarray(pixels, mode="RGB").resize((64, 64), Image.Resampling.BICUBIC),
+            dtype=np.float32,
+        ) / 255.0
+        source = torch.from_numpy(pixels.copy()).permute(2, 0, 1).unsqueeze(0).float() / 255.0
+        actual = pillow_bicubic_downsample_x2(source).squeeze(0).permute(1, 2, 0).numpy()
+        self.assertLess(float(np.max(np.abs(actual - expected))), 1.0 / 255.0)
+
+    def test_pillow_bicubic_downsample_rejects_invalid_shapes(self):
+        from train_pulse_sr import pillow_bicubic_downsample_x2
+        with self.assertRaisesRegex(ValueError, "NCHW RGB"):
+            pillow_bicubic_downsample_x2(torch.rand(1, 1, 128, 128))
+        with self.assertRaisesRegex(ValueError, "even"):
+            pillow_bicubic_downsample_x2(torch.rand(1, 3, 127, 128))
+
     def test_zero_initialized_residual_matches_bicubic_baseline(self):
         torch.manual_seed(7)
         model = PULSEReconstructionNet().eval()

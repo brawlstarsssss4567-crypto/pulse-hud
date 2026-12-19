@@ -93,6 +93,35 @@ def edge_loss(prediction: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     return F.l1_loss(pred_x, target_x) + F.l1_loss(pred_y, target_y)
 
 
+def _resize_axis_pillow_bicubic_x2(source: torch.Tensor, axis: int) -> torch.Tensor:
+    """Apply Pillow's a=-0.5 bicubic half-scale filter along one image axis."""
+    input_size = int(source.shape[axis])
+    if input_size < 2 or input_size % 2:
+        raise ValueError("Pillow bicubic x2 downsampling requires positive even dimensions.")
+    output_size = input_size // 2
+    centers = (torch.arange(output_size, device=source.device, dtype=torch.float32) + 0.5) * 2.0 - 0.5
+    offsets = torch.arange(-3, 5, device=source.device, dtype=torch.long)
+    indices = torch.floor(centers).to(torch.long)[:, None] + offsets[None, :]
+    distance = (indices.to(torch.float32) - centers[:, None]).abs() / 2.0
+    first = ((1.5 * distance - 2.5) * distance) * distance + 1.0
+    second = (((-0.5 * distance + 2.5) * distance - 4.0) * distance) + 2.0
+    weights = torch.where(distance < 1.0, first, torch.where(distance < 2.0, second, torch.zeros_like(distance)))
+    weights = weights / weights.sum(dim=1, keepdim=True).clamp_min(1e-12)
+    indices = indices.clamp(0, input_size - 1)
+    moved = source.movedim(axis, -1)
+    resized = (moved[..., indices] * weights.to(dtype=source.dtype)).sum(dim=-1)
+    return resized.movedim(-1, axis)
+
+
+def pillow_bicubic_downsample_x2(source: torch.Tensor) -> torch.Tensor:
+    """Downsample NCHW RGB tensors with Pillow BICUBIC's Keys a=-0.5 kernel."""
+    if source.ndim != 4 or source.shape[1] != 3:
+        raise ValueError("Expected NCHW RGB tensors for Pillow bicubic x2 downsampling.")
+    if source.shape[-2] % 2 or source.shape[-1] % 2:
+        raise ValueError("Pillow bicubic x2 downsampling requires even image dimensions.")
+    return _resize_axis_pillow_bicubic_x2(_resize_axis_pillow_bicubic_x2(source, 2), 3)
+
+
 def make_low_resolution(target: torch.Tensor, training: bool) -> torch.Tensor:
     """Create aligned x2 inputs with bounded rendering degradation diversity."""
     source = target
@@ -104,10 +133,18 @@ def make_low_resolution(target: torch.Tensor, training: bool) -> torch.Tensor:
             kernel = target.new_tensor([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16.0
             kernel = kernel.view(1, 1, 3, 3).expand(channels, 1, 3, 3).contiguous()
             source = F.conv2d(target, kernel, padding=1, groups=channels)
-    if mode == "area":
-        low = F.interpolate(source, size=(64, 64), mode=mode)
+    if mode == "bicubic":
+        low = pillow_bicubic_downsample_x2(source)
+    elif mode == "area":
+        low = F.interpolate(source, size=(source.shape[-2] // 2, source.shape[-1] // 2), mode=mode)
     else:
-        low = F.interpolate(source, size=(64, 64), mode=mode, align_corners=False, antialias=True)
+        low = F.interpolate(
+            source,
+            size=(source.shape[-2] // 2, source.shape[-1] // 2),
+            mode=mode,
+            align_corners=False,
+            antialias=True,
+        )
     if training:
         if random.random() < 0.20:
             levels = random.choice((63.0, 127.0, 255.0))
