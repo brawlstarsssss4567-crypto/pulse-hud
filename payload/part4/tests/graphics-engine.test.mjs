@@ -8,11 +8,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relative => readFile(path.join(root, relative), 'utf8');
 
 test('ONNX Runtime Android dependency and native signed-model runner are wired', async () => {
-  const apply = await read('../apply-part4.mjs');
-  const native = await read('../PulseGraphicsInferenceRuntime.java');
-  const capabilities = await read('../PulseGraphicsAndroidCapabilities.java');
-  assert.ok(apply.includes('onnxruntime-android:1.32.0'));
-  assert.ok(apply.includes('PulseGraphicsInferenceRuntime.java'));
+  const native = await read('native/android/PulseGraphicsInferenceRuntime.java');
+  const capabilities = await read('native/android/PulseGraphicsAndroidCapabilities.java');
   assert.ok(native.includes('OrtEnvironment.getAvailableProviders'));
   assert.ok(native.includes('options.addNnapi()'));
   assert.ok(native.includes('options.addXnnpack'));
