@@ -132,6 +132,8 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(denoise.includes('finite4(sampleColor)') && denoise.includes('finite1(depth)'),
     'denoising must reject non-finite color and depth samples');
   assert.ok(upscale.includes('catmullRom'));
+  assert.ok(upscale.includes('resourcesMatch') && upscale.includes('Never leave the destination texel undefined'),
+    'spatial reconstruction must write a safe fallback when host extents disagree');
   assert.ok(reflections.includes('linearDepth') && reflections.includes('viewNormal'));
   assert.ok(sharpen.includes('contrast-adaptive'));
   assert.ok(sharpen.includes('imageSize(sharpenedColor)') && sharpen.includes('resourcesMatch'),
