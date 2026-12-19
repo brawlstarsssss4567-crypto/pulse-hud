@@ -32,6 +32,10 @@ test('Native signed-model lifecycle is reachable from Graphics Lab', async () =>
   assert.ok(native.includes('public static synchronized JSObject loadModel'));
   assert.ok(native.includes('public static synchronized JSObject unloadModel'));
   assert.ok(native.includes('getLoadedModel()'));
+  const signer = await read('../payload/part4/training/sign_model.py');
+  assert.ok(native.includes('ROOT+"keys/pulse-reconstruction-public.der"'));
+  assert.ok(signer.includes('keys/"pulse-reconstruction-public.der"'),
+    'Android loader and model signer must use the same DER public-key asset path');
   assert.ok(lab.includes('function renderModelState()'));
   assert.ok(lab.includes('function loadModel()'));
   assert.ok(lab.includes('function unloadModel()'));
