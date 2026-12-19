@@ -517,7 +517,7 @@ jobs:
           grep -q 'PULSE / BLACK HOLE' /tmp/pulse-whats-new.js
           grep -q 'PULSE AI Training Lab' /tmp/pulse-ai-lab.js
           grep -q 'TRAINING_BACKEND' /tmp/pulse-ai-lab.js
-          grep -q 'Начать обучение' /tmp/pulse-ai-lab.js
+          grep -q 'Обучение недоступно в этой сборке' /tmp/pulse-ai-lab.js
 
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
