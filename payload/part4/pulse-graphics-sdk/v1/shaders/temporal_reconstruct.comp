@@ -25,8 +25,8 @@ void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     if (any(lessThanEqual(params.outputSize, ivec2(0))) || any(greaterThanEqual(pixel,params.outputSize))) return;
     vec2 uv = (vec2(pixel)+0.5)/vec2(params.outputSize);
-    vec4 current = texelFetch(currentColor,pixel,0);
-    float nowDepth = texelFetch(currentLinearDepth,pixel,0).r;
+    vec4 current = texture(currentColor,uv);
+    float nowDepth = texture(currentLinearDepth,uv).r;
     vec2 motion = texture(motionVectors,uv).xy;
     vec2 previousUv = uv-motion;
     bool inBounds = all(greaterThanEqual(previousUv,vec2(0.0))) && all(lessThan(previousUv,vec2(1.0)));

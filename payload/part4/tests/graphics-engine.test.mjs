@@ -52,6 +52,8 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   const shadows = await read(base + 'screen_space_contact_shadows.comp');
   const lightingComposite = await read(base + 'screen_space_lighting_composite.comp');
   assert.ok(temporal.includes('motionVectors') && temporal.includes('historyLinearDepth'));
+  assert.ok(temporal.includes('vec4 current = texture(currentColor,uv)'));
+  assert.ok(!temporal.includes('texelFetch(currentColor,pixel,0)'), 'temporal pass must support output sizes larger than the input');
   assert.ok(frameGen.includes('motion0') && frameGen.includes('motion1'));
   assert.ok(denoise.includes('linearDepth'));
   assert.ok(upscale.includes('catmullRom'));
