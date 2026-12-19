@@ -1,0 +1,33 @@
+name: PULSE Cloud Trainer validation
+
+on:
+  push:
+    branches: [pulse-black-hole-foundation]
+    paths:
+      - "payload/part4/training/cloud-trainer/**"
+      - ".github/workflows/cloud-trainer-validation.yml"
+  pull_request:
+    branches: [pulse-black-hole-foundation]
+    paths:
+      - "payload/part4/training/cloud-trainer/**"
+      - ".github/workflows/cloud-trainer-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cloud-trainer-tests:
+    name: TAR loader and Training Core contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: pulse-black-hole-foundation
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run cloud trainer tests
+        run: node --test payload/part4/training/cloud-trainer/test-cloud-trainer.mjs
