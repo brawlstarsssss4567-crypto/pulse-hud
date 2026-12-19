@@ -164,7 +164,13 @@ def sha256_file(path: Path) -> str:
 
 def audit_video_sources(data: Path, provenance: str) -> dict[str, Any]:
     report = audit_dataset(data, provenance)
-    for split_name, count_key in (("train", "train_images"), ("validation", "validation_images")):
+    split_requirements = [
+        ("train", "train_images"),
+        ("validation", "validation_images"),
+    ]
+    if int(report.get("test_images", 0)) > 0:
+        split_requirements.append(("independent test", "test_images"))
+    for split_name, count_key in split_requirements:
         unique_frames = int(report.get(count_key, 0))
         if unique_frames < MIN_UNIQUE_FRAMES_PER_SPLIT:
             raise RuntimeError(
@@ -176,7 +182,9 @@ def audit_video_sources(data: Path, provenance: str) -> dict[str, Any]:
     if groups is None:
         raise RuntimeError("Source-group manifest is required for leakage-safe frame interpolation training.")
     if not isinstance(groups, dict) or groups.get("source_group_overlap") != 0:
-        raise RuntimeError("Frame interpolation requires a verified whole-source-video train/val split.")
+        raise RuntimeError("Frame interpolation requires a verified whole-source-video train/val/test split.")
+    if int(report.get("test_images", 0)) > 0 and int(groups.get("test_sources", 0)) < 1:
+        raise RuntimeError("Independent test images require at least one source video reserved exclusively for testing.")
 
     manifest_path = data / "dataset_sources.json"
     try:
@@ -387,6 +395,7 @@ def main() -> None:
     )
     train_sources = audit["source_groups"]["train_sources"]
     validation_sources = audit["source_groups"]["validation_sources"]
+    test_sources = int(audit["source_groups"].get("test_sources", 0))
     if train_sources < 1 or validation_sources < 1:
         raise RuntimeError("Both training and validation require distinct source videos.")
 
@@ -605,6 +614,8 @@ def main() -> None:
             "dataset_audit_sha256": audit_hash,
             "train_sources": train_sources,
             "validation_sources": validation_sources,
+            "independent_test_sources_available": test_sources,
+            "independent_test_images_available": int(audit.get("test_images", 0)),
             "source_group_overlap": audit["source_groups"]["source_group_overlap"],
             "train_triplets": len(train_data),
             "validation_triplets": len(val_data),
