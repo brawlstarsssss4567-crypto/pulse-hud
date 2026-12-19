@@ -1,4 +1,4 @@
-# PULSE Graphics SDK — v1.2 contract preview
+# PULSE Graphics SDK — v1.3 contract preview
 
 This directory contains original renderer-facing API contracts and Vulkan compute research kernels. It is not a drop-in injector for unrelated games, and it does not claim that the Android application already owns a production neural renderer.
 

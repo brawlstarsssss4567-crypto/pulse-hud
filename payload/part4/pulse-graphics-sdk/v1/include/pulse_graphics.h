@@ -6,7 +6,7 @@
 namespace pulse::graphics {
 constexpr std::uint32_t kAbiVersion = 1;
 constexpr std::uint32_t kSdkMajor = 1;
-constexpr std::uint32_t kSdkMinor = 2;
+constexpr std::uint32_t kSdkMinor = 3;
 constexpr std::uint32_t kMaxDimension = 8192;
 
 enum class PixelFormat : std::uint32_t { Unknown = 0, Rgba8Unorm = 1, Rgba16Float = 2, Rg16Float = 3, R16Float = 4 };
@@ -213,7 +213,8 @@ inline ValidationResult validateRayQueryPacket(const RayQueryPacket& packet) {
         packet.lightDirectionMaxDistance[0] * packet.lightDirectionMaxDistance[0]
         + packet.lightDirectionMaxDistance[1] * packet.lightDirectionMaxDistance[1]
         + packet.lightDirectionMaxDistance[2] * packet.lightDirectionMaxDistance[2];
-    if (!(lightLengthSquared > 1e-6f) || !(packet.lightDirectionMaxDistance[3] > 0.0f))
+    if (!std::isfinite(lightLengthSquared) || !(lightLengthSquared > 1e-6f)
+        || !(packet.lightDirectionMaxDistance[3] > 0.0f))
         return {false, "invalid-light-direction-or-distance"};
     if (!std::isfinite(packet.normalBias) || packet.normalBias < 0.0f || packet.normalBias > 0.05f
         || !std::isfinite(packet.minRayT) || packet.minRayT <= 0.0f
