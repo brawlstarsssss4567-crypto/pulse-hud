@@ -54,7 +54,11 @@ static constexpr UINT WM_APP_DONE = WM_APP + 12;
 enum ControlId {
     ID_CHOOSE = 1001, ID_START, ID_STOP, ID_OPEN_FOLDER,
     ID_EPOCHS, ID_PATCHES, ID_UPLOAD, ID_TOKEN, ID_SAVE_TOKEN,
-    ID_TOKEN_HELP, ID_LOG, ID_PROGRESS, ID_COUNT
+    ID_TOKEN_HELP, ID_LOG, ID_PROGRESS, ID_COUNT,
+    ID_BRAND = 2000, ID_SUBTITLE, ID_DATA_TITLE, ID_DATA_HINT,
+    ID_TRAIN_TITLE, ID_EPOCH_LABEL, ID_PATCH_LABEL, ID_LOG_TITLE,
+    ID_STATUS_TITLE, ID_STATUS_VALUE, ID_STATUS_HINT, ID_SYNC_TITLE,
+    ID_SYNC_HINT, ID_TOKEN_LABEL, ID_TOKEN_STATUS, ID_UPLOAD_HINT
 };
 
 HWND g_main = nullptr;
@@ -64,6 +68,22 @@ HWND g_count = nullptr;
 HWND g_start = nullptr;
 HWND g_stop = nullptr;
 HWND g_choose = nullptr;
+HWND g_statusValue = nullptr;
+HWND g_tokenStatus = nullptr;
+HWND g_upload = nullptr;
+HWND g_epochEdit = nullptr;
+HWND g_patchEdit = nullptr;
+HWND g_tokenEdit = nullptr;
+HWND g_progressText = nullptr;
+HBRUSH g_backgroundBrush = nullptr;
+HBRUSH g_editBrush = nullptr;
+HFONT g_fontBody = nullptr;
+HFONT g_fontSmall = nullptr;
+HFONT g_fontHeading = nullptr;
+HFONT g_fontBrand = nullptr;
+int g_progressValue = 0;
+int g_clientWidth = 1000;
+int g_clientHeight = 720;
 std::vector<std::wstring> g_selected;
 std::atomic<bool> g_stopRequested{false};
 bool g_training = false;
@@ -167,13 +187,191 @@ std::wstring controlText(HWND h) {
 }
 void setTrainingUi(bool active) {
     g_training = active;
-    EnableWindow(g_start, !active);
-    EnableWindow(g_choose, !active);
-    EnableWindow(g_stop, active);
+    if (g_start) EnableWindow(g_start, !active);
+    if (g_choose) EnableWindow(g_choose, !active);
+    if (g_stop) EnableWindow(g_stop, active);
+    if (g_statusValue) SetWindowTextW(g_statusValue, active ? L"ОБУЧЕНИЕ ВЫПОЛНЯЕТСЯ" : L"ГОТОВО К РАБОТЕ");
+    if (g_main) InvalidateRect(g_main, nullptr, FALSE);
 }
 void openRunFolder() {
     std::wstring target = g_lastRunDir.empty() ? appRoot() : g_lastRunDir;
     ShellExecuteW(g_main, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+HWND makeUiControl(HWND parent, DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style,
+    int id, HFONT font) {
+    HWND h = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style,
+        0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+        GetModuleHandleW(nullptr), nullptr);
+    if (h && font) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+    return h;
+}
+HWND makeLabel(HWND parent, LPCWSTR text, int id, HFONT font = nullptr) {
+    return makeUiControl(parent, WS_EX_TRANSPARENT, L"STATIC", text,
+        SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, id, font ? font : g_fontBody);
+}
+void roundedRect(Graphics& graphics, const RectF& r, float radius, const Color& color) {
+    GraphicsPath path;
+    path.AddArc(r.X, r.Y, radius * 2, radius * 2, 180.0f, 90.0f);
+    path.AddArc(r.GetRight() - radius * 2, r.Y, radius * 2, radius * 2, 270.0f, 90.0f);
+    path.AddArc(r.GetRight() - radius * 2, r.GetBottom() - radius * 2, radius * 2, radius * 2, 0.0f, 90.0f);
+    path.AddArc(r.X, r.GetBottom() - radius * 2, radius * 2, radius * 2, 90.0f, 90.0f);
+    path.CloseFigure();
+    SolidBrush brush(color);
+    graphics.FillPath(&brush, &path);
+}
+void drawTrainerBackground(HDC hdc, int width, int height) {
+    Graphics graphics(hdc);
+    graphics.SetSmoothingMode(SmoothingModeAntiAlias);
+    graphics.SetCompositingQuality(CompositingQualityHighQuality);
+    SolidBrush background(Color(255, 11, 14, 19));
+    graphics.FillRectangle(&background, 0, 0, width, height);
+
+    // Low-contrast ambient glow keeps the interface dark without reducing readability.
+    PathGradientBrush glow(new GraphicsPath());
+    GraphicsPath glowPath;
+    glowPath.AddEllipse(width - 420, -220, 560, 480);
+    PathGradientBrush glowBrush(&glowPath);
+    glowBrush.SetCenterColor(Color(46, 234, 91, 48));
+    Color surround(0, 234, 91, 48);
+    INT count = 1;
+    glowBrush.SetSurroundColors(&surround, &count);
+    graphics.FillEllipse(&SolidBrush(Color(12, 234, 91, 48)), width - 260, -30, 240, 240);
+    roundedRect(graphics, RectF(20, 106, static_cast<REAL>(width - 40), static_cast<REAL>(height - 126)),
+        18.0f, Color(255, 17, 22, 29));
+
+    int rightW = 318;
+    int gap = 18;
+    int leftW = width - 48 - rightW - gap;
+    int rightX = 24 + leftW + gap;
+    int logY = 480;
+    int logH = std::max(160, height - 504);
+    roundedRect(graphics, RectF(24, 112, static_cast<REAL>(leftW), 142), 14.0f, Color(255, 24, 30, 39));
+    roundedRect(graphics, RectF(24, 268, static_cast<REAL>(leftW), 198), 14.0f, Color(255, 24, 30, 39));
+    roundedRect(graphics, RectF(24, static_cast<REAL>(logY), static_cast<REAL>(leftW), static_cast<REAL>(logH)),
+        14.0f, Color(255, 24, 30, 39));
+    roundedRect(graphics, RectF(static_cast<REAL>(rightX), 112, static_cast<REAL>(rightW), 190), 14.0f, Color(255, 24, 30, 39));
+    roundedRect(graphics, RectF(static_cast<REAL>(rightX), 314, static_cast<REAL>(rightW),
+        static_cast<REAL>(std::max(300, height - 338))), 14.0f, Color(255, 24, 30, 39));
+
+    // Accent strokes.
+    Pen accent(Color(255, 242, 111, 58), 3.0f);
+    graphics.DrawLine(&accent, 24, 93, std::min(width - 24, 540), 93);
+    Pen subtle(Color(255, 47, 57, 70), 1.0f);
+    graphics.DrawLine(&subtle, 24, 101, width - 24, 101);
+
+    // Small orbital mark.
+    Pen orbit(Color(255, 236, 104, 55), 2.4f);
+    graphics.DrawEllipse(&orbit, width - 82, 28, 34, 34);
+    Pen orbit2(Color(180, 236, 104, 55), 1.3f);
+    graphics.DrawEllipse(&orbit2, width - 91, 36, 52, 18);
+    SolidBrush core(Color(255, 246, 119, 62));
+    graphics.FillEllipse(&core, width - 70, 40, 10, 10);
+}
+void layoutTrainerControls(HWND hwnd) {
+    RECT rc{};
+    GetClientRect(hwnd, &rc);
+    int w = rc.right - rc.left;
+    int h = rc.bottom - rc.top;
+    g_clientWidth = w;
+    g_clientHeight = h;
+    const int margin = 24, rightW = 318, gap = 18;
+    int leftW = std::max(540, w - margin * 2 - rightW - gap);
+    int rightX = margin + leftW + gap;
+    auto place = [](HWND control, int x, int y, int width, int height) {
+        if (control) MoveWindow(control, x, y, std::max(1, width), std::max(1, height), TRUE);
+    };
+
+    place(GetDlgItem(hwnd, ID_BRAND), 26, 18, 620, 42);
+    place(GetDlgItem(hwnd, ID_SUBTITLE), 28, 60, 700, 26);
+
+    place(GetDlgItem(hwnd, ID_DATA_TITLE), margin + 18, 124, leftW - 36, 28);
+    place(g_choose, margin + 18, 171, 210, 42);
+    place(g_count, margin + 246, 168, leftW - 266, 28);
+    place(GetDlgItem(hwnd, ID_DATA_HINT), margin + 246, 198, leftW - 266, 42);
+
+    place(GetDlgItem(hwnd, ID_TRAIN_TITLE), margin + 18, 280, leftW - 36, 28);
+    place(GetDlgItem(hwnd, ID_EPOCH_LABEL), margin + 18, 322, 58, 30);
+    place(g_epochEdit, margin + 78, 322, 70, 34);
+    place(GetDlgItem(hwnd, ID_PATCH_LABEL), margin + 178, 322, 176, 30);
+    place(g_patchEdit, margin + 360, 322, 70, 34);
+    place(g_start, margin + 18, 370, 210, 42);
+    place(g_stop, margin + 240, 370, 128, 42);
+    place(g_progressText, margin + 386, 373, leftW - 408, 34);
+
+    int logY = 480;
+    int logH = std::max(160, h - 504);
+    place(GetDlgItem(hwnd, ID_LOG_TITLE), margin + 18, logY + 10, leftW - 36, 28);
+    place(g_log, margin + 18, logY + 44, leftW - 36, logH - 60);
+
+    place(GetDlgItem(hwnd, ID_STATUS_TITLE), rightX + 18, 124, rightW - 36, 28);
+    place(g_statusValue, rightX + 18, 160, rightW - 36, 28);
+    place(GetDlgItem(hwnd, ID_STATUS_HINT), rightX + 18, 191, rightW - 36, 48);
+    place(GetDlgItem(hwnd, ID_OPEN_FOLDER), rightX + 18, 248, rightW - 36, 38);
+
+    int syncH = std::max(300, h - 338);
+    place(GetDlgItem(hwnd, ID_SYNC_TITLE), rightX + 18, 326, rightW - 36, 28);
+    place(GetDlgItem(hwnd, ID_SYNC_HINT), rightX + 18, 360, rightW - 36, 47);
+    place(GetDlgItem(hwnd, ID_TOKEN_LABEL), rightX + 18, 414, rightW - 36, 24);
+    place(g_tokenEdit, rightX + 18, 442, rightW - 36, 36);
+    place(GetDlgItem(hwnd, ID_SAVE_TOKEN), rightX + 18, 490, rightW - 36, 38);
+    place(GetDlgItem(hwnd, ID_TOKEN_HELP), rightX + 18, 536, rightW - 36, 34);
+    place(g_upload, rightX + 18, 580, rightW - 36, 56);
+    place(g_tokenStatus, rightX + 18, 644, rightW - 36, std::max(24, syncH - 340));
+}
+void drawOwnerButton(const DRAWITEMSTRUCT* item) {
+    if (!item || !item->hwndItem) return;
+    Graphics graphics(item->hDC);
+    graphics.SetSmoothingMode(SmoothingModeAntiAlias);
+    RECT r = item->rcItem;
+    RectF box(static_cast<REAL>(r.left + 1), static_cast<REAL>(r.top + 1),
+        static_cast<REAL>(r.right - r.left - 2), static_cast<REAL>(r.bottom - r.top - 2));
+    int id = GetDlgCtrlID(item->hwndItem);
+    bool disabled = (item->itemState & ODS_DISABLED) != 0;
+    bool pressed = (item->itemState & ODS_SELECTED) != 0;
+    Color fill(255, 43, 52, 65);
+    Color text(255, 235, 239, 244);
+    if (id == ID_START) { fill = Color(255, 224, 91, 45); text = Color(255, 255, 255, 255); }
+    else if (id == ID_STOP) { fill = Color(255, 64, 42, 38); text = Color(255, 255, 213, 203); }
+    else if (id == ID_SAVE_TOKEN) { fill = Color(255, 52, 62, 75); }
+    else if (id == ID_TOKEN_HELP || id == ID_OPEN_FOLDER) { fill = Color(255, 36, 45, 57); }
+    if (pressed) fill = Color(255, 105, 61, 43);
+    if (disabled) { fill = Color(255, 37, 42, 50); text = Color(255, 118, 126, 137); }
+    roundedRect(graphics, box, 8.0f, fill);
+
+    std::wstring label(128, L'\0');
+    GetWindowTextW(item->hwndItem, label.data(), static_cast<int>(label.size()));
+    label.resize(wcsnlen_s(label.c_str(), label.size()));
+    SolidBrush textBrush(text);
+    Font font(L"Segoe UI", 10.5f, FontStyleBold, UnitPoint);
+    RectF textRect(box.X + 8, box.Y + 2, box.Width - 16, box.Height - 4);
+    StringFormat format;
+    format.SetAlignment(StringAlignmentCenter);
+    format.SetLineAlignment(StringAlignmentCenter);
+    graphics.DrawString(label.c_str(), static_cast<INT>(label.size()), &font, textRect, &format, &textBrush);
+    if (item->itemState & ODS_FOCUS) {
+        Pen focus(Color(200, 255, 184, 145), 1.0f);
+        graphics.DrawRoundedRectangle(&focus, box, 8.0f);
+    }
+}
+LRESULT onControlColor(HWND hwnd, HDC hdc, UINT message) {
+    if (message == WM_CTLCOLOREDIT) {
+        SetTextColor(hdc, RGB(239, 243, 248));
+        SetBkColor(hdc, RGB(29, 36, 46));
+        return reinterpret_cast<LRESULT>(g_editBrush);
+    }
+    if (message == WM_CTLCOLORSTATIC) {
+        SetBkMode(hdc, TRANSPARENT);
+        int id = GetDlgCtrlID(hwnd);
+        COLORREF color = RGB(180, 190, 202);
+        if (id == ID_BRAND) color = RGB(247, 247, 249);
+        else if (id == ID_DATA_TITLE || id == ID_TRAIN_TITLE || id == ID_LOG_TITLE ||
+            id == ID_STATUS_TITLE || id == ID_SYNC_TITLE) color = RGB(246, 247, 249);
+        else if (id == ID_STATUS_VALUE) color = g_training ? RGB(255, 166, 112) : RGB(132, 218, 164);
+        else if (id == ID_TOKEN_STATUS) color = RGB(153, 165, 179);
+        SetTextColor(hdc, color);
+        return reinterpret_cast<LRESULT>(g_backgroundBrush);
+    }
+    return reinterpret_cast<LRESULT>(g_backgroundBrush);
 }
 
 bool extractPixels(Bitmap& bitmap, std::vector<float>& out) {
@@ -545,17 +743,19 @@ void chooseImages() {
 void startTraining() {
     if (g_training) return;
     if (g_selected.size() < 5) {
-        MessageBoxW(g_main, L"Выбери минимум 5 фотографий: часть пойдёт на обучение, отдельная часть — на проверку качества.",
+        MessageBoxW(g_main, L"Сначала выбери минимум 5 фотографий. Отдельная часть изображений используется только для проверки качества.",
             L"PULSE Local Trainer", MB_ICONINFORMATION);
         return;
     }
-    int epochs = _wtoi(controlText(GetDlgItem(g_main, ID_EPOCHS)).c_str());
-    int patches = _wtoi(controlText(GetDlgItem(g_main, ID_PATCHES)).c_str());
+    int epochs = _wtoi(controlText(g_epochEdit).c_str());
+    int patches = _wtoi(controlText(g_patchEdit).c_str());
     epochs = std::clamp(epochs, 1, 50);
     patches = std::clamp(patches, 1, 20);
     bool autoUpload = IsDlgButtonChecked(g_main, ID_UPLOAD) == BST_CHECKED;
     g_stopRequested = false;
-    SendMessageW(g_progress, PBM_SETPOS, 0, 0);
+    g_progressValue = 0;
+    if (g_progressText) SetWindowTextW(g_progressText, L"0% · ПОДГОТОВКА");
+    InvalidateRect(g_main, nullptr, FALSE);
     setTrainingUi(true);
     appendLog(L"Старт: CPU, " + std::to_wstring(epochs) + L" эпох, " +
         std::to_wstring(patches) + L" фрагментов на фото за эпоху.");
@@ -565,38 +765,112 @@ void startTraining() {
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_CREATE: {
-        HFONT font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-        auto make = [&](DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style,
-            int x, int y, int w, int h, int id) -> HWND {
-            HWND c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style,
-                x, y, w, h, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
-                GetModuleHandleW(nullptr), nullptr);
-            if (c) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
-            return c;
-        };
-        make(0, L"STATIC", L"PULSE: BLACK HOLE  |  LOCAL CPU TRAINER", SS_LEFT, 20, 15, 650, 28, 0);
-        g_choose = make(0, L"BUTTON", L"1. Выбрать фотографии", BS_PUSHBUTTON, 20, 55, 210, 32, ID_CHOOSE);
-        g_count = make(0, L"STATIC", L"Фотографии не выбраны (нужно минимум 5)", SS_LEFT, 245, 62, 480, 22, ID_COUNT);
-        make(0, L"STATIC", L"Эпохи:", SS_LEFT, 20, 105, 55, 22, 0);
-        make(WS_EX_CLIENTEDGE, L"EDIT", L"10", ES_NUMBER | ES_AUTOHSCROLL, 78, 101, 55, 25, ID_EPOCHS);
-        make(0, L"STATIC", L"Фрагментов на фото за эпоху:", SS_LEFT, 155, 105, 205, 22, 0);
-        make(WS_EX_CLIENTEDGE, L"EDIT", L"4", ES_NUMBER | ES_AUTOHSCROLL, 365, 101, 55, 25, ID_PATCHES);
-        g_start = make(0, L"BUTTON", L"2. НАЧАТЬ ОБУЧЕНИЕ", BS_PUSHBUTTON, 20, 145, 210, 38, ID_START);
-        g_stop = make(0, L"BUTTON", L"Остановить", BS_PUSHBUTTON, 245, 145, 120, 38, ID_STOP);
+        g_main = hwnd;
+        g_backgroundBrush = CreateSolidBrush(RGB(11, 14, 19));
+        g_editBrush = CreateSolidBrush(RGB(29, 36, 46));
+        g_fontBody = CreateFontW(-18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        g_fontSmall = CreateFontW(-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        g_fontHeading = CreateFontW(-22, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        g_fontBrand = CreateFontW(-32, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+
+        HWND brand = makeLabel(hwnd, L"PULSE  /  LOCAL TRAINER", ID_BRAND, g_fontBrand);
+        HWND subtitle = makeLabel(hwnd, L"АВТОНОМНОЕ ОБУЧЕНИЕ МОДЕЛИ ВОССТАНОВЛЕНИЯ ИЗОБРАЖЕНИЙ", ID_SUBTITLE, g_fontSmall);
+        HWND dataTitle = makeLabel(hwnd, L"01  ·  ДАННЫЕ ОБУЧЕНИЯ", ID_DATA_TITLE, g_fontHeading);
+        g_choose = makeUiControl(hwnd, 0, L"BUTTON", L"ВЫБРАТЬ ФОТОГРАФИИ",
+            BS_OWNERDRAW | WS_TABSTOP, ID_CHOOSE, g_fontBody);
+        g_count = makeLabel(hwnd, L"Фотографии не выбраны", ID_COUNT, g_fontBody);
+        HWND dataHint = makeLabel(hwnd, L"Минимум 5 изображений. Исходные фотографии остаются на вашем компьютере.",
+            ID_DATA_HINT, g_fontSmall);
+
+        HWND trainTitle = makeLabel(hwnd, L"02  ·  ПАРАМЕТРЫ ОБУЧЕНИЯ", ID_TRAIN_TITLE, g_fontHeading);
+        HWND epochLabel = makeLabel(hwnd, L"Эпохи", ID_EPOCH_LABEL, g_fontBody);
+        g_epochEdit = makeUiControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT", L"10",
+            ES_NUMBER | ES_AUTOHSCROLL | WS_TABSTOP, ID_EPOCHS, g_fontBody);
+        HWND patchLabel = makeLabel(hwnd, L"Фрагментов на фото", ID_PATCH_LABEL, g_fontBody);
+        g_patchEdit = makeUiControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT", L"4",
+            ES_NUMBER | ES_AUTOHSCROLL | WS_TABSTOP, ID_PATCHES, g_fontBody);
+        g_start = makeUiControl(hwnd, 0, L"BUTTON", L"ЗАПУСТИТЬ ОБУЧЕНИЕ",
+            BS_OWNERDRAW | WS_TABSTOP, ID_START, g_fontBody);
+        g_stop = makeUiControl(hwnd, 0, L"BUTTON", L"ОСТАНОВИТЬ",
+            BS_OWNERDRAW | WS_TABSTOP, ID_STOP, g_fontBody);
         EnableWindow(g_stop, FALSE);
-        make(0, PROGRESS_CLASSW, L"", PBS_SMOOTH, 20, 195, 705, 20, ID_PROGRESS);
-        g_progress = GetDlgItem(hwnd, ID_PROGRESS);
-        make(0, L"BUTTON", L"Открыть папку результатов", BS_PUSHBUTTON, 20, 230, 210, 30, ID_OPEN_FOLDER);
-        make(0, L"BUTTON", L"Сохранить GitHub-токен", BS_PUSHBUTTON, 470, 318, 205, 28, ID_SAVE_TOKEN);
-        make(0, L"STATIC", L"GitHub fine-grained token (сохраняется в Windows DPAPI):", SS_LEFT, 20, 285, 600, 22, 0);
-        make(WS_EX_CLIENTEDGE, L"EDIT", L"", ES_PASSWORD | ES_AUTOHSCROLL, 20, 310, 430, 28, ID_TOKEN);
-        make(0, L"BUTTON", L"Где создать токен", BS_PUSHBUTTON, 20, 345, 160, 27, ID_TOKEN_HELP);
-        make(0, L"BUTTON", L"Автоматически отправить модель + отчёт в GitHub после обучения",
-            BS_AUTOCHECKBOX | WS_TABSTOP, 200, 347, 520, 25, ID_UPLOAD);
-        g_log = make(WS_EX_CLIENTEDGE, L"EDIT", L"Готово. Выбери фотографии. Исходные фото останутся на этом компьютере.\r\n",
-            ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, 20, 390, 705, 145, ID_LOG);
+        g_progressText = makeLabel(hwnd, L"ОЖИДАНИЕ · 0%", ID_PROGRESS, g_fontSmall);
+
+        HWND logTitle = makeLabel(hwnd, L"03  ·  ЖУРНАЛ ОБУЧЕНИЯ", ID_LOG_TITLE, g_fontHeading);
+        g_log = makeUiControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT",
+            L"Готово к работе. Выбери фотографии, затем запусти обучение.\r\n",
+            ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, ID_LOG, g_fontSmall);
+
+        HWND statusTitle = makeLabel(hwnd, L"СОСТОЯНИЕ", ID_STATUS_TITLE, g_fontHeading);
+        g_statusValue = makeLabel(hwnd, L"ГОТОВО К РАБОТЕ", ID_STATUS_VALUE, g_fontBody);
+        HWND statusHint = makeLabel(hwnd, L"Обработка выполняется локально на CPU. Данные не отправляются без твоего разрешения.",
+            ID_STATUS_HINT, g_fontSmall);
+        HWND openFolder = makeUiControl(hwnd, 0, L"BUTTON", L"ОТКРЫТЬ ПАПКУ РЕЗУЛЬТАТОВ",
+            BS_OWNERDRAW | WS_TABSTOP, ID_OPEN_FOLDER, g_fontSmall);
+
+        HWND syncTitle = makeLabel(hwnd, L"GITHUB SYNC", ID_SYNC_TITLE, g_fontHeading);
+        HWND syncHint = makeLabel(hwnd, L"Можно автоматически публиковать веса модели и метрики в рабочую ветку PULSE. Фотографии не загружаются.",
+            ID_SYNC_HINT, g_fontSmall);
+        HWND tokenLabel = makeLabel(hwnd, L"FINE-GRAINED TOKEN", ID_TOKEN_LABEL, g_fontSmall);
+        g_tokenEdit = makeUiControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT", L"",
+            ES_PASSWORD | ES_AUTOHSCROLL | WS_TABSTOP, ID_TOKEN, g_fontBody);
+        HWND saveTokenButton = makeUiControl(hwnd, 0, L"BUTTON", L"СОХРАНИТЬ ТОКЕН",
+            BS_OWNERDRAW | WS_TABSTOP, ID_SAVE_TOKEN, g_fontSmall);
+        HWND tokenHelp = makeUiControl(hwnd, 0, L"BUTTON", L"СОЗДАТЬ ТОКЕН НА GITHUB",
+            BS_OWNERDRAW | WS_TABSTOP, ID_TOKEN_HELP, g_fontSmall);
+        g_upload = makeUiControl(hwnd, 0, L"BUTTON",
+            L"АВТОМАТИЧЕСКИ ОТПРАВЛЯТЬ РЕЗУЛЬТАТЫ ПОСЛЕ ОБУЧЕНИЯ",
+            BS_AUTOCHECKBOX | BS_OWNERDRAW | WS_TABSTOP, ID_UPLOAD, g_fontSmall);
+        g_tokenStatus = makeLabel(hwnd, L"Токен хранится локально в зашифрованном виде Windows.",
+            ID_TOKEN_STATUS, g_fontSmall);
+
+        (void)brand; (void)subtitle; (void)dataTitle; (void)dataHint;
+        (void)trainTitle; (void)epochLabel; (void)patchLabel; (void)logTitle;
+        (void)statusTitle; (void)statusHint; (void)openFolder; (void)syncTitle;
+        (void)syncHint; (void)tokenLabel; (void)saveTokenButton; (void)tokenHelp;
+
+        layoutTrainerControls(hwnd);
         appendLog(L"Репозиторий: brawlstarsssss4567-crypto/pulse-hud");
         appendLog(L"Ветка: pulse-black-hole-foundation");
+        appendLog(L"Выбран режим CPU. Контрольные точки сохраняются после каждой эпохи.");
+        return 0;
+    }
+    case WM_SIZE:
+        layoutTrainerControls(hwnd);
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    case WM_GETMINMAXINFO: {
+        auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
+        info->ptMinTrackSize.x = 1000;
+        info->ptMinTrackSize.y = 760;
+        return 0;
+    }
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps{};
+        HDC hdc = BeginPaint(hwnd, &ps);
+        drawTrainerBackground(hdc, g_clientWidth, g_clientHeight);
+        // Progress track.
+        int margin = 24, rightW = 318, gap = 18;
+        int leftW = std::max(540, g_clientWidth - margin * 2 - rightW - gap);
+        int barX = margin + 386;
+        int barY = 434;
+        int barW = std::max(90, leftW - 408);
+        Graphics graphics(hdc);
+        graphics.SetSmoothingMode(SmoothingModeAntiAlias);
+        roundedRect(graphics, RectF(static_cast<REAL>(barX), static_cast<REAL>(barY),
+            static_cast<REAL>(barW), 7.0f), 3.5f, Color(255, 45, 54, 66));
+        if (g_progressValue > 0) {
+            roundedRect(graphics, RectF(static_cast<REAL>(barX), static_cast<REAL>(barY),
+                std::max(4.0f, static_cast<REAL>(barW) * g_progressValue / 100.0f), 7.0f),
+                3.5f, Color(255, 240, 104, 54));
+        }
+        EndPaint(hwnd, &ps);
         return 0;
     }
     case WM_COMMAND:
@@ -605,39 +879,58 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case ID_START: startTraining(); return 0;
         case ID_STOP:
             g_stopRequested = true;
-            appendLog(L"Запрошена остановка. Текущий фрагмент завершится, затем обучение сохранится.");
+            appendLog(L"Запрошена остановка. После текущего фрагмента будет сохранён результат.");
             return 0;
         case ID_OPEN_FOLDER: openRunFolder(); return 0;
         case ID_SAVE_TOKEN: {
-            std::wstring token = controlText(GetDlgItem(hwnd, ID_TOKEN));
+            std::wstring token = controlText(g_tokenEdit);
             if (saveToken(token)) {
-                SetWindowTextW(GetDlgItem(hwnd, ID_TOKEN), L"");
-                appendLog(L"GitHub-токен зашифрован и сохранён локально через Windows DPAPI.");
+                SetWindowTextW(g_tokenEdit, L"");
+                SetWindowTextW(g_tokenStatus, L"Токен сохранён и зашифрован средствами Windows DPAPI.");
+                appendLog(L"GitHub-токен сохранён в зашифрованном виде.");
                 MessageBoxW(hwnd, L"Токен сохранён в зашифрованном виде для текущей учётной записи Windows.",
                     L"PULSE Local Trainer", MB_ICONINFORMATION);
             } else {
-                MessageBoxW(hwnd, L"Токен не сохранён. Проверь, что вставлен корректный fine-grained token без пробелов.",
+                MessageBoxW(hwnd, L"Не удалось сохранить токен. Проверь его формат и попробуй снова.",
                     L"PULSE Local Trainer", MB_ICONWARNING);
             }
             return 0;
         }
         case ID_TOKEN_HELP:
-            ShellExecuteW(hwnd, L"open", L"https://github.com/settings/personal-access-tokens/new", nullptr, nullptr, SW_SHOWNORMAL);
+            ShellExecuteW(hwnd, L"open", L"https://github.com/settings/personal-access-tokens/new",
+                nullptr, nullptr, SW_SHOWNORMAL);
+            return 0;
+        case ID_UPLOAD:
+            InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         }
         break;
+    case WM_DRAWITEM:
+        drawOwnerButton(reinterpret_cast<const DRAWITEMSTRUCT*>(lParam));
+        return TRUE;
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORSTATIC:
+        return onControlColor(reinterpret_cast<HWND>(lParam), reinterpret_cast<HDC>(wParam), msg);
     case WM_APP_LOG: {
         std::unique_ptr<std::wstring> p(reinterpret_cast<std::wstring*>(lParam));
         if (p) appendLog(*p);
         return 0;
     }
     case WM_APP_PROGRESS:
-        SendMessageW(g_progress, PBM_SETPOS, wParam, 0);
+        g_progressValue = std::clamp(static_cast<int>(wParam), 0, 100);
+        if (g_progressText) {
+            std::wstring text = L"ВЫПОЛНЕНО · " + std::to_wstring(g_progressValue) + L"%";
+            SetWindowTextW(g_progressText, text.c_str());
+        }
+        InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     case WM_APP_DONE:
         if (g_worker.joinable()) g_worker.join();
         setTrainingUi(false);
-        appendLog(wParam ? L"Обучение остановлено пользователем. Промежуточные результаты сохранены."
+        SetWindowTextW(g_progressText, wParam ? L"ОСТАНОВЛЕНО · РЕЗУЛЬТАТ СОХРАНЁН" : L"ЗАВЕРШЕНО · 100%");
+        g_progressValue = 100;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        appendLog(wParam ? L"Обучение остановлено. Промежуточные результаты сохранены."
                          : L"Цикл обучения завершён.");
         return 0;
     case WM_CLOSE:
@@ -648,6 +941,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         DestroyWindow(hwnd);
         return 0;
     case WM_DESTROY:
+        if (g_backgroundBrush) { DeleteObject(g_backgroundBrush); g_backgroundBrush = nullptr; }
+        if (g_editBrush) { DeleteObject(g_editBrush); g_editBrush = nullptr; }
+        if (g_fontBody) { DeleteObject(g_fontBody); g_fontBody = nullptr; }
+        if (g_fontSmall) { DeleteObject(g_fontSmall); g_fontSmall = nullptr; }
+        if (g_fontHeading) { DeleteObject(g_fontHeading); g_fontHeading = nullptr; }
+        if (g_fontBrand) { DeleteObject(g_fontBrand); g_fontBrand = nullptr; }
         PostQuitMessage(0);
         return 0;
     }
@@ -665,19 +964,22 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     const wchar_t CLASS_NAME[] = L"PULSELocalTrainerWindow";
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
+    wc.style = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    wc.hbrBackground = nullptr;
     wc.lpszClassName = CLASS_NAME;
-    if (!RegisterClassExW(&wc)) return 1;
-    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"PULSE Local Trainer — автономное обучение",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 765, 590, nullptr, nullptr, instance, nullptr);
-    if (!hwnd) return 1;
-    g_main = hwnd;
-    ShowWindow(hwnd, show);
+    if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return 1;
+    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"PULSE Local Trainer",
+        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+        CW_USEDEFAULT, CW_USEDEFAULT, 1120, 820, nullptr, nullptr, instance, nullptr);
+    if (!hwnd) {
+        GdiplusShutdown(g_gdiplusToken);
+        return 1;
+    }
+    ShowWindow(hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
     UpdateWindow(hwnd);
     MSG msg{};
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
