@@ -80,30 +80,6 @@ await replaceRegex("www/js/device/telemetry.js",
   /this\.#native = isAndroidNative && typeof capacitor\?\.registerPlugin === 'function'\s*\?\s*capacitor\.registerPlugin\('PulseTelemetry'\)\s*:\s*null;/,
   "this.#native = resolveNativePlugin('PulseTelemetry', globalThis.Capacitor);\n    this.#bridgeStatus = getNativeBridgeStatus('PulseTelemetry', globalThis.Capacitor);"
 );
-await replaceOnce("www/js/app.js",
-  "    if (native?.memoryTotalBytes > 0) {\n      const total = native.memoryTotalBytes; const available = native.memoryAvailableBytes; const used = Math.max(0, total - available);",
-  "    if (Number.isFinite(native?.memoryTotalBytes) && Number.isFinite(native?.memoryAvailableBytes) && native.memoryTotalBytes > 0) {\n      const total = native.memoryTotalBytes; const available = native.memoryAvailableBytes; const used = Math.max(0, total - available);"
-);
-await replaceOnce("www/js/app.js",
-  "      const result = await telemetry.requestOverlayPermission();\n      $('overlayStatus').textContent = result.granted",
-  [
-    "      const result = await telemetry.requestOverlayPermission();",
-    "      if (result.supported === false) {",
-    "        const reason = result.reason === 'native-plugin-not-registered' ? 'Android найден, но модуль PulseTelemetry не подключён к нативному мосту. Проверьте APK.' : 'Системное разрешение можно запросить только в установленном Android-приложении.';",
-    "        $('overlayStatus').textContent = reason; toast(reason, 'error'); return;",
-    "      }",
-    "      $('overlayStatus').textContent = result.granted"
-  ].join("\n")
-);
-await replaceOnce("www/js/app.js",
-  "      else toast('Нативный системный HUD доступен только в Android APK', 'error');",
-  [
-    "      else {",
-    "        const reason = result.reason === 'native-plugin-not-registered' ? 'Android найден, но нативный PulseTelemetry не зарегистрирован. Проверьте APK.' : result.reason === 'web-platform' ? 'Системный HUD доступен только в установленном Android APK.' : 'Нативный системный HUD сейчас недоступен. Проверьте статус Android-моста.';",
-    "        $('overlayStatus').textContent = reason; toast(reason, 'error');",
-    "      }"
-  ].join("\n")
-);
 await replaceOnce("native/android/PulseTelemetryPlugin.java",
   [
     "        boolean granted = Settings.canDrawOverlays(getContext());",
