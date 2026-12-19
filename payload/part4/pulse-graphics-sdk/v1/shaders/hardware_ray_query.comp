@@ -54,15 +54,24 @@ void main() {
     }
     vec3 worldNormal = worldNormalRaw / worldNormalLength;
     vec3 lightDirection = rawLight / lightLength;
-    vec3 origin = worldPosition + worldNormal * max(params.normalBias, 0.0);
+    vec3 origin = worldPosition + worldNormal * clamp(normalBias, 0.0, 0.05);
+    float maxDistance = params.lightDirectionMaxDistance.w;
+    float minRayT = params.minRayT;
+    float normalBias = params.normalBias;
+    if (isnan(maxDistance) || isinf(maxDistance) || maxDistance <= 0.0
+        || isnan(minRayT) || isinf(minRayT) || isnan(normalBias) || isinf(normalBias)) {
+        imageStore(shadowVisibility, pixel, vec4(1.0));
+        return;
+    }
     rayQueryEXT query;
     rayQueryInitializeEXT(query, sceneTlas,
         gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT,
-        0xFF, origin, max(params.minRayT, 1e-4), lightDirection,
-        max(params.lightDirectionMaxDistance.w, 1e-3));
+        0xFF, origin, max(minRayT, 1e-4), lightDirection,
+        maxDistance);
     while (rayQueryProceedEXT(query)) { }
     bool occluded = rayQueryGetIntersectionTypeEXT(query, true)
         != gl_RayQueryCommittedIntersectionNoneEXT;
     float visibility = occluded ? 0.0 : 1.0;
-    imageStore(shadowVisibility, pixel, vec4(visibility * clamp(params.intensity, 0.0, 1.0), visibility));
+    float intensity = (isnan(params.intensity) || isinf(params.intensity)) ? 0.0 : clamp(params.intensity, 0.0, 1.0);
+    imageStore(shadowVisibility, pixel, vec4(vec3(visibility * intensity), visibility));
 }
