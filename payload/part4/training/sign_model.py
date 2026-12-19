@@ -17,7 +17,9 @@ def main()->None:
     if not manifest_path.is_file() or not model_path.is_file(): p.error("Export the ONNX model and manifest before signing.")
     data=json.loads(manifest_path.read_text(encoding="utf-8"))
     gain=data.get("benchmarkGainDb"); ssim_gain=data.get("benchmarkSsimGain")
+    benchmark_provenance=data.get("benchmarkDataset")
     if (data.get("qualityGate")!="PASS" or data.get("benchmarkImages",0)<100
+            or not isinstance(benchmark_provenance,str) or len(benchmark_provenance.strip())<12
             or not isinstance(gain,(int,float)) or not math.isfinite(gain) or gain<0.05
             or not isinstance(ssim_gain,(int,float)) or not math.isfinite(ssim_gain) or ssim_gain<0.0):
         p.error("Independent PSNR/SSIM benchmark quality gate did not pass; this model cannot be signed.")

@@ -25,6 +25,7 @@ def main()->None:
     if not a.checkpoint.is_file() or not a.metrics.is_file() or not a.benchmark_metrics.is_file(): p.error("checkpoint, training metrics and independent benchmark metrics must exist")
     if not __import__("re").fullmatch(r"\d+\.\d+\.\d+",a.version): p.error("version must use MAJOR.MINOR.PATCH")
     training=json.loads(a.metrics.read_text(encoding="utf-8")); benchmark=json.loads(a.benchmark_metrics.read_text(encoding="utf-8"))
+    if not isinstance(training,dict) or not isinstance(benchmark,dict): p.error("training and benchmark reports must be JSON objects")
     provenance=str(training.get("dataset_provenance","")).strip()
     if len(provenance)<12: p.error("training metadata must include documented dataset provenance")
     checkpoint_hash=sha256_file(a.checkpoint)

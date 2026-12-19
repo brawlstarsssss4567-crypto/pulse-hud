@@ -47,6 +47,7 @@ def psnr_from_mse(mse: float) -> float:
 
 
 def ssim_score(prediction, target) -> float:
+    import torch
     from torch.nn import functional as F
     channels = prediction.shape[1]
     coordinates = torch.arange(11, dtype=prediction.dtype, device=prediction.device) - 5
