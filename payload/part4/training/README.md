@@ -230,3 +230,10 @@ After a successful audit, a tiny CPU smoke can be run with:
     python train_pulse_neural_denoiser.py --data D:\PULSE\rt-denoise-pilot --output D:\PULSE\rt-neural-smoke --epochs 3 --batch-size 1 --max-train-tiles 24 --max-validation-tiles 8 --device cpu
 
 For real RTX Neural training, keep the full independent test split untouched and use a GPU-capable environment. Run the independent test evaluator only after freezing a checkpoint.
+
+
+For a larger dataset, the PowerShell generator accepts independent scene counts. For example, 256 train scenes, 32 validation scenes and 100 independent test scenes (each at the default 128×128 = four 64×64 tiles):
+
+    powershell -ExecutionPolicy Bypass -File .\generate_pulse_rt_pilot.ps1 -BlenderExe "C:\Path\To\blender.exe" -OutputData "D:\PULSE\rt-denoise-research" -ConfirmGeneratedContentRights -TrainScenes 256 -ValidationScenes 32 -TestScenes 100
+
+This creates 1,024 training tiles, 128 validation tiles and 400 test tiles. It meets only the scene-count condition for the preliminary research gate; it does not guarantee that any quality, lower-tail or device-performance gate will pass. Rendering all scenes is a substantial local task, so start with the default 6/2/2 smoke first and check free disk space before scaling. Never reuse the same output folder for a second generation run.
