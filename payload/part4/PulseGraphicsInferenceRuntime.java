@@ -23,7 +23,60 @@ public final class PulseGraphicsInferenceRuntime {
     private static final String MODEL_ID="pulse.reconstruction.mobile";
     private static final long MAX_MODEL_BYTES=512L*1024L*1024L;
     private static final int LOW=64, HIGH=128, MAX_METADATA=65536;
+    private static LoadedModel activeModel;
+    private static String activeModelState = "NOT_LOADED";
     private PulseGraphicsInferenceRuntime() {}
+
+    /** Loads the signed packaged model once; callers should invoke this away from the UI thread. */
+    public static synchronized JSObject loadModel(Context context) {
+        JSObject result = new JSObject();
+        if (activeModel != null) {
+            result.put("loaded", true);
+            result.put("state", "LOADED");
+            result.put("provider", activeModel.getProviderName());
+            return result;
+        }
+        try {
+            activeModel = loadVerifiedModel(context.getApplicationContext());
+            activeModelState = "LOADED";
+            result.put("loaded", true);
+            result.put("state", activeModelState);
+            result.put("provider", activeModel.getProviderName());
+        } catch (Exception error) {
+            activeModelState = error instanceof java.io.FileNotFoundException
+                ? "MODEL_PACKAGE_MISSING"
+                : error instanceof SecurityException ? "MODEL_PACKAGE_REJECTED" : "MODEL_LOAD_FAILED";
+            result.put("loaded", false);
+            result.put("state", activeModelState);
+            result.put("reason", error.getClass().getSimpleName());
+        }
+        return result;
+    }
+
+    public static synchronized JSObject getModelState() {
+        JSObject result = new JSObject();
+        result.put("loaded", activeModel != null);
+        result.put("state", activeModelState);
+        result.put("provider", activeModel == null ? "none" : activeModel.getProviderName());
+        return result;
+    }
+
+    public static synchronized JSObject unloadModel() {
+        if (activeModel != null) {
+            activeModel.close();
+            activeModel = null;
+        }
+        activeModelState = "NOT_LOADED";
+        JSObject result = new JSObject();
+        result.put("unloaded", true);
+        result.put("state", activeModelState);
+        return result;
+    }
+
+    /** Access point for a renderer in the same process; never expose per-frame tensors to JavaScript. */
+    public static synchronized LoadedModel getLoadedModel() {
+        return activeModel;
+    }
 
     public static JSObject readCapabilities(Context context) {
         JSObject out=new JSObject();
