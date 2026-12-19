@@ -470,7 +470,7 @@ jobs:
             fi
           done
 
-          if [ -n "${{ vars.PULSE_GPU_RUNNER_LABEL }}" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ vars.PULSE_GPU_RUNNER_LABEL }}" ]; then
             unzip -p "$APK" assets/pulse-models/manifest.json > /tmp/pulse-model-manifest.json
             unzip -p "$APK" assets/pulse-models/model.onnx > /tmp/pulse-model.onnx
             unzip -p "$APK" assets/pulse-models/manifest.sig > /tmp/pulse-model-manifest.sig.b64
