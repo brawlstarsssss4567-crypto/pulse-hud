@@ -68,6 +68,7 @@ on:
     branches: [pulse-black-hole-foundation]
     paths:
       - "payload/part4/training/prepare_lucid_dataset.py"
+      - "payload/part4/training/extend_lucid_dataset.py"
       - "payload/part4/training/audit_dataset.py"
       - "payload/part4/training/train_pulse_sr.py"
       - "payload/part4/training/model.py"
@@ -100,6 +101,10 @@ jobs:
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '2' }}
       HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
       MODEL_ARTIFACTS: /tmp/pulse-model-artifacts
+      PULSE_DATA_ROOT: ${{ vars.PULSE_DATA_ROOT }}
+      PULSE_X2_NEW_TRAIN_SHARDS: ${{ vars.PULSE_X2_NEW_TRAIN_SHARDS || '2' }}
+      PULSE_X2_SUPPLEMENTAL_REPO: ${{ vars.PULSE_X2_SUPPLEMENTAL_REPO || 'Phips/lucid-cc0-v2-hc-512' }}
+      DATASET_ROOT: ${{ inputs.profile == 'full_gpu' && vars.PULSE_DATA_ROOT || '/tmp/pulse-lucid-dataset' }}
     steps:
       - name: Checkout PULSE branch
         uses: actions/checkout@v4
@@ -113,6 +118,20 @@ jobs:
             echo "::error::full_gpu requires a configured GPU larger-runner name or self-hosted GPU label."
             exit 1
           }
+          test -n "${PULSE_DATA_ROOT:-}" || {
+            echo "::error::full_gpu requires PULSE_DATA_ROOT pointing to persistent storage on the GPU runner."
+            exit 1
+          }
+          mkdir -p "$(dirname "$PULSE_DATA_ROOT")"
+          if [ -e "$PULSE_DATA_ROOT" ] && [ ! -d "$PULSE_DATA_ROOT" ]; then
+            echo "::error::PULSE_DATA_ROOT must be a directory on persistent storage."
+            exit 1
+          fi
+          if [ -d "$PULSE_DATA_ROOT" ] && [ ! -f "$PULSE_DATA_ROOT/lucid_ingestion.json" ] \
+            && [ -n "$(find "$PULSE_DATA_ROOT" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+            echo "::error::PULSE_DATA_ROOT is non-empty but has no valid PULSE ingestion manifest."
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -145,9 +164,9 @@ jobs:
               raise SystemExit("PULSE_X2_TARGET_EPOCHS must be between 20 and 100 for full training.")
           print("PULSE x2 target epochs:", epochs)
           PY
-          available_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
-          if [ "$available_kb" -lt 60000000 ]; then
-            echo "::error::At least 60 GB of free disk is required after runner checkout."
+          available_kb="$(df -Pk "$(dirname "$PULSE_DATA_ROOT")" | awk 'NR==2 {print $4}')"
+          if [ "$available_kb" -lt 250000000 ]; then
+            echo "::error::At least 250 GB of free disk is required after runner checkout for the base corpus and incremental detail tiles."
             exit 1
           fi
 
@@ -167,6 +186,7 @@ jobs:
           path: |
             /tmp/pulse-model-artifacts/best.pt
             /tmp/pulse-model-artifacts/last_training_state.pt
+            /tmp/pulse-model-artifacts/dataset_audit.json
           key: pulse-x2-fullgpu-${{ github.ref }}-${{ github.run_id }}
           restore-keys: |
             pulse-x2-fullgpu-${{ github.ref }}-
@@ -176,6 +196,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$MODEL_ARTIFACTS" "$HF_CACHE_DIR"
+          if [ "$PROFILE" = "full_gpu" ] && [ ! -e "$DATASET_ROOT" ]; then
+            mkdir -p "$(dirname "$DATASET_ROOT")"
+          fi
 
       - name: Verify owner signing key and public-key fingerprint before dataset download
         if: env.PROFILE == 'full_gpu'
@@ -225,12 +248,60 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python payload/part4/training/prepare_lucid_dataset.py \
-            --output /tmp/pulse-lucid-dataset \
-            --train-shards "$TRAIN_SHARDS" \
-            --max-train-images "$MAX_TRAIN_IMAGES" \
-            --train-crop-size 128 \
-            --cache-dir "$HF_CACHE_DIR"
+          if [ "$PROFILE" = "full_gpu" ] && [ -f "$DATASET_ROOT/lucid_ingestion.json" ]; then
+            python payload/part4/training/audit_dataset.py \
+              --data "$DATASET_ROOT" \
+              --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded." \
+              --output "$MODEL_ARTIFACTS/dataset_audit.json"
+            EXTENSION_DECISION="initialize"
+            if [ -s "$MODEL_ARTIFACTS/last_training_state.pt" ]; then
+              EXTENSION_DECISION="$(python - "$MODEL_ARTIFACTS/last_training_state.pt" "$MODEL_ARTIFACTS/dataset_audit.json" "$DATASET_ROOT/lucid_ingestion.json" <<'PY'
+          import hashlib
+          import json
+          import pathlib
+          import sys
+          import torch
+          checkpoint_path, audit_path, manifest_path = map(pathlib.Path, sys.argv[1:])
+          state = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+          saved_hash = state.get("dataset_audit_sha256")
+          current_hash = hashlib.sha256(audit_path.read_bytes()).hexdigest()
+          if not isinstance(saved_hash, str):
+              raise SystemExit("Checkpoint has no dataset audit SHA-256; refusing to reuse or extend it.")
+          if saved_hash == current_hash:
+              completed = int(state.get("epoch", 0))
+              planned = int(state.get("epochs_planned", completed))
+              print("extend" if completed >= planned else "resume")
+          else:
+              manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+              extension = manifest.get("extension", {})
+              if extension.get("parent_dataset_audit_sha256") == saved_hash:
+                  print("resume")
+              else:
+                  raise SystemExit("Persistent dataset does not match the checkpoint or its direct append-only extension.")
+          PY
+              )"
+            fi
+            if [ "$EXTENSION_DECISION" = "extend" ]; then
+              python payload/part4/training/extend_lucid_dataset.py \
+                --data "$DATASET_ROOT" \
+                --previous-audit "$MODEL_ARTIFACTS/dataset_audit.json" \
+                --source-repo "$PULSE_X2_SUPPLEMENTAL_REPO" \
+                --train-shards "$PULSE_X2_NEW_TRAIN_SHARDS" \
+                --cache-dir "$HF_CACHE_DIR"
+            else
+              echo "Keeping the existing dataset until its current checkpoint training target is complete."
+            fi
+          else
+            if [ "$PROFILE" = "full_gpu" ] && [ -d "$DATASET_ROOT" ]; then
+              rmdir "$DATASET_ROOT"
+            fi
+            python payload/part4/training/prepare_lucid_dataset.py \
+              --output "$DATASET_ROOT" \
+              --train-shards "$TRAIN_SHARDS" \
+              --max-train-images "$MAX_TRAIN_IMAGES" \
+              --train-crop-size 128 \
+              --cache-dir "$HF_CACHE_DIR"
+          fi
 
       - name: Train PULSE x2
         shell: bash
@@ -243,18 +314,18 @@ jobs:
             AMP_ARGS+=(--amp)
             DEVICE_ARGS=(--device cuda)
             if [ -s "$MODEL_ARTIFACTS/last_training_state.pt" ]; then
-              RESUME_ARGS+=(--resume "$MODEL_ARTIFACTS/last_training_state.pt")
+              RESUME_ARGS+=(--resume "$MODEL_ARTIFACTS/last_training_state.pt" --allow-dataset-extension)
             fi
           fi
           python payload/part4/training/train_pulse_sr.py \
-            --data /tmp/pulse-lucid-dataset \
+            --data "$DATASET_ROOT" \
             --output "$MODEL_ARTIFACTS" \
             --epochs "$EPOCHS" \
             --batch-size "$BATCH_SIZE" \
             --num-workers "$NUM_WORKERS" \
             --log-every-steps 500 \
             "${DEVICE_ARGS[@]}" "${AMP_ARGS[@]}" "${RESUME_ARGS[@]}" \
-            --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0; immutable revisions and dataset-card source-split provenance recorded."
+            --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
 
       - name: Save resumable full-GPU checkpoint
         if: always() && env.PROFILE == 'full_gpu'
@@ -263,6 +334,7 @@ jobs:
           path: |
             /tmp/pulse-model-artifacts/best.pt
             /tmp/pulse-model-artifacts/last_training_state.pt
+            /tmp/pulse-model-artifacts/dataset_audit.json
           key: pulse-x2-fullgpu-${{ github.ref }}-${{ github.run_id }}
 
       - name: Evaluate held-out paired LUCID x2 images
@@ -271,8 +343,8 @@ jobs:
           set -euo pipefail
           python payload/part4/training/evaluate_paired_sr.py \
             --checkpoint "$MODEL_ARTIFACTS/best.pt" \
-            --hr-dir /tmp/pulse-lucid-dataset/val \
-            --lr-dir /tmp/pulse-lucid-dataset/benchmark/x2 \
+            --hr-dir "$DATASET_ROOT/val" \
+            --lr-dir "$DATASET_ROOT/benchmark/x2" \
             --dataset-provenance "Phips/lucid-val-512 CC0-1.0; 136 held-out UHD-IQA scenes; exact x2 pairs verified." \
             --output "$MODEL_ARTIFACTS/lucid_val_metrics.json"
 

@@ -142,6 +142,48 @@ def audit_lucid_ingestion(data_root: Path) -> dict[str, Any] | None:
             raise RuntimeError(f"LUCID {label} dataset is not declared CC0-1.0.")
         if not isinstance(item.get("revision"), str) or not re.fullmatch(r"[0-9a-f]{40,64}", item["revision"], re.IGNORECASE):
             raise RuntimeError(f"LUCID {label} dataset revision is not immutable.")
+    supplemental_sources = training.get("supplemental_sources", [])
+    if not isinstance(supplemental_sources, list):
+        raise RuntimeError("LUCID supplemental source registry must be an array.")
+    supplemental_shards = 0
+    for source in supplemental_sources:
+        if not isinstance(source, dict):
+            raise RuntimeError("LUCID supplemental source records must be objects.")
+        repo_id = source.get("repo_id")
+        if repo_id not in {"Phips/lucid-cc0-v2-hc", "Phips/lucid-cc0-v2-hc-512"}:
+            raise RuntimeError(f"Unapproved LUCID supplemental source: {repo_id!r}.")
+        if str(source.get("license", "")).lower() != "cc0-1.0":
+            raise RuntimeError(f"Supplemental LUCID source {repo_id} is not CC0-1.0.")
+        if not isinstance(source.get("revision"), str) or not re.fullmatch(r"[0-9a-f]{40,64}", source["revision"], re.IGNORECASE):
+            raise RuntimeError(f"Supplemental LUCID source {repo_id} has no immutable revision.")
+        for group in ("shards", "checked_shards"):
+            records = source.get(group, [])
+            if not isinstance(records, list):
+                raise RuntimeError(f"Supplemental LUCID {group} must be an array.")
+            for record in records:
+                if not isinstance(record, dict) or not isinstance(record.get("file"), str):
+                    raise RuntimeError(f"Supplemental LUCID {group} contains an invalid entry.")
+                if not isinstance(record.get("sha256"), str) or not SHA256_RE.fullmatch(record["sha256"]):
+                    raise RuntimeError(f"Supplemental LUCID shard {record.get('file')} has an invalid SHA-256.")
+                if not isinstance(record.get("revision"), str) or not re.fullmatch(r"[0-9a-f]{40,64}", record["revision"], re.IGNORECASE):
+                    raise RuntimeError(f"Supplemental LUCID shard {record.get('file')} has no immutable revision.")
+        supplemental_shards += len(source.get("shards", []))
+
+    extension = payload.get("extension")
+    extension_parent = None
+    extension_images = 0
+    if extension is not None:
+        if not isinstance(extension, dict):
+            raise RuntimeError("LUCID extension provenance must be an object.")
+        extension_parent = extension.get("parent_dataset_audit_sha256")
+        if not isinstance(extension_parent, str) or not SHA256_RE.fullmatch(extension_parent):
+            raise RuntimeError("LUCID extension must reference the previous dataset audit SHA-256.")
+        extension_images = extension.get("added_images")
+        if not isinstance(extension_images, int) or extension_images < 1:
+            raise RuntimeError("LUCID extension must record at least one newly added image.")
+        if not isinstance(extension.get("added_shards"), list) or not extension["added_shards"]:
+            raise RuntimeError("LUCID extension must record its newly added shards.")
+
     split_policy = payload.get("split_policy")
     if not isinstance(split_policy, dict) or split_policy.get("status") != "UPSTREAM_DATASET_CARD_ASSERTION":
         raise RuntimeError("LUCID source-disjoint split provenance is missing or unrecognized.")
@@ -176,6 +218,9 @@ def audit_lucid_ingestion(data_root: Path) -> dict[str, Any] | None:
         "validation_license": validation["license"],
         "upstream_source_disjoint_status": split_policy["status"],
         "source_disjoint_independently_verified": False,
+        "supplemental_shards": supplemental_shards,
+        "parent_dataset_audit_sha256": extension_parent,
+        "extension_added_images": extension_images,
     }
 
 def audit_dataset(data_root: Path, provenance: str) -> dict[str, Any]:

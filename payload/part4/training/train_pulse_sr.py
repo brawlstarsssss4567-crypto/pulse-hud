@@ -238,6 +238,11 @@ def main() -> None:
     parser.add_argument("--device", default="auto")
     parser.add_argument("--amp", action="store_true", help="Use CUDA FP16 autocast and gradient scaling.")
     parser.add_argument("--resume", type=Path, default=None, help="Resume from last_training_state.pt.")
+    parser.add_argument(
+        "--allow-dataset-extension",
+        action="store_true",
+        help="Resume only when the audited previous dataset is an exact preserved parent of this appended dataset.",
+    )
     parser.add_argument("--log-every-steps", type=int, default=500)
     parser.add_argument("--dataset-provenance", required=True)
     parser.add_argument("--seed", type=int, default=20261219)
@@ -274,8 +279,8 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     audit = audit_dataset(args.data, args.dataset_provenance)
     audit_path = args.output / "dataset_audit.json"
-    audit_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    audit_hash = sha256_file(audit_path)
+    audit_payload = json.dumps(audit, ensure_ascii=False, indent=2) + "\n"
+    audit_hash = hashlib.sha256(audit_payload.encode("utf-8")).hexdigest()
 
     ingestion_path = args.data / "lucid_ingestion.json"
     sample_unit = "IMAGE_FILE"
@@ -325,8 +330,24 @@ def main() -> None:
         if not args.resume.is_file():
             parser.error(f"Resume checkpoint does not exist: {args.resume}")
         saved = torch.load(args.resume, map_location="cpu", weights_only=False)
-        if saved.get("schema_version") != 1 or saved.get("dataset_audit_sha256") != audit_hash:
-            parser.error("Resume checkpoint belongs to a different dataset or unsupported state schema.")
+        if saved.get("schema_version") != 1:
+            parser.error("Resume checkpoint uses an unsupported state schema.")
+        saved_audit_hash = saved.get("dataset_audit_sha256")
+        dataset_extended = saved_audit_hash != audit_hash
+        if dataset_extended:
+            lucid_audit = audit.get("lucid_ingestion", {})
+            extension_is_linked = (
+                args.allow_dataset_extension
+                and lucid_audit.get("parent_dataset_audit_sha256") == saved_audit_hash
+                and saved.get("validation_content_sha256") == audit.get("validation_content_sha256")
+                and isinstance(saved.get("train_images_audited"), int)
+                and audit.get("train_images", 0) > saved["train_images_audited"]
+            )
+            if not extension_is_linked:
+                parser.error(
+                    "Resume checkpoint belongs to a different dataset. Only an audited append-only extension "
+                    "with unchanged validation images can be resumed."
+                )
         model.load_state_dict(saved["model_state_dict"], strict=True)
         optimizer.load_state_dict(saved["optimizer_state_dict"])
         previous_plan = int(
@@ -345,6 +366,10 @@ def main() -> None:
             saved_completed_epochs=int(saved["epoch"]),
         )
         schedule_extended = bool(schedule_extended_now or saved.get("schedule_extended", False))
+        if dataset_extended and args.epochs <= int(saved["epoch"]):
+            parser.error(
+                "A dataset extension requires a higher --epochs target so the newly added images are actually trained."
+            )
         scaler.load_state_dict(saved.get("scaler_state_dict", {}))
         best_psnr = float(saved.get("best_validation_psnr_db", float("-inf")))
         history = list(saved.get("history", []))
@@ -362,6 +387,9 @@ def main() -> None:
         model.to(device)
         if device.type == "cuda":
             model.to(memory_format=torch.channels_last)
+
+    # Commit the new audit only after the resume chain has passed validation.
+    audit_path.write_text(audit_payload, encoding="utf-8")
 
     for epoch in range(start_epoch, args.epochs + 1):
         model.train()
@@ -434,6 +462,8 @@ def main() -> None:
             "best_validation_psnr_db": best_psnr,
             "history": history,
             "dataset_audit_sha256": audit_hash,
+            "train_images_audited": audit["train_images"],
+            "validation_content_sha256": audit["validation_content_sha256"],
             "python_rng_state": random.getstate(),
             "numpy_rng_state": np.random.get_state(),
             "torch_rng_state": torch.get_rng_state(),

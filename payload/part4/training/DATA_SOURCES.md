@@ -10,6 +10,13 @@ This registry distinguishes training candidates, independent evaluation sets, PB
 
 The repository now includes prepare_lucid_dataset.py to download pinned CC0 Hub revisions, extract selected training TAR shards and paired gt/x2 validation shards, check exact x2 dimensions, and write a reproducible ingestion manifest. It keeps raw data outside Git. Source separation from the LUCID validation card is recorded as an upstream assertion, not independently re-derived from original-photo IDs.
 
+## Incremental CC0 detail fine-tuning
+
+- [LUCID CC0 v2 HC 512](https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc-512): 100,866 512×512 high-complexity tiles, stated CC0-1.0. Used as an optional supplemental source after base pretraining. It comes from the same PxHere collection as the base LUCID corpus, so it adds higher-resolution/detail crops but does not establish a new set of independent original photographs.
+- [LUCID CC0 v2 HC](https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc): high-complexity subset, stated CC0-1.0. It is also derived from the base LUCID source and must be treated as a supplementary detail subset rather than independent photo provenance.
+
+The incremental ingester pins immutable revisions, records per-shard SHA-256 values, compares decoded RGB pixel hashes against the existing training and validation folders, retains all prior training tiles, and refuses to repeat an exhausted shard set. These are supplemental fine-tuning tiles, not a claim that every tile is a previously unseen source photograph.
+
 ## Independent evaluation
 
 - [LUCID val-512](https://huggingface.co/datasets/Phips/lucid-val-512): 136 whole-scene 512x512 GT tiles, each from a distinct photo, with matched x2 256x256 and x4 128x128 bicubic LR versions. Its card identifies the source imagery as UHD-IQA validation/test photos under CC0-1.0 and describes this split as source-disjoint from the LUCID training stages. Recommended primary evaluation set.
