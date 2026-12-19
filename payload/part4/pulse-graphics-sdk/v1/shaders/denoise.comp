@@ -6,22 +6,52 @@ layout(binding = 1) uniform sampler2D linearDepth;
 layout(rgba16f, binding = 2) writeonly uniform image2D cleanColor;
 layout(push_constant) uniform Params { ivec2 imageSize; float depthSigma; } params;
 
+bool finite1(float v) { return !isnan(v) && !isinf(v); }
+bool finite3(vec3 v) { return !any(isnan(v)) && !any(isinf(v)); }
+bool finite4(vec4 v) { return !any(isnan(v)) && !any(isinf(v)); }
+
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(pixel, params.imageSize))) return;
+    ivec2 outputExtent = imageSize(cleanColor);
+    if (any(lessThanEqual(outputExtent, ivec2(0)))
+        || any(greaterThanEqual(pixel, outputExtent))) return;
+
+    ivec2 colorExtent = textureSize(noisyColor, 0);
+    ivec2 depthExtent = textureSize(linearDepth, 0);
+    bool resourcesMatch = all(equal(params.imageSize, outputExtent))
+        && all(equal(colorExtent, outputExtent))
+        && all(equal(depthExtent, outputExtent));
+    if (!resourcesMatch) {
+        imageStore(cleanColor, pixel, vec4(0.0));
+        return;
+    }
+
     vec4 center = texelFetch(noisyColor, pixel, 0);
+    if (!finite4(center)) center = vec4(0.0);
     float centerDepth = texelFetch(linearDepth, pixel, 0).r;
+    if (!finite1(centerDepth) || centerDepth <= 0.0) {
+        imageStore(cleanColor, pixel, center);
+        return;
+    }
+
+    float sigma = finite1(params.depthSigma)
+        ? clamp(params.depthSigma, 0.00001, 100000.0) : 0.01;
     vec3 sum = vec3(0.0);
     float total = 0.0;
-    for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) {
-        ivec2 p = clamp(pixel + ivec2(x, y), ivec2(0), params.imageSize - 1);
-        vec3 color = texelFetch(noisyColor, p, 0).rgb;
-        float depth = texelFetch(linearDepth, p, 0).r;
-        float spatial = exp(-float(x*x + y*y) / 8.0);
-        float depthWeight = exp(-abs(depth - centerDepth) / max(params.depthSigma, 0.00001));
-        float weight = spatial * depthWeight;
-        sum += color * weight;
-        total += weight;
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) {
+            ivec2 q = clamp(pixel + ivec2(x, y), ivec2(0), outputExtent - 1);
+            vec4 sampleColor = texelFetch(noisyColor, q, 0);
+            float depth = texelFetch(linearDepth, q, 0).r;
+            if (!finite4(sampleColor) || !finite1(depth) || depth <= 0.0) continue;
+            float spatial = exp(-float(x*x + y*y) / 8.0);
+            float depthWeight = exp(-abs(depth - centerDepth) / sigma);
+            float weight = spatial * depthWeight;
+            sum += sampleColor.rgb * weight;
+            total += weight;
+        }
     }
-    imageStore(cleanColor, pixel, vec4(total > 0.00001 ? sum / total : center.rgb, center.a));
+    vec3 result = total > 0.00001 ? sum / total : center.rgb;
+    if (!finite3(result)) result = center.rgb;
+    imageStore(cleanColor, pixel, vec4(result, center.a));
 }

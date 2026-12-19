@@ -127,9 +127,17 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(frameGen.includes('iteration < 3') && frameGen.includes('depthConsistent'),
     'frame interpolation must inverse-warp and reject inconsistent flow/depth');
   assert.ok(denoise.includes('linearDepth'));
+  assert.ok(denoise.includes('imageSize(cleanColor)') && denoise.includes('resourcesMatch'),
+    'denoising must validate input/output extents before texel fetches');
+  assert.ok(denoise.includes('finite4(sampleColor)') && denoise.includes('finite1(depth)'),
+    'denoising must reject non-finite color and depth samples');
   assert.ok(upscale.includes('catmullRom'));
   assert.ok(reflections.includes('linearDepth') && reflections.includes('viewNormal'));
   assert.ok(sharpen.includes('contrast-adaptive'));
+  assert.ok(sharpen.includes('imageSize(sharpenedColor)') && sharpen.includes('resourcesMatch'),
+    'sharpening must validate input/output extents');
+  assert.ok(sharpen.includes('finite4(sampleColor)') && sharpen.includes('finite1(params.amount)'),
+    'sharpening must reject non-finite samples and settings');
   assert.ok(ao.includes('inverseProjection') && ao.includes('viewNormal'));
   assert.ok(gi.includes('sceneColor') && gi.includes('inverseProjection'));
   assert.ok(shadows.includes('lightDirectionMaxDistance') && shadows.includes('linearDepth'));
