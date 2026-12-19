@@ -1,0 +1,463 @@
+#!/usr/bin/env python3
+"""Train PULSE RTX Neural Denoiser on paired low-spp / high-spp render tiles."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import random
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+from torch.nn import functional as F
+from torch.utils.data import DataLoader, Dataset
+
+from active_learning_sampler import ActiveLearningReplaySampler
+from audit_rt_denoise_dataset import audit_rt_denoise_dataset
+from neural_denoiser import (
+    INPUT_ABI,
+    MODEL_ARCHITECTURE_VERSION,
+    PULSENeuralDenoiser,
+)
+from recursive_learning import append_experiment
+
+
+class RTDenoiseTileDataset(Dataset):
+    """Load paired linear-HDR tiles and aligned G-buffer guides from the manifest."""
+
+    def __init__(
+        self,
+        data_root: Path,
+        split: str,
+        radiance_peak: float,
+        *,
+        training: bool = False,
+        max_tiles: int = 0,
+        return_index: bool = False,
+    ) -> None:
+        if split not in {"train", "validation", "test"}:
+            raise ValueError("split must be train, validation, or test.")
+        if not np.isfinite(radiance_peak) or radiance_peak <= 0:
+            raise ValueError("radiance_peak must be positive and finite.")
+        if max_tiles < 0:
+            raise ValueError("max_tiles cannot be negative.")
+        self.data_root = data_root
+        self.split = split
+        self.radiance_peak = float(radiance_peak)
+        self.training = bool(training)
+        self.return_index = bool(return_index)
+        manifest_path = data_root / "rt_denoise_manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.files = [
+            data_root / tile["file"]
+            for scene in manifest["scenes"]
+            if scene["split"] == split
+            for tile in scene["tiles"]
+        ]
+        if max_tiles:
+            self.files = self.files[:max_tiles]
+        if not self.files:
+            raise RuntimeError(f"No RTX denoising tiles found in split {split!r}.")
+
+    def __len__(self) -> int:
+        return len(self.files)
+
+    def __getitem__(self, index: int):
+        path = self.files[index]
+        with np.load(path, allow_pickle=False) as archive:
+            noisy = archive["noisy_color"].astype(np.float32, copy=False) / self.radiance_peak
+            clean = archive["clean_color"].astype(np.float32, copy=False) / self.radiance_peak
+            depth = archive["linear_depth"].astype(np.float32, copy=False)
+            normals = archive["view_normals"].astype(np.float32, copy=False)
+            albedo = archive["diffuse_albedo"].astype(np.float32, copy=False)
+
+            # ABI channel order exactly matches neural_denoiser.py and the SDK guide contract.
+            guides_array = np.concatenate((noisy, depth, normals, albedo), axis=2)
+            guides = torch.from_numpy(np.ascontiguousarray(guides_array)).permute(2, 0, 1).contiguous()
+            target = torch.from_numpy(np.ascontiguousarray(clean)).permute(2, 0, 1).contiguous()
+
+        if self.training:
+            if random.random() < 0.5:
+                guides = torch.flip(guides, dims=(2,))
+                target = torch.flip(target, dims=(2,))
+            if random.random() < 0.5:
+                guides = torch.flip(guides, dims=(1,))
+                target = torch.flip(target, dims=(1,))
+            if random.random() < 0.5:
+                guides = torch.rot90(guides, k=1, dims=(1, 2))
+                target = torch.rot90(target, k=1, dims=(1, 2))
+
+        return (guides, target, index) if self.return_index else (guides, target)
+
+
+def sha256_file(path: Path) -> str:
+    hasher = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def choose_device(name: str) -> torch.device:
+    if name != "auto":
+        device = torch.device(name)
+        if device.type == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError("CUDA was requested but no CUDA device is available.")
+        return device
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+@torch.no_grad()
+def evaluate(model: torch.nn.Module, loader: DataLoader, device: torch.device) -> dict[str, float]:
+    model.eval()
+    squared_error = 0.0
+    noisy_squared_error = 0.0
+    elements = 0
+    for guides, target in loader:
+        guides = guides.to(device, non_blocking=device.type == "cuda")
+        target = target.to(device, non_blocking=device.type == "cuda")
+        prediction = model(guides).float()
+        target = target.float()
+        noisy_baseline = guides[:, :3].float()
+        squared_error += float((prediction - target).square().sum().item())
+        noisy_squared_error += float((noisy_baseline - target).square().sum().item())
+        elements += target.numel()
+    if elements < 1:
+        raise RuntimeError("RTX denoising validation split is empty.")
+    model_mse = max(squared_error / elements, 1e-12)
+    noisy_mse = max(noisy_squared_error / elements, 1e-12)
+    return {
+        "model_mse": model_mse,
+        "noisy_input_mse": noisy_mse,
+        "model_psnr_db": -10.0 * float(np.log10(model_mse)),
+        "noisy_input_psnr_db": -10.0 * float(np.log10(noisy_mse)),
+        "psnr_gain_over_noisy_db": -10.0 * float(np.log10(model_mse / noisy_mse)),
+    }
+
+
+def atomic_torch_save(payload: object, path: Path) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    torch.save(payload, temporary)
+    os.replace(temporary, path)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, required=True)
+    parser.add_argument("--output", type=Path, default=Path("artifacts/rtx-neural"))
+    parser.add_argument("--epochs", type=int, default=30)
+    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--learning-rate", type=float, default=1e-4)
+    parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--max-train-tiles", type=int, default=0)
+    parser.add_argument("--max-validation-tiles", type=int, default=0)
+    parser.add_argument("--active-learning-replay-fraction", type=float, default=0.10)
+    parser.add_argument("--active-learning-warmup-epochs", type=int, default=2)
+    parser.add_argument("--active-learning-ema-decay", type=float, default=0.90)
+    parser.add_argument("--active-learning-difficulty-power", type=float, default=1.0)
+    parser.add_argument("--device", default="auto")
+    parser.add_argument("--amp", action="store_true")
+    parser.add_argument("--resume", type=Path)
+    parser.add_argument("--max-epochs-this-run", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=20261219)
+    args = parser.parse_args()
+
+    if (
+        args.epochs < 1 or args.batch_size < 1 or args.learning_rate <= 0
+        or args.num_workers < 0 or args.max_train_tiles < 0 or args.max_validation_tiles < 0
+        or not 0.0 <= args.active_learning_replay_fraction <= 1.0
+        or args.active_learning_warmup_epochs < 0
+        or not 0.0 <= args.active_learning_ema_decay < 1.0
+        or not 0.0 < args.active_learning_difficulty_power <= 4.0
+        or args.max_epochs_this_run < 0
+    ):
+        parser.error("Training sizes, replay settings, and learning rate are outside supported ranges.")
+
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    device = choose_device(args.device)
+    use_amp = bool(args.amp and device.type == "cuda")
+    if args.amp and not use_amp:
+        parser.error("--amp requires CUDA.")
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+
+    args.output.mkdir(parents=True, exist_ok=True)
+    audit = audit_rt_denoise_dataset(args.data)
+    audit_payload = json.dumps(audit, ensure_ascii=False, indent=2) + "\n"
+    audit_path = args.output / "dataset_audit.json"
+    audit_path.write_text(audit_payload, encoding="utf-8")
+    audit_hash = hashlib.sha256(audit_payload.encode("utf-8")).hexdigest()
+    manifest = json.loads((args.data / "rt_denoise_manifest.json").read_text(encoding="utf-8"))
+    radiance_peak = float(manifest["radiance_peak"])
+
+    train_data = RTDenoiseTileDataset(
+        args.data, "train", radiance_peak,
+        training=True, max_tiles=args.max_train_tiles, return_index=True,
+    )
+    validation_data = RTDenoiseTileDataset(
+        args.data, "validation", radiance_peak,
+        training=False, max_tiles=args.max_validation_tiles,
+    )
+    # The independent test split is audited for provenance but never loaded here.
+
+    pin_memory = device.type == "cuda"
+    loader_options: dict[str, Any] = {
+        "batch_size": args.batch_size,
+        "num_workers": args.num_workers,
+        "pin_memory": pin_memory,
+    }
+    if args.num_workers:
+        loader_options["persistent_workers"] = True
+        loader_options["prefetch_factor"] = 2
+    generator = torch.Generator()
+    generator.manual_seed(args.seed)
+    sampler = ActiveLearningReplaySampler(
+        len(train_data),
+        replay_fraction=args.active_learning_replay_fraction,
+        warmup_epochs=args.active_learning_warmup_epochs,
+        ema_decay=args.active_learning_ema_decay,
+        difficulty_power=args.active_learning_difficulty_power,
+        generator=generator,
+    )
+    train_loader = DataLoader(train_data, sampler=sampler, generator=generator, **loader_options)
+    validation_loader = DataLoader(validation_data, shuffle=False, **loader_options)
+
+    model = PULSENeuralDenoiser().to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-5)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=args.epochs, eta_min=args.learning_rate * 0.10
+    )
+
+    best_metrics = evaluate(model, validation_loader, device)
+    best_psnr = best_metrics["model_psnr_db"]
+    best_source = "noisy_input_identity_initialization"
+    best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+    atomic_torch_save(best_state, args.output / "best.pt")
+    history: list[dict[str, Any]] = []
+    start_epoch = 1
+
+    def snapshot_rng() -> dict[str, Any]:
+        state: dict[str, Any] = {
+            "python": random.getstate(),
+            "numpy": np.random.get_state(),
+            "torch": torch.get_rng_state(),
+            "loader_generator": generator.get_state(),
+        }
+        if device.type == "cuda":
+            state["cuda"] = torch.cuda.get_rng_state_all()
+        return state
+
+    if args.resume is not None:
+        if not args.resume.is_file():
+            raise RuntimeError(f"Resume checkpoint does not exist: {args.resume}")
+        checkpoint = torch.load(args.resume, map_location="cpu", weights_only=False)
+        if (
+            not isinstance(checkpoint, dict)
+            or checkpoint.get("schema_version") != 1
+            or checkpoint.get("model_architecture_version") != MODEL_ARCHITECTURE_VERSION
+        ):
+            raise RuntimeError("RTX Neural resume checkpoint uses an unsupported architecture/schema.")
+        if checkpoint.get("dataset_audit_sha256") != audit_hash:
+            raise RuntimeError("RTX Neural resume checkpoint audit hash does not match the dataset.")
+        if checkpoint.get("epochs_planned") != args.epochs:
+            raise RuntimeError("RTX Neural resume checkpoint epochs_planned must match --epochs.")
+        if checkpoint.get("active_learning_config") != sampler.config:
+            raise RuntimeError("RTX Neural resume active-learning configuration must match.")
+        sampler.load_state_dict(checkpoint["active_learning_sampler_state"])
+        model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+        optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        scheduler.load_state_dict(checkpoint["scheduler_state_dict"])
+        if use_amp:
+            if not checkpoint.get("scaler_state_dict"):
+                raise RuntimeError("AMP resume requires the saved GradScaler state.")
+            scaler.load_state_dict(checkpoint["scaler_state_dict"])
+        completed = int(checkpoint.get("epoch", 0))
+        if completed < 1 or completed >= args.epochs:
+            raise RuntimeError("RTX Neural resume checkpoint has no remaining epochs.")
+        best_state = checkpoint["best_model_state_dict"]
+        model.load_state_dict(best_state, strict=True)
+        best_metrics = checkpoint["best_validation_metrics"]
+        best_psnr = float(best_metrics["model_psnr_db"])
+        best_source = str(checkpoint["best_checkpoint_source"])
+        history = list(checkpoint["history"])
+        state = checkpoint.get("rng_state")
+        if not isinstance(state, dict):
+            raise RuntimeError("RTX Neural checkpoint has no deterministic RNG state.")
+        random.setstate(state["python"])
+        np.random.set_state(state["numpy"])
+        torch.set_rng_state(state["torch"])
+        generator.set_state(state["loader_generator"])
+        if device.type == "cuda":
+            if "cuda" not in state:
+                raise RuntimeError("CUDA resume checkpoint is missing CUDA RNG states.")
+            torch.cuda.set_rng_state_all(state["cuda"])
+        model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+        start_epoch = completed + 1
+
+    stop_epoch = args.epochs
+    if args.max_epochs_this_run:
+        stop_epoch = min(args.epochs, start_epoch + args.max_epochs_this_run - 1)
+
+    for epoch in range(start_epoch, stop_epoch + 1):
+        sampler.set_epoch(epoch)
+        model.train()
+        error_sums = torch.zeros(len(train_data), dtype=torch.float32, device=device)
+        error_counts = torch.zeros(len(train_data), dtype=torch.float32, device=device)
+        loss_sum = 0.0
+        samples_seen = 0
+
+        for guides, target, indices in train_loader:
+            guides = guides.to(device, non_blocking=pin_memory)
+            target = target.to(device, non_blocking=pin_memory)
+            indices = indices.to(device=device, dtype=torch.long, non_blocking=pin_memory)
+            optimizer.zero_grad(set_to_none=True)
+            with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
+                prediction = model(guides)
+                per_sample_mse = F.mse_loss(
+                    prediction.float(), target.float(), reduction="none"
+                ).mean(dim=(1, 2, 3))
+                loss = per_sample_mse.mean()
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+            scaler.step(optimizer)
+            scaler.update()
+
+            error_sums.index_add_(0, indices, per_sample_mse.detach())
+            error_counts.index_add_(0, indices, torch.ones_like(per_sample_mse))
+            batch_size = int(target.shape[0])
+            loss_sum += float(loss.detach().item()) * batch_size
+            samples_seen += batch_size
+
+        observed = torch.nonzero(error_counts > 0, as_tuple=False).flatten()
+        if observed.numel():
+            sampler.update(
+                observed.detach().cpu(),
+                (error_sums[observed] / error_counts[observed]).detach().cpu(),
+            )
+        sampling_stats = dict(sampler.last_epoch_stats)
+        validation_metrics = evaluate(model, validation_loader, device)
+        row = {
+            "epoch": epoch,
+            "train_mse": loss_sum / max(1, samples_seen),
+            **validation_metrics,
+            "training_draws": samples_seen,
+            "active_learning_replay_draws": int(sampling_stats.get("replay_draw_count", 0)),
+            "active_learning_observed_tiles": int(sampler.observed.sum().item()),
+            "active_learning_coverage_fraction": float(sampler.observed.float().mean().item()),
+            "active_learning_replay_enabled": bool(sampling_stats.get("replay_enabled", False)),
+        }
+        history.append(row)
+        print(json.dumps(row, ensure_ascii=False), flush=True)
+
+        # The zero-residual identity is the quality floor; keep only validation improvements.
+        if validation_metrics["model_psnr_db"] > best_psnr:
+            best_metrics = validation_metrics
+            best_psnr = float(validation_metrics["model_psnr_db"])
+            best_source = f"trained_epoch_{epoch}"
+            best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+            atomic_torch_save(best_state, args.output / "best.pt")
+        scheduler.step()
+
+        resume_state = {
+            "schema_version": 1,
+            "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
+            "input_abi": INPUT_ABI,
+            "epoch": epoch,
+            "epochs_planned": args.epochs,
+            "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
+            "best_model_state_dict": best_state,
+            "optimizer_state_dict": optimizer.state_dict(),
+            "scheduler_state_dict": scheduler.state_dict(),
+            "scaler_state_dict": scaler.state_dict(),
+            "amp_enabled": use_amp,
+            "active_learning_config": sampler.config,
+            "active_learning_sampler_state": sampler.state_dict(),
+            "dataset_audit_sha256": audit_hash,
+            "best_validation_metrics": best_metrics,
+            "best_validation_psnr_db": best_psnr,
+            "best_checkpoint_source": best_source,
+            "history": history,
+            "rng_state": snapshot_rng(),
+        }
+        atomic_torch_save(resume_state, args.output / "last_training_state.pt")
+
+        metadata = {
+            "schema_version": 1,
+            "model": "PULSENeuralDenoiser",
+            "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
+            "input_abi": INPUT_ABI,
+            "input_channels": 10,
+            "tile_size": 64,
+            "radiance_peak": radiance_peak,
+            "dataset_audit_sha256": audit_hash,
+            "train_tiles_audited": audit["train_tiles"],
+            "train_tiles_used": len(train_data),
+            "validation_tiles": len(validation_data),
+            "test_tiles_audited_not_loaded": audit["test_tiles"],
+            "epochs": epoch,
+            "epochs_planned": args.epochs,
+            "device": str(device),
+            "amp_enabled": use_amp,
+            "active_learning_config": sampler.config,
+            "active_learning_last_epoch": sampling_stats,
+            "baseline_validation_metrics": {
+                "noisy_input_psnr_db": best_metrics["noisy_input_psnr_db"],
+            },
+            "best_validation_metrics": best_metrics,
+            "best_checkpoint_source": best_source,
+            "history": history,
+            "status": "EXPERIMENTAL_TRAINING_ONLY",
+            "independent_test_status": "NOT_EVALUATED",
+            "android_package_eligible": False,
+        }
+        (args.output / "training_metrics.json").write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+
+    if not (args.output / "best.pt").is_file():
+        raise RuntimeError("RTX Neural training completed without best.pt.")
+    checkpoint_hash = sha256_file(args.output / "best.pt")
+    completed_epochs = int(history[-1]["epoch"]) if history else start_epoch - 1
+    append_experiment(
+        args.output / "experiment_ledger.jsonl",
+        experiment_id=f"pulse-rtx-neural-v{MODEL_ARCHITECTURE_VERSION}-{checkpoint_hash[:16]}",
+        track="rtx_neural_denoise",
+        git_commit=os.environ.get("GITHUB_SHA", "LOCAL_UNPINNED"),
+        dataset_fingerprint=audit_hash,
+        config={
+            "seed": args.seed,
+            "epochs": completed_epochs,
+            "batch_size": args.batch_size,
+            "active_learning": sampler.config,
+            "radiance_peak": radiance_peak,
+            "input_abi": INPUT_ABI,
+        },
+        metrics={
+            "best_validation_psnr_db": best_psnr,
+            "best_checkpoint_sha256": checkpoint_hash,
+            "training_tiles": len(train_data),
+            "validation_tiles": len(validation_data),
+        },
+        gate={
+            "status": "PENDING_INDEPENDENT_TEST",
+            "reason": "Validation is not the independent path-traced test split.",
+        },
+    )
+    print(
+        f"RTX Neural candidate saved: {args.output / 'best.pt'} | "
+        f"validation PSNR: {best_psnr:.3f} dB | independent test: NOT_EVALUATED",
+        flush=True,
+    )
+
+
+if __name__ == "__main__":
+    main()
