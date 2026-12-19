@@ -28,7 +28,24 @@ for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilitie
 }
 
 let plugin = await read('native/android/PulseTelemetryPlugin.java');
-plugin = replaceOnce(plugin, '    @PluginMethod public void requestUsageAccess(PluginCall call) {',
+plugin = replaceOnce(plugin, '    @PluginMethod public void getGraphicsModelState(PluginCall call) {
+        call.resolve(PulseGraphicsInferenceRuntime.getModelState());
+    }
+
+    @PluginMethod public void loadGraphicsModel(PluginCall call) {
+        final android.content.Context appContext = getContext().getApplicationContext();
+        Thread loader = new Thread(() -> {
+            JSObject result = PulseGraphicsInferenceRuntime.loadModel(appContext);
+            call.resolve(result);
+        }, "PulseGraphicsModelLoad");
+        loader.start();
+    }
+
+    @PluginMethod public void unloadGraphicsModel(PluginCall call) {
+        call.resolve(PulseGraphicsInferenceRuntime.unloadModel());
+    }
+
+    @PluginMethod public void requestUsageAccess(PluginCall call) {',
   `    @PluginMethod public void getGraphicsCapabilities(PluginCall call) {
         call.resolve(PulseGraphicsAndroidCapabilities.read(getContext()));
     }
@@ -133,7 +150,10 @@ if (typeof window !== 'undefined') {
   window.PulseGraphicsNative = Object.freeze({
     getCapabilities: () => native.getGraphicsCapabilities(),
     getState: () => native.getGraphicsState(),
-    setMode: options => native.setGraphicsMode(options)
+    setMode: options => native.setGraphicsMode(options),
+    getModelState: () => native.getGraphicsModelState(),
+    loadModel: () => native.loadGraphicsModel(),
+    unloadModel: () => native.unloadGraphicsModel()
   });
 }`,
   'expose allow-listed graphics bridge');
