@@ -1,6 +1,12 @@
 # PULSE Reconstruction training
 
-This directory contains a reproducible training pipeline for PULSE x2 RGB reconstruction model v3. It does not contain pretrained weights until a real training run has completed. The current network is a compact single-image super-resolution model, not a complete DLSS replacement.
+This directory contains a reproducible training pipeline for PULSE x2 RGB reconstruction model v3. The current network is a compact single-image super-resolution model, not a complete DLSS replacement.
+
+## Confirmed CPU smoke snapshot
+
+GitHub Actions run [50541599255](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50541599255) completed a real v3 CPU smoke run: 8,192 training tiles, 2 epochs, and 136 held-out LUCID validation scenes. The measured result was **29.1065588 dB** absolute PSNR versus **27.9311109 dB** bicubic, a **+1.1754479 dB** gain; mean SSIM gain was **+0.0283782**, with no scene below the configured significant-regression threshold. ONNX Runtime CPU parity had a maximum absolute error of **2.3841858e-7**.
+
+This checkpoint was not production-eligible: the gate correctly returned `INSUFFICIENT_TRAINING_SCALE` because it had only 8,192 tiles and 2 epochs (requirements: at least 1,000,000 tiles, 20 epochs, and 35.0 dB absolute PSNR). The LUCID card reports source-level separation, but the audit does not independently reconstruct original-photo IDs. This snapshot predates the later full-resolution source-tile/random-crop workflow change; later results must be recorded separately.
 
 ## Data sources and rights
 
@@ -15,7 +21,7 @@ The LUCID validation card reports source-level separation from its training stag
     pip install -r requirements.txt
     python prepare_lucid_dataset.py --output /absolute/path/to/pulse-lucid --train-shards 1 --max-train-images 2048
 
-The downloader checks CC0-1.0 on both dataset cards, pins exact revisions, verifies every validation HR image has an exact 2:1 x2 counterpart, excludes and records unpaired extra LR files, and writes lucid_ingestion.json plus ATTRIBUTION.txt. For the mobile x2 network it stores one deterministic 128x128 crop per 256x256 training tile and removes each processed Hub archive from the explicit cache. The unit counted by the training gate is a LUCID tile, not a unique original photograph: the dataset card reports 1,169,792 tiles sourced from roughly 33,000 photos.
+The downloader checks CC0-1.0 on both dataset cards, pins exact revisions, verifies every validation HR image has an exact 2:1 x2 counterpart, excludes and records unpaired extra LR files, and writes lucid_ingestion.json plus ATTRIBUTION.txt. The bounded CPU-smoke default stores one deterministic 128x128 crop per 256x256 tile. The full-GPU profile instead uses `--train-crop-size 0`, preserves each 256x256 source tile and lets the trainer select a fresh 128x128 crop on each epoch. Both modes remove each processed Hub archive from the explicit cache. The unit counted by the training gate is a LUCID tile, not a unique original photograph: the dataset card reports 1,169,792 tiles sourced from roughly 33,000 photos.
 
 For all images in selected training shards, pass --max-train-images 0. To select the full 146-shard LUCID v2 corpus, pass --train-shards 146 --max-train-images 0; this requires roughly 158 GB plus cache and working space. Do not attempt the full corpus on a small CI runner.
 
