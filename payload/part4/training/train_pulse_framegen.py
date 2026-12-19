@@ -19,7 +19,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from audit_dataset import audit_dataset
 from evaluate_paired_sr import percentile, ssim_score
-from frame_interpolation_model import PULSEFrameInterpolationNet
+from frame_interpolation_model import FRAMEGEN_ARCHITECTURE_VERSION, PULSEFrameInterpolationNet
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 MIN_UNIQUE_FRAMES_PER_SPLIT = 16
@@ -414,8 +414,15 @@ def main() -> None:
         if not args.resume.is_file():
             raise RuntimeError(f"Resume checkpoint does not exist: {args.resume}")
         checkpoint = torch.load(args.resume, map_location="cpu", weights_only=False)
-        if not isinstance(checkpoint, dict) or checkpoint.get("schema_version") != 2:
-            raise RuntimeError("Resume checkpoint schema is unsupported; expected schema_version=2.")
+        if (
+            not isinstance(checkpoint, dict)
+            or checkpoint.get("schema_version") != 3
+            or checkpoint.get("model_architecture_version") != FRAMEGEN_ARCHITECTURE_VERSION
+        ):
+            raise RuntimeError(
+                "Resume checkpoint architecture is unsupported; expected motion-compensated "
+                f"FrameGen v{FRAMEGEN_ARCHITECTURE_VERSION} with schema_version=3."
+            )
         if checkpoint.get("dataset_audit_sha256") != audit_hash:
             raise RuntimeError("Resume checkpoint dataset audit hash does not match the current dataset.")
         if checkpoint.get("epochs_planned") != args.epochs:
@@ -475,11 +482,19 @@ def main() -> None:
             frame2 = frame2.to(device, non_blocking=device.type == "cuda")
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
-                prediction = model(frame0, frame2)
+                prediction, motion = model.forward_with_motion(frame0, frame2)
                 motion_mask = (
                     (frame0 - frame2).abs().mean(dim=1, keepdim=True)
                     > MOTION_MASK_THRESHOLD
                 ).to(dtype=prediction.dtype)
+                flow0 = motion["flow_to_frame0"]
+                flow1 = motion["flow_to_frame2"]
+                flow_smoothness = (
+                    (flow0[:, :, :, 1:] - flow0[:, :, :, :-1]).abs().mean()
+                    + (flow0[:, :, 1:, :] - flow0[:, :, :-1, :]).abs().mean()
+                    + (flow1[:, :, :, 1:] - flow1[:, :, :, :-1]).abs().mean()
+                    + (flow1[:, :, 1:, :] - flow1[:, :, :-1, :]).abs().mean()
+                )
                 pixel_weights = 1.0 + 3.0 * motion_mask
                 absolute_error = (prediction - target).abs()
                 squared_error = (prediction - target).square()
@@ -489,6 +504,7 @@ def main() -> None:
                     weighted_l1
                     + 6.0 * weighted_mse
                     + 0.04 * edge_loss(prediction, target)
+                    + 0.001 * flow_smoothness
                 )
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
@@ -513,7 +529,8 @@ def main() -> None:
         scheduler.step()
 
         resume_state = {
-            "schema_version": 2,
+            "schema_version": 3,
+            "model_architecture_version": FRAMEGEN_ARCHITECTURE_VERSION,
             "epoch": epoch,
             "epochs_planned": args.epochs,
             "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
@@ -532,8 +549,9 @@ def main() -> None:
         atomic_torch_save(resume_state, args.output / "last_training_state.pt")
         report = {
             "schema_version": 1,
-            "model": "PULSEFrameInterpolationNet-v1",
-            "model_abi": "PULSE_FRAMEGEN_PAIR_128X128",
+            "model": "PULSEFrameInterpolationNet-v2",
+            "model_architecture_version": FRAMEGEN_ARCHITECTURE_VERSION,
+            "model_abi": "PULSE_FRAMEGEN_PAIR_128X128_MOTION_COMPENSATED",
             "dataset_audit_sha256": audit_hash,
             "train_sources": train_sources,
             "validation_sources": validation_sources,
