@@ -4,7 +4,7 @@
   const MAX_DIMENSION = 8192;
   const MAX_MODEL_BYTES = 512 * 1024 * 1024;
   const PRECISIONS = new Set(['int8', 'fp16', 'fp32']);
-  const BACKENDS = ['npu', 'gpu', 'cpu'];
+  const BACKENDS = ['nnapi', 'xnnpack', 'cpu'];
   const THERMAL_BLOCK = new Set(['severe', 'critical']);
 
   function safePositiveInt(value, max) {
