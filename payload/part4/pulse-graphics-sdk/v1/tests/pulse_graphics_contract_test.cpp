@@ -74,6 +74,51 @@ int main() {
     assert(evaluateFeature(Feature::ScreenSpaceGi, caps, inputs) == Availability::MissingInputs);
     assert(evaluateFeature(Feature::ScreenSpaceContactShadows, caps, inputs) == Availability::MissingInputs);
 
+
+    // Fail-closed validation for incomplete or malformed renderer inputs.
+    bad = packet;
+    bad.color.nativeHandle = 0;
+    assert(validateFramePacket(bad).reason == std::string("invalid-color-plane"));
+    bad = packet;
+    bad.color.width = kMaxDimension + 1;
+    assert(validateFramePacket(bad).reason == std::string("invalid-color-plane"));
+    bad = packet;
+    bad.normals.height = 360;
+    assert(validateFramePacket(bad).reason == std::string("normal-dimensions-mismatch"));
+    bad = packet;
+    bad.hasMotionVectors = false;
+    assert(validateFramePacket(bad).reason == std::string("reverse-motion-requires-motion"));
+    bad = packet;
+    bad.hasDepth = false;
+    assert(validateFramePacket(bad).reason == std::string("motion-requires-depth"));
+
+    // Feature readiness must never be inferred from color alone.
+    RendererCapabilities noCompute = caps;
+    noCompute.computeBackend = false;
+    assert(evaluateFeature(Feature::SpatialSuperResolution, noCompute, inputs)
+        == Availability::Unavailable);
+    FeatureInputs noColor = inputs;
+    noColor.hasColor = false;
+    assert(evaluateFeature(Feature::SpatialSuperResolution, caps, noColor)
+        == Availability::Unavailable);
+    FeatureInputs noHistory = inputs;
+    noHistory.hasHistory = false;
+    assert(evaluateFeature(Feature::TemporalReconstruction, caps, noHistory)
+        == Availability::MissingInputs);
+    FeatureInputs noMotion = inputs;
+    noMotion.hasMotionVectors = false;
+    assert(evaluateFeature(Feature::TemporalReconstruction, caps, noMotion)
+        == Availability::MissingInputs);
+    FeatureInputs noDepth = inputs;
+    noDepth.hasDepth = false;
+    assert(evaluateFeature(Feature::Denoising, caps, noDepth)
+        == Availability::MissingInputs);
+    assert(evaluateFeature(Feature::Denoising, caps, inputs) == Availability::Experimental);
+    RendererCapabilities noVulkan = caps;
+    noVulkan.vulkan = false;
+    assert(evaluateFeature(Feature::HardwareRayQuery, noVulkan, inputs)
+        == Availability::Unavailable);
+
     std::cout << "pulse_graphics_contract_test: PASS\n";
     return 0;
 }
