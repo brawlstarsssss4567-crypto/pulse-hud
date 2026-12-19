@@ -134,11 +134,27 @@ def create_output_nodes(
     base_path: Path,
     outputs: list[tuple[str, str, str]],
 ) -> None:
-    """Replace compositor File Output nodes with the requested render passes."""
-    scene.use_nodes = True
-    tree = scene.node_tree
-    tree.nodes.clear()
-    render_layers = tree.nodes.new("CompositorNodeRLayers")
+    """Create render-pass outputs with Blender 4.x and 5.x compositor APIs."""
+    if hasattr(scene, "compositing_node_group"):
+        # Blender 5.0 moved compositing to a separate node-group datablock.
+        tree = scene.compositing_node_group
+        if tree is None:
+            tree = bpy.data.node_groups.new("PULSE RT Denoise Capture", "CompositorNodeTree")
+            scene.compositing_node_group = tree
+        tree.nodes.clear()
+        tree.interface.clear()
+        tree.interface.new_socket(
+            name="Image", in_out="OUTPUT", socket_type="NodeSocketColor"
+        )
+        render_layers = tree.nodes.new("CompositorNodeRLayers")
+        group_output = tree.nodes.new("NodeGroupOutput")
+        tree.links.new(render_layers.outputs["Image"], group_output.inputs["Image"])
+    else:
+        # Blender 4.x legacy Scene.use_nodes / Scene.node_tree API.
+        scene.use_nodes = True
+        tree = scene.node_tree
+        tree.nodes.clear()
+        render_layers = tree.nodes.new("CompositorNodeRLayers")
     render_layers.location = (0, 0)
     for index, (name, socket_name, color_mode) in enumerate(outputs):
         if socket_name not in render_layers.outputs:
@@ -397,6 +413,8 @@ def main() -> None:
     scene.render.image_settings.color_mode = "RGBA"
     scene.render.film_transparent = False
     scene.render.use_compositing = True
+    if not hasattr(scene, "compositing_node_group"):
+        scene.use_nodes = True
 
     args.output.mkdir(parents=True, exist_ok=True)
     manifest_path = args.output / MANIFEST_NAME
