@@ -22,12 +22,12 @@ on:
         default: "1"
         type: string
       max_train_images:
-        description: CPU smoke image cap (0 means all selected-shard tiles)
+        description: CPU smoke tile cap (default 8192; 0 means all selected-shard tiles)
         required: true
-        default: "128"
+        default: "8192"
         type: string
       epochs:
-        description: CPU smoke epochs; full_gpu is fixed to 20
+        description: CPU smoke epochs; full_gpu is set to 20 or the configured target
         required: true
         default: "1"
         type: string
@@ -54,7 +54,7 @@ on:
         type: string
       max_train_images:
         required: false
-        default: "128"
+        default: "8192"
         type: string
       epochs:
         required: false
@@ -95,7 +95,7 @@ jobs:
       MKL_NUM_THREADS: "4"
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
-      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '128' }}
+      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '8192' }}
       EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || '1' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '4' }}
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '2' }}

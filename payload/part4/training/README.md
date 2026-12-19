@@ -19,6 +19,12 @@ The downloader checks CC0-1.0 on both dataset cards, pins exact revisions, verif
 
 For all images in selected training shards, pass --max-train-images 0. To select the full 146-shard LUCID v2 corpus, pass --train-shards 146 --max-train-images 0; this requires roughly 158 GB plus cache and working space. Do not attempt the full corpus on a small CI runner.
 
+## Kaggle free-GPU training
+
+The repository includes `kaggle_pulse_x2_training.ipynb` for an interactive, free-GPU training attempt. Import the notebook into Kaggle, enable Internet and a GPU accelerator, then run all cells. Its default profile prepares 8 CC0 LUCID shards (no image cap), trains for 20 epochs, saves resumable checkpoints and evaluates the unchanged 136-scene held-out benchmark. It uses only the existing public repository code and does not use a Runpod pod or any paid GPU. Kaggle's free P100 availability and weekly GPU allowance are subject to its current quotas and queue; this path must be started by the project owner and does not run in the background.
+
+The notebook intentionally does not sign or package its checkpoint. Eight shards are a large training experiment, but remain below the one-million-unique-tile production signing requirement. Continue adding audited shards and epochs only after reviewing the independent PSNR/SSIM report. The output version should be saved in Kaggle so `last_training_state.pt`, the dataset audit and prepared tiles can be reused after a session limit.
+
 ## Train PULSE x2
 
     python train_pulse_sr.py --data /absolute/path/to/pulse-lucid --output artifacts --epochs 40 --batch-size 8 --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0; Phips/lucid-val-512 CC0-1.0; immutable revisions and source provenance retained."
@@ -105,7 +111,7 @@ The training sample is three adjacent frames from one source video: frame 0 and 
 
 The Actions workflow keeps its small CPU smoke profile for regression checks. To run the full profile without merging this branch into `main`, open the existing **PULSE Black Hole — Internal Four-Part Update Verification** workflow, select branch `pulse-black-hole-foundation`, and run it manually. The workflow automatically calls this training workflow when the repository variable `PULSE_GPU_RUNNER_LABEL` is set; no new input fields or merge to `main` are required. The configured runner label must match a real GPU runner available to this repository. When the variable is absent, the manual run performs source-only verification and does not start training.
 
-A full run requires a configured GPU runner. A GitHub-hosted T4 larger runner has 4 vCPUs, 28 GB RAM, 16 GB VRAM and 176 GB SSD; GitHub larger runners require an eligible Team or Enterprise organization and billing. A self-hosted Linux GPU runner can also be selected by its configured label. Store that exact runner label as the repository Actions variable `PULSE_GPU_RUNNER_LABEL`. The full profile uses all 146 training shards, one 128x128 crop per tile, 20 epochs, batch size 32 and CUDA AMP. It fails closed if CUDA is unavailable, free disk is insufficient, the independent quality gate does not pass, or the owner-held signing key secret is missing.
+A full run requires a configured GPU runner. A GitHub-hosted T4 larger runner has 4 vCPUs, 28 GB RAM, 16 GB VRAM and 176 GB SSD; GitHub larger runners require an eligible Team or Enterprise organization and billing. A self-hosted Linux GPU runner can also be selected by its configured label. Store that exact runner label as the repository Actions variable `PULSE_GPU_RUNNER_LABEL`. The full profile uses all 146 training shards with no tile cap (1,169,792 LUCID tiles in the base corpus), one 128x128 crop per tile, at least 20 epochs, a VRAM-selected micro-batch with effective batch size 32, and CUDA AMP. The ordinary CPU CI smoke now uses up to 8,192 tiles from two shards for one epoch; it is a larger regression/quality pilot, not a production training run. It fails closed if CUDA is unavailable, free disk is insufficient, the independent quality gate does not pass, or the owner-held signing key secret is missing.
 
 Before starting the full run, create an owner-held P-256 key outside the repository:
 
