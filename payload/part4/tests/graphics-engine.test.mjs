@@ -17,6 +17,8 @@ test('ONNX Runtime Android dependency and native signed-model runner are wired',
   assert.ok(native.includes('SHA-256'));
   assert.ok(native.includes('trainingSampleUnit'));
   assert.ok(native.includes('datasetAuditSha256'));
+  assert.ok(native.includes('benchmarkInferenceAbi'));
+  assert.ok(native.includes('benchmarkTileSize'));
   assert.ok(native.includes('PINNED_MODEL_PUBLIC_KEY_SHA256'));
   assert.ok(native.includes('MODEL_PUBLIC_KEY_PIN_MISMATCH'));
   assert.ok(native.includes('runX2Tile'));
