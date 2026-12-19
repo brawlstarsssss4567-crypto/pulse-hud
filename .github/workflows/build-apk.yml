@@ -253,6 +253,15 @@ jobs:
           set -euo pipefail
           python3 -m py_compile $(find payload/part4/training -maxdepth 1 -name '*.py' -print)
 
+      - name: Test PULSE training dataset audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/pulse-training-venv
+          /tmp/pulse-training-venv/bin/python -m pip install --disable-pip-version-check Pillow
+          /tmp/pulse-training-venv/bin/python -m unittest discover \
+            -s payload/part4/training -p 'test_*.py' -v
+
       - name: Test PULSE Graphics SDK C++ contract
         shell: bash
         run: |
