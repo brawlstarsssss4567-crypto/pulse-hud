@@ -172,8 +172,13 @@ jobs:
           digest = hashlib.sha256(model_path.read_bytes()).hexdigest()
           if manifest.get("qualityGate") != "PASS":
               raise SystemExit("Signed model package is not quality-gated PASS.")
+          if manifest.get("trainingSampleUnit") != "LUCID_TILE":
+              raise SystemExit("Model training samples are not audited LUCID tiles.")
+          audit_hash = manifest.get("datasetAuditSha256", "")
+          if len(audit_hash) != 64 or any(ch not in "0123456789abcdef" for ch in audit_hash):
+              raise SystemExit("Model package has no valid dataset audit SHA-256.")
           if manifest.get("trainingImagesUsed", 0) < 1_000_000 or manifest.get("trainingEpochs", 0) < 20:
-              raise SystemExit("Model training scale is below the required gate.")
+              raise SystemExit("Unique audited model training scale is below the required gate.")
           if manifest.get("benchmarkImages", 0) < 100:
               raise SystemExit("Independent benchmark coverage is below 100 images.")
           if manifest.get("benchmarkGainDb", -1) < 0.05 or manifest.get("benchmarkSsimGain", -1) < 0:
@@ -444,6 +449,10 @@ jobs:
               raise SystemExit("Packaged PULSE ONNX hash mismatch.")
           if manifest.get("qualityGate") != "PASS":
               raise SystemExit("Packaged PULSE model is not approved by the quality gate.")
+          if manifest.get("trainingSampleUnit") != "LUCID_TILE":
+              raise SystemExit("Packaged model does not declare audited LUCID tiles.")
+          if len(manifest.get("datasetAuditSha256", "")) != 64:
+              raise SystemExit("Packaged model has no dataset audit digest.")
           print("Signed PULSE x2 ONNX payload is present in the internal APK.")
           PY
             base64 --decode /tmp/pulse-model-manifest.sig.b64 > /tmp/pulse-model-manifest.sig
