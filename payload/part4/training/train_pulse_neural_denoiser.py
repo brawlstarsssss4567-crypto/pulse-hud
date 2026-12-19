@@ -428,7 +428,11 @@ def main() -> None:
         raise RuntimeError("RTX Neural training completed without best.pt.")
     checkpoint_hash = sha256_file(args.output / "best.pt")
     completed_epochs = int(history[-1]["epoch"]) if history else start_epoch - 1
-    experiment_id = f"pulse-rtx-neural-v{MODEL_ARCHITECTURE_VERSION}-{checkpoint_hash[:16]}"
+    source_commit = os.environ.get("GITHUB_SHA", "LOCAL_UNPINNED")
+    experiment_id = (
+        f"pulse-rtx-neural-v{MODEL_ARCHITECTURE_VERSION}-{checkpoint_hash[:16]}"
+        f"-e{completed_epochs}-t{args.epochs}-{source_commit[:7]}"
+    )
     ledger_path = args.output / "experiment_ledger.jsonl"
     gate_status = (
         "PENDING_INDEPENDENT_TEST"
@@ -443,36 +447,44 @@ def main() -> None:
         "completed_epochs": completed_epochs,
         "target_epochs": args.epochs,
     }
+    summary_config = {
+        "seed": args.seed,
+        "epochs": completed_epochs,
+        "target_epochs": args.epochs,
+        "batch_size": args.batch_size,
+        "active_learning": sampler.config,
+        "radiance_peak": radiance_peak,
+        "input_abi": INPUT_ABI,
+    }
+    summary_gate = {
+        "status": gate_status,
+        "reason": (
+            "Validation is not the independent path-traced test split."
+            if gate_status == "PENDING_INDEPENDENT_TEST"
+            else "Training stopped before the configured epoch target."
+        ),
+    }
     existing_records = read_experiment_ledger(ledger_path)
     prior_records = [item for item in existing_records if item.get("experiment_id") == experiment_id]
     if prior_records:
         previous = prior_records[-1]
-        if previous.get("metrics") != summary_metrics:
-            raise RuntimeError("An existing RTX experiment ID has different measured metrics; refusing to overwrite the ledger.")
+        if (
+            previous.get("metrics") != summary_metrics
+            or previous.get("config") != summary_config
+            or previous.get("gate") != summary_gate
+            or previous.get("git_commit") != source_commit
+        ):
+            raise RuntimeError("An existing RTX experiment ID has different evidence; refusing to overwrite the ledger.")
     else:
         append_experiment(
             ledger_path,
             experiment_id=experiment_id,
-        track="rtx_neural_denoise",
-        git_commit=os.environ.get("GITHUB_SHA", "LOCAL_UNPINNED"),
-        dataset_fingerprint=audit_hash,
-        config={
-            "seed": args.seed,
-            "epochs": completed_epochs,
-            "batch_size": args.batch_size,
-            "active_learning": sampler.config,
-            "radiance_peak": radiance_peak,
-            "input_abi": INPUT_ABI,
-        },
+            track="rtx_neural_denoise",
+            git_commit=source_commit,
+            dataset_fingerprint=audit_hash,
+            config=summary_config,
             metrics=summary_metrics,
-            gate={
-                "status": gate_status,
-                "reason": (
-                    "Validation is not the independent path-traced test split."
-                    if gate_status == "PENDING_INDEPENDENT_TEST"
-                    else "Training stopped before the configured epoch target."
-                ),
-            },
+            gate=summary_gate,
         )
     print(
         f"RTX Neural candidate saved: {args.output / 'best.pt'} | "
