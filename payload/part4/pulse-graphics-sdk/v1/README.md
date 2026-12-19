@@ -40,7 +40,7 @@ The integration directories are versioned boundary examples. A real engine plugi
 ## Second-stage runtime and ray-query contracts
 
 - The runtime contract validates model ABI, dimensions, tensor/model size, precision, SHA-256 metadata and an externally verified package signature before provider selection. The SDK does not implement signature cryptography itself; a trusted native package verifier must set the verified state.
-- Provider selection is capability-driven across NPU, GPU and CPU. A provider is eligible only when its runtime is connected, precision is supported and allocation limits cover both model and tensor working sets.
+- Android inference is wired to ONNX Runtime's actual NNAPI, XNNPACK and CPU execution providers. NNAPI is Android's unified interface to CPU, GPU and neural accelerators, not a guarantee of dedicated NPU dispatch; unsupported nodes may use CPU fallback.
 - Severe/critical thermal states block neural dispatch. The resource budget preserves a configurable safety reserve and rejects allocations that would exceed it.
 - The hardware ray-query shader is a Vulkan ray-query compute kernel for direct-light visibility. It requires a renderer-built top-level acceleration structure, valid view-space depth/normals, Vulkan ray-query and acceleration-structure support, buffer device address and build support. It is not a full path tracer or complete GI implementation.
-- No model weights or vendor inference runtimes are bundled. Neural inference remains unavailable until a compatible, verified runtime provider is connected.
+- ONNX Runtime Android and native provider enumeration are now connected. No trained PULSE model weights are currently bundled. The signed package loader refuses inference until an ONNX model, signed manifest and matching public key are present.
