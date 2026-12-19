@@ -9,7 +9,7 @@ All four parts are being developed and validated as one coordinated update. The 
 1. **Core, telemetry and Device Profile** — implemented and verified by a successful internal Android build.
 2. **Device Bridge and Black Hole Overlay** — internal CI passed: all tests, Android debug compilation and packaged native/API verification are green. Physical-device validation remains.
 3. **Gaming Engine** — implemented and internally CI-verified: consent-aware game recognition, persistent foreground/game-session state, six user modes and a thermal guard for PULSE HUD scheduling. Physical-device validation remains.
-4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, original spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. Internal CI passed in run `50381759479` (63/63 tests, Java/C++ policy tests, six GLSL compiles, Gradle build and APK DEX/assets verification). This is not yet a production neural renderer or universal game injector.
+4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. Latest completed internal Android verification passed in run `50481995859`. PULSE x2 has completed only a 128-tile/1-epoch CPU pilot: +0.01585 dB PSNR and +0.000839 SSIM on the deployed Android 64×64 tile path. The strict production quality gate is not met; full GPU training, owner-key signing and physical-device validation remain pending.
 
 ## Source and migration architecture
 
@@ -52,15 +52,18 @@ Internal verification:
 - GitHub Actions run `50369840854` passed: source restoration, Parts 1–3 application, Java tests, 57 regression tests, JavaScript syntax, Gradle Android debug build and packaged native/asset verification.
 - The APK was built only in the CI runner for verification; it was not uploaded or released.
 - Physical-device lifecycle, game recognition, thermal behavior and Samsung One UI validation remain pending.
-## Part 4 — PULSE Graphics Lab (implementation in branch; validation pending)
+## Part 4 — PULSE Graphics Lab (internal CI passed; PULSE x2 production gate pending)
 
 - Added a versioned PULSE Graphics SDK v1 frame contract with bounded dimensions, explicit formats, frame IDs/timestamps and validation of optional depth/motion planes.
 - Added Android capability reporting for GLES version, Vulkan feature declarations, API level and supported ABIs. Runtime Vulkan extensions, ray-query support, renderer attachment and GPU memory are not inferred from package declarations.
 - Added native graphics modes and persisted user feature preferences through the existing native bridge. Preferences do not activate rendering without an integrated renderer.
 - Added spatial Catmull-Rom reconstruction, temporal reprojection/depth rejection, depth-aware denoising, bidirectional motion-vector interpolation, screen-space AO and approximate screen-space reflection shader prototypes.
 - Added Unity and Unreal integration boundary examples. The renderer remains responsible for render-graph resources, barriers, descriptors, synchronization and presentation.
-- Added Java, C++ and JavaScript contract tests plus GLSL compilation to internal CI. Results will be recorded only after the workflow completes.
-- Neural model weights/inference, complete hardware ray tracing, production reflection/shadow passes and physical-device performance measurements remain future engineering gates.
+- Added Java, C++ and JavaScript contract tests plus GLSL compilation to internal CI. Internal Android verification run `50481995859` passed, including APK/DEX verification.
+- Added a reproducible CC0 LUCID data pipeline, deterministic mobile 128×128 training crops, resumable CUDA training, independent tiled benchmark matching the Android 64×64 input/128×128 output ABI, ONNX CPU parity, unique-sample audit gates and owner-pinned P-256 signing.
+- Latest CPU pilot (128 unique tiles, 1 epoch, 136 held-out scenes): +0.01585 dB global PSNR and +0.000839 mean SSIM versus bicubic; ONNX parity max error ~2.38×10⁻⁷. The gate correctly reports `INSUFFICIENT_TRAINING_SCALE`; no signed production model is bundled.
+- Full training requires a real NVIDIA GPU runner plus repository-owned signing secret and public-key fingerprint. See [PULSE x2 GPU runner setup](docs/PULSE-X2-GPU-RUNNER-SETUP.md).
+- Complete hardware ray tracing, renderer integration and physical-device performance measurements remain future engineering gates.
 
 ## Local checks
 

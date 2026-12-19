@@ -35,7 +35,7 @@
 - [x] Add mocked tests for pinned revisions, CC0 metadata, TAR extraction, exact x2 pairs and output safety.
 - [x] Implement the downloader and immutable revision manifest.
 - [x] Extend the audit to verify manifest/file consistency and record the upstream split-claim limitation.
-- [ ] Run the complete test suite in CI against the integrated branch.
+- [x] Run the complete test suite in CI against the integrated branch (latest completed internal verification: 50481995859).
 
 ### Task 2: Training quality and reproducibility
 **Files:** modify train_pulse_sr.py and README.md.
@@ -58,6 +58,6 @@
 - [ ] Verify ray queries only with a real renderer-owned TLAS and Vulkan runtime probes.
 
 ### Task 5: Final internal release gate
-- [ ] Run JS, Python, C++, shader and Android package tests.
+- [x] Run JS, Python, C++, shader and Android package tests on the integrated branch (50481995859).
 - [ ] Review measured quality/performance reports and known limitations.
 - [ ] Keep the branch unmerged; no APK distribution until the coordinated four-part release is approved.
