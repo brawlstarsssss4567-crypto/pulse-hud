@@ -8,10 +8,15 @@ on:
     paths:
       - ".github/workflows/pulse-framegen-smoke.yml"
       - "payload/part4/training/prepare_video_frames.py"
+      - "payload/part4/training/audit_dataset.py"
       - "payload/part4/training/frame_interpolation_model.py"
       - "payload/part4/training/train_pulse_framegen.py"
+      - "payload/part4/training/evaluate_pulse_framegen.py"
       - "payload/part4/training/test_frame_interpolation_model.py"
       - "payload/part4/training/test_train_pulse_framegen.py"
+      - "payload/part4/training/test_audit_dataset.py"
+      - "payload/part4/training/test_prepare_video_frames.py"
+      - "payload/part4/training/test_evaluate_pulse_framegen.py"
 
 permissions:
   contents: read
@@ -24,7 +29,7 @@ jobs:
   licensed-video-smoke:
     name: Train and validate an experimental middle-frame model
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - name: Checkout PULSE branch
         uses: actions/checkout@v4
@@ -57,6 +62,9 @@ jobs:
           curl --location --fail --retry 3 --retry-all-errors \
             "https://upload.wikimedia.org/wikipedia/commons/7/79/Sintel_movie_-_Blender_Fondation.ogv" \
             --output "$RUNNER_TEMP/pulse-video-sources/sintel.ogv"
+          curl --location --fail --retry 3 --retry-all-errors \
+            "https://upload.wikimedia.org/wikipedia/commons/a/ab/Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm" \
+            --output "$RUNNER_TEMP/pulse-video-sources/caminandes-3-llamigos.webm"
           sha256sum "$RUNNER_TEMP/pulse-video-sources/"* > "$RUNNER_TEMP/video-source-sha256.txt"
           cat "$RUNNER_TEMP/video-source-sha256.txt"
 
@@ -90,6 +98,18 @@ jobs:
                 "commercial_use_allowed": true,
                 "training_use_confirmed": true,
                 "start_seconds": 90
+              },
+              {
+                "id": "caminandes-3-llamigos",
+                "file": "caminandes-3-llamigos.webm",
+                "title": "Caminandes 3: Llamigos",
+                "source_url": "https://commons.wikimedia.org/wiki/File:Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm",
+                "license": "Creative Commons Attribution 3.0 Unported",
+                "license_url": "https://creativecommons.org/licenses/by/3.0/",
+                "attribution": "Blender: Caminandes 3: Llamigos (Blender Foundation). CC BY 3.0. Changes: frames sampled at 15 fps.",
+                "commercial_use_allowed": true,
+                "training_use_confirmed": true,
+                "start_seconds": 10
               }
             ]
           }
@@ -103,6 +123,7 @@ jobs:
             --source-manifest "$RUNNER_TEMP/video-sources.json" \
             --output "$RUNNER_TEMP/pulse-framegen-data" \
             --validation-source sintel \
+            --test-source caminandes-3-llamigos \
             --fps 15 \
             --max-frames 160
 
@@ -120,6 +141,18 @@ jobs:
             --seed 20261219 \
             --dataset-provenance "Blender Foundation Big Buck Bunny and Sintel; CC BY 3.0; source and licence metadata recorded in dataset_sources.json."
 
+      - name: Evaluate frozen checkpoint on independent Caminandes test source
+        working-directory: payload/part4/training
+        run: |
+          python evaluate_pulse_framegen.py \
+            --data "$RUNNER_TEMP/pulse-framegen-data" \
+            --checkpoint "$RUNNER_TEMP/pulse-framegen-artifacts/best.pt" \
+            --output "$RUNNER_TEMP/pulse-framegen-artifacts/independent_test.json" \
+            --patch-size 128 \
+            --batch-size 4 \
+            --device cpu \
+            --dataset-provenance "Big Buck Bunny train, Sintel validation, and Caminandes 3: Llamigos independent test; CC BY 3.0; source-level attribution and license metadata recorded in dataset_sources.json."
+
       - name: Upload smoke metrics and checkpoint only
         if: always()
         uses: actions/upload-artifact@v4
@@ -130,6 +163,7 @@ jobs:
             ${{ runner.temp }}/pulse-framegen-artifacts/last_training_state.pt
             ${{ runner.temp }}/pulse-framegen-artifacts/training_metrics.json
             ${{ runner.temp }}/pulse-framegen-artifacts/dataset_audit.json
+            ${{ runner.temp }}/pulse-framegen-artifacts/independent_test.json
             ${{ runner.temp }}/pulse-framegen-data/ATTRIBUTION.txt
             ${{ runner.temp }}/video-source-sha256.txt
           if-no-files-found: warn
