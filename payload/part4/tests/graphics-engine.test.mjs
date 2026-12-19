@@ -185,6 +185,7 @@ test('Part 4 apply script installs the second-stage runtime SDK', async () => {
   const apply = await read('../payload/part4/apply-part4.mjs');
   assert.ok(apply.includes("pulse-graphics-runtime.js"));
   const capabilities = await read('native/android/PulseGraphicsAndroidCapabilities.java');
-  assert.ok(capabilities.includes('NO_INFERENCE_PROVIDER_CONNECTED'));
+  assert.ok(capabilities.includes('inferenceRuntimeConnected ?'));
+  assert.ok(capabilities.includes('ONNX_RUNTIME_CONNECTED'));
   assert.ok(capabilities.includes('REQUIRES_NATIVE_VULKAN_RENDERER_PROBE'));
 });
