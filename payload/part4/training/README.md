@@ -237,3 +237,10 @@ For a larger dataset, the PowerShell generator accepts independent scene counts.
     powershell -ExecutionPolicy Bypass -File .\generate_pulse_rt_pilot.ps1 -BlenderExe "C:\Path\To\blender.exe" -OutputData "D:\PULSE\rt-denoise-research" -ConfirmGeneratedContentRights -TrainScenes 256 -ValidationScenes 32 -TestScenes 100
 
 This creates 1,024 training tiles, 128 validation tiles and 400 test tiles. It meets only the scene-count condition for the preliminary research gate; it does not guarantee that any quality, lower-tail or device-performance gate will pass. Rendering all scenes is a substantial local task, so start with the default 6/2/2 smoke first and check free disk space before scaling. Never reuse the same output folder for a second generation run.
+
+
+## Free Kaggle notebook for RTX Neural
+
+The standalone notebook kaggle_pulse_rtx_neural_training.ipynb clones this public branch, finds one user-attached render dataset under Kaggle Input, audits it, trains on an available Kaggle GPU, exports ONNX with CPU parity, and evaluates the independent test split. It uses no GitHub token or API key. Enable Internet and a GPU accelerator in Kaggle notebook settings, attach the dataset, then use Save Version / Save & Run All to retain artifacts under /kaggle/working/pulse-rtx-neural-artifacts.
+
+This notebook is distinct from kaggle_pulse_x2_training.ipynb: it trains only the RTX Neural denoiser and does not alter PULSE x2 or FrameGen checkpoints.
