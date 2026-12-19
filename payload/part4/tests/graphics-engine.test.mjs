@@ -120,7 +120,7 @@ test('Graphics shaders expose their required renderer inputs', async () => {
   assert.ok(temporal.includes('sumSquares') && temporal.includes('sigma'), 'temporal clipping must use local variance');
   assert.ok(temporal.includes('resourcesMatch') && temporal.includes('imageSize(outputColor)'), 'temporal inputs must match dispatch extents');
   assert.ok(temporal.includes('depthConfidence') && temporal.includes('motionConfidence'), 'history weight must react to disocclusion and motion');
-  assert.ok(temporal.includes('vec4 current = texture(currentColor,uv)'));
+  assert.ok(temporal.includes('vec4 current = texture(currentColor, uv)'));
   assert.ok(!temporal.includes('texelFetch(currentColor,pixel,0)'), 'temporal pass must support output sizes larger than the input');
   assert.ok(frameGen.includes('motion0') && frameGen.includes('motion1'));
   assert.ok(denoise.includes('linearDepth'));
