@@ -91,3 +91,11 @@ The four parts are one coordinated update. Keep all work on `pulse-black-hole-fo
 - Extended CI to compile shaders against Vulkan 1.2 and run dedicated C++ runtime-contract tests, in addition to the existing SDK and Android checks.
 - Neural weights, a trusted native signature verifier, a production NPU/GPU inference provider, native Vulkan physical-device probing, TLAS construction and a live render-graph dispatch are not yet included. The new contracts do not report those features as active.
 - The second-stage work is not complete until runtime integration, shader validation on representative GPUs, objective performance/thermal measurements and physical-device tests pass.
+
+
+### Part 4 — Android inference runtime increment (2026-12-19)
+
+- Added the ONNX Runtime Android dependency and native runtime provider enumeration.
+- Real provider order: NNAPI, XNNPACK, CPU. NNAPI is a unified Android accelerator delegate, not a guarantee of NPU use; graph partitions may run on CPU.
+- Added a fixed x2 neural reconstruction session interface and ECDSA/SHA-256 signed model package loader.
+- Model weights are not yet present. Training and export are the next gate; no trained model quality or FPS benefit is claimed.
