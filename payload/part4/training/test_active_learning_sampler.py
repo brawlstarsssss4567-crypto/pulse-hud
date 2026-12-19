@@ -1,7 +1,11 @@
 """Tests for prioritized replay in the PULSE x2 training loop."""
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
+
+from PIL import Image
 
 try:
     import torch
@@ -10,6 +14,7 @@ except ImportError:
 
 if torch is not None:
     from active_learning_sampler import ActiveLearningReplaySampler
+    from train_pulse_sr import HighResolutionPatches
 
 
 @unittest.skipIf(torch is None, "PyTorch is installed only in model-training workflows")
@@ -34,7 +39,14 @@ class ActiveLearningSamplerTests(unittest.TestCase):
         self.assertEqual(sorted(indices), list(range(10)))
         self.assertEqual(sampler.last_epoch_stats["replay_draw_count"], 0)
 
-    def test_active_epoch_keeps_full_coverage_and_adds_replay_draws(self):
+    def test_replay_waits_until_real_training_errors_have_been_observed(self):
+        sampler = self.make_sampler()
+        sampler.set_epoch(5)
+        self.assertEqual(len(sampler), 10)
+        list(sampler)
+        self.assertEqual(sampler.last_epoch_stats["replay_draw_count"], 0)
+
+    def test_replay_epoch_keeps_full_coverage_and_adds_replay_draws(self):
         sampler = self.make_sampler()
         sampler.update(torch.arange(10), torch.arange(1, 11, dtype=torch.float32))
         sampler.set_epoch(3)
@@ -89,6 +101,18 @@ class ActiveLearningSamplerTests(unittest.TestCase):
         sampler = self.make_sampler()
         with self.assertRaisesRegex(ValueError, "finite and non-negative"):
             sampler.update(torch.tensor([0]), torch.tensor([float("nan")]))
+
+
+    def test_training_dataset_can_return_tile_index_without_changing_default_abi(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            Image.new("RGB", (128, 128), (30, 60, 90)).save(root / "tile.png")
+            indexed = HighResolutionPatches(root, training=False, return_index=True)
+            tensor, index = indexed[0]
+            self.assertEqual(tuple(tensor.shape), (3, 128, 128))
+            self.assertEqual(index, 0)
+            default = HighResolutionPatches(root, training=False)
+            self.assertIsInstance(default[0], torch.Tensor)
 
 
 if __name__ == "__main__":
