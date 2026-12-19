@@ -6,6 +6,9 @@ layout(binding=1) uniform sampler2D linearDepth;
 layout(binding=2) uniform sampler2D viewNormal;
 layout(std140,binding=3) uniform Params { mat4 projection; mat4 inverseProjection; vec4 settings; } params;
 layout(rgba16f,binding=4) writeonly uniform image2D indirectLight;
+bool finite1(float v){return !isnan(v)&&!isinf(v);}
+bool finite3(vec3 v){return !any(isnan(v))&&!any(isinf(v));}
+bool finite4(vec4 v){return !any(isnan(v))&&!any(isinf(v));}
 vec3 reconstructViewPosition(vec2 uv,float depth){
     vec4 h=params.inverseProjection*vec4(uv*2.0-1.0,1.0,1.0);
     vec3 ray=h.xyz/max(abs(h.w),0.000001);
@@ -14,18 +17,28 @@ vec3 reconstructViewPosition(vec2 uv,float depth){
 void main(){
     ivec2 size=imageSize(indirectLight),p=ivec2(gl_GlobalInvocationID.xy);
     if(any(greaterThanEqual(p,size)))return;
+    if(any(lessThanEqual(size,ivec2(0)))
+        ||any(notEqual(textureSize(sceneColor,0),size))
+        ||any(notEqual(textureSize(linearDepth,0),size))
+        ||any(notEqual(textureSize(viewNormal,0),size))){
+        imageStore(indirectLight,p,vec4(0.0));return;
+    }
     vec2 uv=(vec2(p)+0.5)/vec2(size);
     float depth=texelFetch(linearDepth,p,0).r;
-    if(!(depth>0.0)){imageStore(indirectLight,p,vec4(0));return;}
+    if(!(depth>0.0)||!finite1(depth)){imageStore(indirectLight,p,vec4(0));return;}
     vec3 center=reconstructViewPosition(uv,depth),rawNormal=texelFetch(viewNormal,p,0).xyz;
+    if(!finite3(center)){imageStore(indirectLight,p,vec4(0));return;}
     float normalLength=length(rawNormal);
-    if(!(normalLength>0.001)||isnan(normalLength)||isinf(normalLength)){
+    if(!(normalLength>0.001)||!finite1(normalLength)){
         imageStore(indirectLight,p,vec4(0));return;
     }
     vec3 n=rawNormal/normalLength;
-    int count=int(clamp(params.settings.y,4.0,24.0));
-    float radiusUv=clamp(params.settings.x,0.0005,0.25),aspect=max(params.settings.z,0.1);
-    float maxViewDistance=max(depth*radiusUv*4.0,0.1);
+    float requestedCount=finite1(params.settings.y)?params.settings.y:8.0;
+    int count=int(clamp(requestedCount,4.0,24.0));
+    float radiusUv=finite1(params.settings.x)?clamp(params.settings.x,0.0005,0.25):0.02;
+    float aspect=finite1(params.settings.z)?clamp(params.settings.z,0.1,5.0):1.0;
+    float gain=finite1(params.settings.w)?max(params.settings.w,0.0):0.0;
+    float maxViewDistance=clamp(depth*radiusUv*4.0,0.1,50.0);
     float rotation=fract(sin(dot(vec2(p),vec2(12.9898,78.233)))*43758.5453)*6.2831853;
     vec3 sum=vec3(0);float total=0.0;
     for(int i=0;i<24;++i){
@@ -34,20 +47,24 @@ void main(){
         vec2 sampleUv=uv+vec2(cos(a)*aspect,sin(a))*radiusUv*r;
         if(any(lessThan(sampleUv,vec2(0)))||any(greaterThanEqual(sampleUv,vec2(1))))continue;
         float sampleDepth=texture(linearDepth,sampleUv).r;
-        if(!(sampleDepth>0.0))continue;
+        if(!(sampleDepth>0.0)||!finite1(sampleDepth))continue;
         vec3 sampleNormal=texture(viewNormal,sampleUv).xyz;
         float sampleNormalLength=length(sampleNormal);
-        if(!(sampleNormalLength>0.001)||isnan(sampleNormalLength)||isinf(sampleNormalLength))continue;
+        if(!(sampleNormalLength>0.001)||!finite1(sampleNormalLength))continue;
         vec3 sn=sampleNormal/sampleNormalLength;
         vec3 sp=reconstructViewPosition(sampleUv,sampleDepth),delta=sp-center;
+        if(!finite3(sp)||!finite3(delta))continue;
         float d=length(delta);
-        if(d<0.0001||d>maxViewDistance)continue;
+        if(!finite1(d)||d<0.0001||d>maxViewDistance)continue;
         vec3 dir=delta/d;
         float geometry=max(dot(n,dir),0.0)*max(dot(sn,-dir),0.0);
         float range=1.0-smoothstep(0.0,maxViewDistance,abs(depth-sampleDepth));
         float w=geometry*range/max(d*d,0.01);
-        sum+=texture(sceneColor,sampleUv).rgb*w;total+=w;
+        vec3 radiance=texture(sceneColor,sampleUv).rgb;
+        if(!finite1(w)||w<=0.0||!finite3(radiance))continue;
+        sum+=radiance*w;total+=w;
     }
-    vec3 result=total>0.00001?sum/total*max(params.settings.w,0.0):vec3(0);
+    vec3 result=total>0.00001?sum/total*gain:vec3(0);
+    if(!finite3(result))result=vec3(0);
     imageStore(indirectLight,p,vec4(result,1.0));
 }

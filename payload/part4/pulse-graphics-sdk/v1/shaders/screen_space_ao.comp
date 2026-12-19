@@ -7,6 +7,9 @@ layout(binding=0) uniform sampler2D linearDepth;
 layout(binding=1) uniform sampler2D viewNormal;
 layout(std140,binding=2) uniform Params { mat4 projection; mat4 inverseProjection; vec4 settings; } params;
 layout(r16f,binding=3) writeonly uniform image2D aoOutput;
+bool finite1(float v){return !isnan(v)&&!isinf(v);}
+bool finite3(vec3 v){return !any(isnan(v))&&!any(isinf(v));}
+bool finite4(vec4 v){return !any(isnan(v))&&!any(isinf(v));}
 vec3 reconstructViewPosition(vec2 uv,float depth){
     vec4 h=params.inverseProjection*vec4(uv*2.0-1.0,1.0,1.0);
     vec3 ray=h.xyz/max(abs(h.w),0.000001);
@@ -15,20 +18,30 @@ vec3 reconstructViewPosition(vec2 uv,float depth){
 void main(){
     ivec2 size=imageSize(aoOutput),p=ivec2(gl_GlobalInvocationID.xy);
     if(any(greaterThanEqual(p,size)))return;
+    if(any(lessThanEqual(size,ivec2(0)))
+        ||any(notEqual(textureSize(linearDepth,0),size))
+        ||any(notEqual(textureSize(viewNormal,0),size))){
+        imageStore(aoOutput,p,vec4(1.0));return;
+    }
     float centerDepth=texelFetch(linearDepth,p,0).r;
-    if(!(centerDepth>0.0)||isnan(centerDepth)||isinf(centerDepth)){imageStore(aoOutput,p,vec4(1.0));return;}
+    if(!(centerDepth>0.0)||!finite1(centerDepth)){imageStore(aoOutput,p,vec4(1.0));return;}
     vec2 uv=(vec2(p)+0.5)/vec2(size);
     vec3 center=reconstructViewPosition(uv,centerDepth);
+    if(!finite3(center)){imageStore(aoOutput,p,vec4(1.0));return;}
     vec3 rawNormal=texelFetch(viewNormal,p,0).xyz;
     float normalLength=length(rawNormal);
-    if(!(normalLength>0.001)||isnan(normalLength)||isinf(normalLength)){
+    if(!(normalLength>0.001)||!finite1(normalLength)){
         imageStore(aoOutput,p,vec4(1.0));return;
     }
     vec3 n=rawNormal/normalLength;
     vec3 helper=abs(n.z)<0.9?vec3(0,0,1):vec3(0,1,0);
     vec3 tangent=normalize(cross(helper,n)),bitangent=cross(n,tangent);
-    int count=int(clamp(params.settings.w,4.0,24.0));
-    float radius=max(params.settings.x,0.001),occ=0.0,valid=0.0;
+    float requestedCount=finite1(params.settings.w)?params.settings.w:8.0;
+    float radius=finite1(params.settings.x)?clamp(params.settings.x,0.001,5.0):0.5;
+    float depthBias=finite1(params.settings.y)?max(params.settings.y,0.0):0.01;
+    float intensity=finite1(params.settings.z)?clamp(params.settings.z,0.0,2.0):0.0;
+    int count=int(clamp(requestedCount,4.0,24.0));
+    float occ=0.0,valid=0.0;
     for(int i=0;i<24;++i){
         if(i>=count)break;
         float u=(float(i)+0.5)/float(count),phi=float(i)*2.39996323;
@@ -37,15 +50,15 @@ void main(){
         vec3 dir=normalize(tangent*local.x+bitangent*local.y+n*local.z);
         vec3 samplePos=center+dir*(radius*(0.25+0.75*u));
         vec4 clip=params.projection*vec4(samplePos,1.0);
-        if(clip.w<=0.00001)continue;
+        if(!finite4(clip)||clip.w<=0.00001)continue;
         vec2 sampleUv=clip.xy/clip.w*0.5+0.5;
         if(any(lessThan(sampleUv,vec2(0)))||any(greaterThanEqual(sampleUv,vec2(1))))continue;
         float sampleDepth=texture(linearDepth,sampleUv).r;
-        if(!(sampleDepth>0.0))continue;
-        float blocked=(-samplePos.z)-sampleDepth>max(params.settings.y,0.0)?1.0:0.0;
+        if(!(sampleDepth>0.0)||!finite1(sampleDepth))continue;
+        float blocked=(-samplePos.z)-sampleDepth>depthBias?1.0:0.0;
         float rangeWeight=1.0-smoothstep(radius*0.25,radius,abs(centerDepth-sampleDepth));
         occ+=blocked*rangeWeight;valid+=1.0;
     }
-    float ao=valid>0.0?1.0-(occ/valid)*clamp(params.settings.z,0.0,2.0):1.0;
+    float ao=valid>0.0?1.0-(occ/valid)*intensity:1.0;
     imageStore(aoOutput,p,vec4(clamp(ao,0.0,1.0)));
 }

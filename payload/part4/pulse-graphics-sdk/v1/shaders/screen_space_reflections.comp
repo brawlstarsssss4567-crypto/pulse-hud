@@ -12,33 +12,62 @@ layout(push_constant) uniform Params {
     float thickness;
     float intensity;
 } params;
+bool finite1(float v){return !isnan(v)&&!isinf(v);}
+bool finite2(vec2 v){return !any(isnan(v))&&!any(isinf(v));}
+bool finite3(vec3 v){return !any(isnan(v))&&!any(isinf(v));}
+bool finite4(vec4 v){return !any(isnan(v))&&!any(isinf(v));}
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(pixel, params.imageSize))) return;
-    vec2 uv = (vec2(pixel) + 0.5) / vec2(params.imageSize);
-    float startDepth = texelFetch(linearDepth, pixel, 0).r;
-    vec3 normal = normalize(texelFetch(viewNormal, pixel, 0).xyz);
-    if (startDepth <= 0.0 || normal.z >= 0.98) {
-        imageStore(reflectionOutput, pixel, vec4(0.0));
-        return;
+    ivec2 targetExtent=imageSize(reflectionOutput);
+    if(any(greaterThanEqual(pixel,targetExtent)))return;
+    if(any(lessThanEqual(params.imageSize,ivec2(0)))
+        ||any(notEqual(params.imageSize,targetExtent))
+        ||any(notEqual(textureSize(sceneColor,0),targetExtent))
+        ||any(notEqual(textureSize(linearDepth,0),targetExtent))
+        ||any(notEqual(textureSize(viewNormal,0),targetExtent))){
+        imageStore(reflectionOutput,pixel,vec4(0.0));return;
     }
-    vec2 screenDirection = normalize(reflect(normal.xy, normalize(vec2(uv * 2.0 - 1.0) + vec2(0.0001))));
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(targetExtent);
+    float startDepth = texelFetch(linearDepth, pixel, 0).r;
+    vec3 rawNormal=texelFetch(viewNormal,pixel,0).xyz;
+    float normalLength=length(rawNormal);
+    if(!(startDepth>0.0)||!finite1(startDepth)||!(normalLength>0.001)
+        ||!finite1(normalLength)){
+        imageStore(reflectionOutput, pixel, vec4(0.0));return;
+    }
+    vec3 normal=rawNormal/normalLength;
+    float maxDistance=finite1(params.maxDistance)?clamp(params.maxDistance,0.01,100.0):0.01;
+    float thickness=finite1(params.thickness)?clamp(params.thickness,0.001,5.0):0.01;
+    float intensity=finite1(params.intensity)?clamp(params.intensity,0.0,1.0):0.0;
+    float xyLength=length(normal.xy);
+    if(normal.z>=0.98||!(xyLength>0.001)||!finite1(xyLength)||intensity<=0.0){
+        imageStore(reflectionOutput,pixel,vec4(0.0));return;
+    }
+    vec2 incident=normalize((uv*2.0-1.0)+vec2(0.0001));
+    vec2 screenDirection=reflect(incident,normal.xy/xyLength);
+    float directionLength=length(screenDirection);
+    if(!(directionLength>0.001)||!finite1(directionLength)){
+        imageStore(reflectionOutput,pixel,vec4(0.0));return;
+    }
+    screenDirection/=directionLength;
     vec2 hitUv = uv;
     bool hit = false;
     float confidence = 0.0;
     for (int stepIndex = 1; stepIndex <= 48; ++stepIndex) {
-        float stepLength = params.maxDistance * float(stepIndex) / 48.0;
+        float stepLength = maxDistance * float(stepIndex) / 48.0;
         hitUv = uv + screenDirection * (stepLength / max(startDepth, 0.1));
-        if (any(lessThan(hitUv, vec2(0.0))) || any(greaterThan(hitUv, vec2(1.0)))) break;
+        if (!finite2(hitUv)||any(lessThan(hitUv, vec2(0.0))) || any(greaterThanEqual(hitUv, vec2(1.0)))) break;
         float rayDepth = startDepth + stepLength * max(0.05, 1.0 - abs(normal.z));
         float sceneDepth = texture(linearDepth, hitUv).r;
-        if (sceneDepth > 0.0 && rayDepth >= sceneDepth && rayDepth - sceneDepth <= params.thickness) {
+        if (finite1(sceneDepth)&&sceneDepth>0.0&&finite1(rayDepth)
+            &&rayDepth>=sceneDepth&&rayDepth-sceneDepth<=thickness) {
             hit = true;
             confidence = 1.0 - float(stepIndex) / 48.0;
             break;
         }
     }
     vec3 reflected = hit ? texture(sceneColor, hitUv).rgb : vec3(0.0);
-    imageStore(reflectionOutput, pixel, vec4(reflected * confidence * clamp(params.intensity, 0.0, 1.0), confidence));
+    if(!finite3(reflected))reflected=vec3(0.0);
+    imageStore(reflectionOutput, pixel, vec4(reflected * confidence * intensity, confidence));
 }

@@ -15,63 +15,80 @@ layout(push_constant) uniform Params {
     float minRayT;
     float intensity;
 } params;
+bool finite1(float v){return !isnan(v)&&!isinf(v);}
+bool finite3(vec3 v){return !any(isnan(v))&&!any(isinf(v));}
+bool finite4(vec4 v){return !any(isnan(v))&&!any(isinf(v));}
 
+void storeLit(ivec2 pixel){imageStore(shadowVisibility,pixel,vec4(1.0));}
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(pixel, params.imageSize))) return;
+    ivec2 targetExtent=imageSize(shadowVisibility);
+    if (any(greaterThanEqual(pixel, targetExtent))) return;
+    if(any(lessThanEqual(params.imageSize,ivec2(0)))
+        ||any(notEqual(params.imageSize,targetExtent))
+        ||any(notEqual(textureSize(linearDepth,0),targetExtent))
+        ||any(notEqual(textureSize(viewNormal,0),targetExtent))){
+        storeLit(pixel);return;
+    }
     float depth = texelFetch(linearDepth, pixel, 0).r;
     vec3 rawNormal = texelFetch(viewNormal, pixel, 0).xyz;
     float normalLength = length(rawNormal);
     vec3 rawLight = params.lightDirectionMaxDistance.xyz;
     float lightLength = length(rawLight);
     if (!(depth > 0.0) || !(normalLength > 0.001) || !(lightLength > 0.001)
-        || isnan(depth) || isinf(depth) || isnan(normalLength) || isinf(normalLength)
-        || isnan(lightLength) || isinf(lightLength)) {
-        imageStore(shadowVisibility, pixel, vec4(1.0));
-        return;
+        || !finite1(depth) || !finite1(normalLength) || !finite1(lightLength)
+        || !finite3(rawNormal) || !finite3(rawLight)) {
+        storeLit(pixel);return;
     }
-    vec2 uv = (vec2(pixel) + 0.5) / vec2(params.imageSize);
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(targetExtent);
     vec4 viewFarH = params.inverseProjection * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
-    if (abs(viewFarH.w) < 1e-6) {
-        imageStore(shadowVisibility, pixel, vec4(1.0));
-        return;
+    if (!finite4(viewFarH)||abs(viewFarH.w) < 1e-6) {
+        storeLit(pixel);return;
     }
     vec3 viewFar = viewFarH.xyz / viewFarH.w;
-    vec3 viewDirection = normalize(viewFar);
-    vec3 viewPosition = viewDirection * (depth / max(-viewDirection.z, 1e-4));
+    float viewDirectionLength=length(viewFar);
+    if(!finite3(viewFar)||!finite1(viewDirectionLength)||viewDirectionLength<1e-6){
+        storeLit(pixel);return;
+    }
+    vec3 viewDirection = viewFar/viewDirectionLength;
+    float viewRayZ=-viewDirection.z;
+    if(!(viewRayZ>1e-4)||!finite1(viewRayZ)){storeLit(pixel);return;}
+    vec3 viewPosition = viewDirection * (depth / viewRayZ);
     vec4 worldPositionH = params.inverseView * vec4(viewPosition, 1.0);
-    if (abs(worldPositionH.w) < 1e-6) {
-        imageStore(shadowVisibility, pixel, vec4(1.0));
-        return;
+    if (!finite4(worldPositionH)||abs(worldPositionH.w) < 1e-6) {
+        storeLit(pixel);return;
     }
     vec3 worldPosition = worldPositionH.xyz / worldPositionH.w;
+    if(!finite3(worldPosition)){storeLit(pixel);return;}
     vec3 viewNormalN = rawNormal / normalLength;
     vec3 worldNormalRaw = mat3(params.inverseView) * viewNormalN;
     float worldNormalLength = length(worldNormalRaw);
-    if (!(worldNormalLength > 0.001) || isnan(worldNormalLength) || isinf(worldNormalLength)) {
-        imageStore(shadowVisibility, pixel, vec4(1.0));
-        return;
+    if (!(worldNormalLength > 0.001) || !finite1(worldNormalLength) || !finite3(worldNormalRaw)) {
+        storeLit(pixel);return;
     }
     vec3 worldNormal = worldNormalRaw / worldNormalLength;
     vec3 lightDirection = rawLight / lightLength;
-    float maxDistance = params.lightDirectionMaxDistance.w;
-    float minRayT = params.minRayT;
-    float normalBias = params.normalBias;
-    vec3 origin = worldPosition + worldNormal * clamp(normalBias, 0.0, 0.05);
-    if (isnan(maxDistance) || isinf(maxDistance) || maxDistance <= 0.0
-        || isnan(minRayT) || isinf(minRayT) || isnan(normalBias) || isinf(normalBias)) {
-        imageStore(shadowVisibility, pixel, vec4(1.0));
-        return;
+    if(dot(worldNormal,lightDirection)<=0.0){storeLit(pixel);return;}
+    float maxDistance=params.lightDirectionMaxDistance.w;
+    float minRayT=params.minRayT;
+    float normalBias=params.normalBias;
+    float intensity=finite1(params.intensity)?clamp(params.intensity,0.0,1.0):0.0;
+    if(!finite1(maxDistance)||maxDistance<=0.0||!finite1(minRayT)||!finite1(normalBias)||intensity<=0.0){
+        storeLit(pixel);return;
     }
+    maxDistance=clamp(maxDistance,0.01,5.0);
+    minRayT=clamp(minRayT,1e-4,maxDistance);
+    normalBias=clamp(normalBias,0.0,0.05);
+    vec3 origin=worldPosition+worldNormal*normalBias;
+    if(!finite3(origin)){storeLit(pixel);return;}
+
     rayQueryEXT query;
     rayQueryInitializeEXT(query, sceneTlas,
         gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT,
-        0xFF, origin, max(minRayT, 1e-4), lightDirection,
-        maxDistance);
+        0xFF, origin, minRayT, lightDirection, maxDistance);
     while (rayQueryProceedEXT(query)) { }
     bool occluded = rayQueryGetIntersectionTypeEXT(query, true)
         != gl_RayQueryCommittedIntersectionNoneEXT;
     float visibility = occluded ? 0.0 : 1.0;
-    float intensity = (isnan(params.intensity) || isinf(params.intensity)) ? 0.0 : clamp(params.intensity, 0.0, 1.0);
     imageStore(shadowVisibility, pixel, vec4(vec3(visibility * intensity), visibility));
 }
