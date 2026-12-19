@@ -27,12 +27,20 @@ def scan_split(folder: Path) -> tuple[dict[str, str], list[dict[str, Any]]]:
     for path in files:
         try:
             with Image.open(path) as image:
+                image.load()
                 width, height = image.size
-                image.verify()
-            if width < 128 or height < 128:
-                rejected.append({"file": str(path.relative_to(folder)), "reason": "image-smaller-than-128x128"})
-                continue
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                if width < 128 or height < 128:
+                    rejected.append({"file": str(path.relative_to(folder)), "reason": "image-smaller-than-128x128"})
+                    continue
+                # Hash decoded RGB pixels plus their dimensions, not the encoded
+                # file bytes. Re-encoding the same image as PNG/JPEG/BMP must not
+                # inflate the unique-sample count or hide train/validation leakage.
+                rgb = image.convert("RGB")
+                digest_builder = hashlib.sha256()
+                digest_builder.update(width.to_bytes(4, "big"))
+                digest_builder.update(height.to_bytes(4, "big"))
+                digest_builder.update(rgb.tobytes())
+                digest = digest_builder.hexdigest()
             hashes[digest] = str(path.relative_to(folder))
         except Exception as error:
             rejected.append({"file": str(path.relative_to(folder)), "reason": f"unreadable:{type(error).__name__}"})
