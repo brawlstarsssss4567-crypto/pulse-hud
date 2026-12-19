@@ -477,6 +477,7 @@ def main() -> None:
         "torch_version": torch.__version__,
         "device": str(device),
         "amp_enabled": use_amp,
+        "schedule_extended": schedule_extended,
         "batch_size": args.batch_size,
     }
     (args.output / "training_metrics.json").write_text(
