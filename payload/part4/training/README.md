@@ -33,10 +33,10 @@ The evaluator requires matching relative filenames and exact x2 dimensions. It r
 
 ## Export and sign
 
-    python export_model.py --checkpoint artifacts/best.pt --metrics artifacts/training_metrics.json --output artifacts/model --version 0.1.0
+    python export_model.py --checkpoint artifacts/best.pt --metrics artifacts/training_metrics.json --benchmark-metrics artifacts/lucid_val_metrics.json --output artifacts/model --version 0.1.0
     python sign_model.py --model-dir artifacts/model --generate-key
 
-Keep the private signing key outside the repository and Android assets. Export runs ONNX validation and CPU ONNX Runtime parity checks. The signing key must be retained securely by the project owner; never upload it as a workflow artifact or commit it to Git.
+Export requires the independent paired benchmark. The model must beat bicubic by at least 0.05 dB on at least 100 held-out images before it can be signed or loaded by Android. A below-baseline model is still reported but cannot be packaged. Export runs ONNX validation and CPU ONNX Runtime parity checks. Keep the private signing key outside the repository and Android assets. The signing key must be retained securely by the project owner; never upload it as a workflow artifact or commit it to Git.
 
 ## Model limits and release gate
 

@@ -29,9 +29,6 @@ on:
       - "payload/part4/training/prepare_lucid_dataset.py"
       - "payload/part4/training/audit_dataset.py"
       - "payload/part4/training/train_pulse_sr.py"
-      - "payload/part4/training/evaluate_paired_sr.py"
-      - "payload/part4/training/export_model.py"
-      - ".github/workflows/pulse-model-training.yml"
 
 permissions:
   contents: read
@@ -93,7 +90,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python payload/part4/training/export_model.py --checkpoint /tmp/pulse-model-artifacts/best.pt --metrics /tmp/pulse-model-artifacts/training_metrics.json --output /tmp/pulse-model-artifacts/model --version 0.1.0
+          python payload/part4/training/export_model.py --checkpoint /tmp/pulse-model-artifacts/best.pt --metrics /tmp/pulse-model-artifacts/training_metrics.json --benchmark-metrics /tmp/pulse-model-artifacts/lucid_val_metrics.json --output /tmp/pulse-model-artifacts/model --version 0.1.0
       - name: Sign only with owner-managed key
         shell: bash
         env:
