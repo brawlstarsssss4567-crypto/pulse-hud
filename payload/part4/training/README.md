@@ -195,3 +195,12 @@ Run from the training directory after the render dataset has been prepared:
 The trainer uses the same full-coverage + prioritized replay policy as SR and FrameGen: every training tile is visited once per epoch, then an extra 10% hard-tile replay pool is introduced after two warm-up epochs. Per-tile training MSE priorities are checkpointed. Validation only selects checkpoints; it cannot establish independent-test readiness. Each run appends a PENDING_INDEPENDENT_TEST record to experiment_ledger.jsonl.
 
 This track is an experimental neural reconstruction model, not yet integrated into the Android runtime and not a production RTX feature. A valid paired render corpus still has to be created and audited before training can begin.
+
+
+### Exporting an experimental ONNX model
+
+After the RTX trainer has written best.pt, training_metrics.json and dataset_audit.json:
+
+    python export_rt_denoiser.py --data PATH_TO_RENDER_DATASET --training-metrics artifacts/rtx-neural/training_metrics.json --checkpoint artifacts/rtx-neural/best.pt --output artifacts/rtx-neural-export
+
+The exporter checks the checkpoint architecture and input ABI, verifies the training audit hash, validates the ONNX graph, and compares ONNX Runtime CPU output against PyTorch. Its manifest deliberately remains EXPERIMENTAL_ONLY, packageEligible=false and independentTestStatus=NOT_EVALUATED. ONNX parity is not a quality benchmark and does not qualify the model for Android packaging.
