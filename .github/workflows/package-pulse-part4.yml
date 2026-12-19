@@ -1,0 +1,85 @@
+name: Package PULSE Part 4 Complete Master ZIP
+
+on:
+  push:
+    branches:
+      - pulse-black-hole-foundation
+    paths:
+      - "payload/part4/**"
+      - "docs/PULSE-*.md"
+      - "docs/superpowers/**"
+      - ".github/workflows/pulse-model-training.yml"
+      - ".github/workflows/package-pulse-part4.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Assemble complete Part 4 source package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact branch snapshot
+        uses: actions/checkout@v4
+        with:
+          ref: pulse-black-hole-foundation
+          fetch-depth: 1
+
+      - name: Create package manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/PULSE-Part4-Complete-Master
+          {
+            echo "# PULSE Part 4 — Complete Master Package"
+            echo
+            echo "- Repository: brawlstarsssss4567-crypto/pulse-hud"
+            echo "- Branch: pulse-black-hole-foundation"
+            echo "- Commit: $(git rev-parse HEAD)"
+            echo "- Created (UTC): $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo
+            echo "## Included"
+            echo "- Complete tracked payload/part4 source tree: Android runtime, JS lab/runtime/SDK, shader and engine SDK, Unity/Unreal integration examples, training and evaluation scripts, datasets audit, model signing, and tests."
+            echo "- PULSE architecture, implementation status, roadmap, GPU runner setup, Part 4 plan/spec, and related engineering notes."
+            echo "- The GitHub Actions training workflow used by Part 4."
+            echo
+            echo "## Deliberately not embedded"
+            echo "- LUCID image datasets and video frames (large external datasets; retrieve using the documented preparation scripts)."
+            echo "- Local checkpoints, private signing keys, credentials, and untracked local files."
+            echo "- A production-trained model is not claimed unless its signed artifact is explicitly included in the repository."
+            echo
+            echo "## Reproducibility"
+            echo "Use the recorded commit SHA to identify the exact source snapshot. See training/README.md and docs/PULSE-X2-GPU-RUNNER-SETUP.md for setup and training requirements."
+          } > dist/PULSE-Part4-Complete-Master/MANIFEST.md
+
+      - name: Copy all Part 4 source and engineering documentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -a payload/part4 dist/PULSE-Part4-Complete-Master/
+          mkdir -p dist/PULSE-Part4-Complete-Master/docs/superpowers
+          cp docs/PULSE-*.md dist/PULSE-Part4-Complete-Master/docs/
+          cp docs/superpowers/plans/*part4* dist/PULSE-Part4-Complete-Master/docs/superpowers/ 2>/dev/null || true
+          cp docs/superpowers/specs/*part4* dist/PULSE-Part4-Complete-Master/docs/superpowers/ 2>/dev/null || true
+          cp .github/workflows/pulse-model-training.yml dist/PULSE-Part4-Complete-Master/docs/pulse-model-training.yml
+
+      - name: Create ZIP and SHA-256 checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          zip -qr PULSE-Part4-Complete-Master.zip PULSE-Part4-Complete-Master
+          sha256sum PULSE-Part4-Complete-Master.zip > PULSE-Part4-Complete-Master.zip.sha256
+          unzip -t PULSE-Part4-Complete-Master.zip
+          echo "ZIP_SIZE=$(stat -c%s PULSE-Part4-Complete-Master.zip)" >> "$GITHUB_STEP_SUMMARY"
+          echo "ZIP_SHA256=$(cut -d' ' -f1 PULSE-Part4-Complete-Master.zip.sha256)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload master package
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-Part4-Complete-Master
+          path: |
+            dist/PULSE-Part4-Complete-Master.zip
+            dist/PULSE-Part4-Complete-Master.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
