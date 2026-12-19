@@ -2,20 +2,21 @@
 
 Pulse: Black Hole is being developed as a full Android platform for device intelligence, game performance, the native HUD, graphics research, AI, automation, analytics and a safe extension ecosystem.
 
-## Four-part coordinated update — not a public release
+## Five-part coordinated update — internal integration, not a public release
 
-All four parts are being developed and validated as one coordinated update. The work remains on `pulse-black-hole-foundation`; it will not be merged into `main`, tagged, announced or distributed until all four parts are complete. CI APK builds are for internal verification only and are not published as interim downloads.
+All five parts are being integrated and validated as one coordinated update. The work remains on `pulse-black-hole-foundation`; it will not be merged into `main`, tagged, announced or distributed until all five parts and their physical-device release gates are complete. CI APK builds are for internal verification only and are not published as interim downloads.
 
 1. **Core, telemetry and Device Profile** — implemented and verified by a successful internal Android build.
 2. **Device Bridge and Black Hole Overlay** — internal CI passed: all tests, Android debug compilation and packaged native/API verification are green. Physical-device validation remains.
 3. **Gaming Engine** — implemented and internally CI-verified: consent-aware game recognition, persistent foreground/game-session state, six user modes and a thermal guard for PULSE HUD scheduling. Physical-device validation remains.
-4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. Latest completed internal Android verification passed in run `50482890685`. PULSE x2 has completed only a 128-tile/1-epoch CPU pilot: +0.01585 dB PSNR and +0.000839 SSIM on the deployed Android 64×64 tile path. The strict production quality gate is not met; full GPU training, owner-key signing and physical-device validation remain pending.
+4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. PULSE x2 has completed only a 128-tile/1-epoch CPU pilot: +0.01585 dB PSNR and +0.000839 SSIM on the deployed Android 64×64 tile path. The strict production quality gate is not met; full GPU training, owner-key signing and physical-device validation remain pending.
+5. **PULSE What's New + AI Lab** — first-run animated update tour, replay/skip support and a dedicated AI Lab tab with live Android/ONNX/model diagnostics and safe model load/unload controls. The training action remains disabled until a real on-device training backend, dataset pipeline, checkpointing and quality gate are implemented; no fake epochs or progress are shown.
 
 ## Source and migration architecture
 
 The audited starting point is Astra 3.2 (Capacitor 6 + Java Android bridge). This is a migration shell, not the target architecture. The platform target remains Kotlin + Jetpack Compose, with C++/Vulkan for compatible native graphics modules.
 
-The native source of truth is in `native/android/`. The web UI and bridge live under `www/`; automated regression tests are in `tests/`. GitHub Actions reconstructs the audited baseline, applies the versioned Core and update patches, runs the test suite, builds a debug APK and verifies its native bridge classes and app assets. No workflow artifact is published or uploaded during the four-part update.
+The native source of truth is in `native/android/`. The web UI and bridge live under `www/`; automated regression tests are in `tests/`. GitHub Actions reconstructs the audited baseline, applies the versioned Core and update patches, runs the test suite, builds a debug APK and verifies its native bridge classes and app assets. No workflow artifact is published or uploaded during internal verification.
 
 ## Part 1 — Core, telemetry and Device Profile
 
@@ -81,7 +82,7 @@ Android debug verification additionally requires JDK 17, Android SDK Platform 34
 npm run android:debug
 ```
 
-The internal build version is `3.3.0-dev.2`. The release version is intentionally reserved until all four parts of this update are finished. The coordinated internal build passed CI for Parts 1–3 (57 tests, JavaScript syntax, Gradle debug build and packaged DEX/assets verification). No APK artifact is uploaded. Physical-device validation for Parts 2 and 3 on Samsung One UI and other supported Android versions is still required.
+The internal build version is `3.3.0-dev.2`. The release version is intentionally reserved until the five-part update passes physical-device, model-quality and renderer-integration gates. The internal workflow now applies Parts 1–5 in one reconstructed Android build and verifies the AI Lab assets. No APK artifact is uploaded or publicly released. Physical-device validation for Parts 2–4 on Samsung One UI and other supported Android versions is still required.
 
 ## Platform and graphics constraints
 

@@ -225,6 +225,19 @@ jobs:
           test -f pulsehud_work/tests/graphics-engine.test.mjs
           test -f pulsehud_work/graphics-sdk/v1/include/pulse_graphics.h
 
+      - name: Apply Part 5 — What's New and PULSE AI Lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check payload/part5/apply-part5.mjs
+          node payload/part5/apply-part5.mjs pulsehud_work
+          test -f pulsehud_work/www/css/pulse-whats-new.css
+          test -f pulsehud_work/www/js/onboarding/pulse-whats-new.js
+          test -f pulsehud_work/www/js/ai/pulse-ai-lab.js
+          grep -q 'PULSE AI Training Lab' pulsehud_work/www/js/ai/pulse-ai-lab.js
+          grep -q 'TRAINING_BACKEND = .UNAVAILABLE.' pulsehud_work/www/js/ai/pulse-ai-lab.js
+          grep -q 'pulseAiLabOpen' pulsehud_work/www/js/ai/pulse-ai-lab.js
+
       - name: Pin owner-trusted PULSE x2 public key in Android code
         if: ${{ github.event_name == 'workflow_dispatch' && vars.PULSE_GPU_RUNNER_LABEL != '' }}
         shell: bash
@@ -354,6 +367,12 @@ jobs:
           python3 -m unittest discover -s payload/part4/device-lab -p 'test_*.py' -v
           python3 -m unittest discover -s payload/part4/device-lab -p 'test_*.py' -v
 
+      - name: Test Part 5 presentation installer and AI Lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test payload/part5/tests/*.test.mjs
+
       - name: Test PULSE training dataset audit
         shell: bash
         run: |
@@ -433,6 +452,8 @@ jobs:
           unzip -p "$APK" assets/public/js/graphics/pulse-graphics-sdk.js > /tmp/pulse-graphics-sdk.js
           unzip -p "$APK" assets/public/js/graphics/pulse-graphics-runtime.js > /tmp/pulse-graphics-runtime.js
           unzip -p "$APK" assets/public/js/graphics/pulse-graphics-lab.js > /tmp/pulse-graphics-lab.js
+          unzip -p "$APK" assets/public/js/onboarding/pulse-whats-new.js > /tmp/pulse-whats-new.js
+          unzip -p "$APK" assets/public/js/ai/pulse-ai-lab.js > /tmp/pulse-ai-lab.js
 
           grep -q 'PULSE CAPABILITY REGISTRY' /tmp/pulse-index.html
           grep -q 'deviceBridgeCapabilities' /tmp/pulse-index.html
@@ -452,6 +473,10 @@ jobs:
           grep -q 'pulseGraphicsModelLoad' /tmp/pulse-graphics-lab.js
           grep -q 'PULSE GRAPHICS LAB' /tmp/pulse-graphics-lab.js
           grep -q 'pulseGraphicsOpen' /tmp/pulse-graphics-lab.js
+          grep -q 'PULSE / BLACK HOLE' /tmp/pulse-whats-new.js
+          grep -q 'PULSE AI Training Lab' /tmp/pulse-ai-lab.js
+          grep -q 'TRAINING_BACKEND' /tmp/pulse-ai-lab.js
+          grep -q 'Начать обучение' /tmp/pulse-ai-lab.js
 
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
@@ -505,5 +530,5 @@ jobs:
             fi
           fi
 
-          echo 'Integrated Parts 1–4 Android package verified. No APK artifact is published or uploaded.'
+          echo 'Integrated Parts 1–5 Android package verified. AI Lab reports training as unavailable until a real trainer backend is integrated. No APK artifact is published or uploaded.'
 

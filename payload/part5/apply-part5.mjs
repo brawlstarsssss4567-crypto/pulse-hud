@@ -9,6 +9,7 @@ let html = await readFile(indexPath, 'utf8');
 
 const cssTag = '<link rel="stylesheet" href="css/pulse-whats-new.css">';
 const jsTag = '<script src="js/onboarding/pulse-whats-new.js" defer></script>';
+const aiLabTag = '<script src="js/ai/pulse-ai-lab.js" defer></script>';
 
 if (!html.includes(cssTag)) {
   const head = html.indexOf('</head>');
@@ -20,11 +21,18 @@ if (!html.includes(jsTag)) {
   if (body < 0) throw new Error('Part 5: </body> anchor not found in www/index.html');
   html = html.slice(0, body) + '  ' + jsTag + '\n' + html.slice(body);
 }
+if (!html.includes(aiLabTag)) {
+  const body = html.indexOf('</body>');
+  if (body < 0) throw new Error('Part 5 AI Lab: </body> anchor not found in www/index.html');
+  html = html.slice(0, body) + '  ' + aiLabTag + '\n' + html.slice(body);
+}
 
 const cssTarget = path.join(root, 'www/css/pulse-whats-new.css');
 const jsTarget = path.join(root, 'www/js/onboarding/pulse-whats-new.js');
+const aiLabTarget = path.join(root, 'www/js/ai/pulse-ai-lab.js');
 await mkdir(path.dirname(cssTarget), { recursive: true });
 await mkdir(path.dirname(jsTarget), { recursive: true });
+await mkdir(path.dirname(aiLabTarget), { recursive: true });
 await copyFile(path.join(sourceRoot, 'pulse-whats-new.css'), cssTarget);
 await copyFile(path.join(sourceRoot, 'pulse-whats-new.js'), jsTarget);
 await writeFile(indexPath, html, 'utf8');

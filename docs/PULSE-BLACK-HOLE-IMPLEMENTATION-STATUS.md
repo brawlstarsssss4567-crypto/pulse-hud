@@ -80,6 +80,13 @@ Internal verification:
 - Unity/Unreal examples are integration boundaries, not complete engine plugins. There is no live native Vulkan render graph, TLAS construction, game frame/depth/motion-vector feed or arbitrary third-party game injection. The app does not claim these graphics effects are active in an unrelated game.
 - Latest completed end-to-end internal Android verification: run **50491916755** — success. It applied Parts 1–4, ran Java/JS/Python/C++ tests, validated all Vulkan compute shaders and SPIR-V, built the Android Debug APK, and verified packaged assets and DEX symbols. The APK remained internal; no APK artifact was published or uploaded.
 
+## Part 5 — What's New and PULSE AI Lab <integrated into internal build path; CI verification pending>
+
+- The animated ten-slide What's New presentation is applied after Part 4, supports first-run display, replay, skip/close, keyboard navigation and reduced-motion preferences.
+- A dedicated PULSE AI Lab tab reads the actual Android graphics capability and ONNX Runtime bridge, shows available NNAPI/XNNPACK/CPU providers, model package state and loaded inference provider, and exposes the existing signed-model load/unload lifecycle.
+- The training action is deliberately disabled: the current Android bridge provides ONNX inference, not model training. The tab reports training backend unavailable and does not invent epochs, progress, GPU temperature or memory telemetry.
+- Full on-device training still requires a native training backend, validated GPU compute path, dataset ingestion, thermal/memory guards, checkpoint/resume and independent model-quality gate.
+
 ## Not yet verified
 
 - Full-scale PULSE x2 GPU training on the complete audited LUCID corpus, the independent quality gate, owner-key signing and a model-bearing internal APK.
@@ -95,7 +102,7 @@ Internal verification:
 1. Run physical-device validation for Parts 1–3 and graphics capability discovery, including overlay lifecycle, permissions, Usage Access, Samsung One UI, thermal behavior and memory limits.
 2. Configure an available NVIDIA GPU runner and owner-managed P-256 signing secret/fingerprint; train on the full pinned CC0 LUCID corpus, pass the unique-tile/20-epoch/PSNR/SSIM gate, export ONNX and sign the model package. A game-frame dataset would be a separate later requirement for game-specific quality claims.
 3. Connect an owned/compatible renderer (Unity, Unreal or native) to real GPU render targets and frame/depth/motion inputs; implement and probe the Vulkan backend/TLAS before enabling the ray-query path.
-4. Perform image-quality, latency, FPS, power and thermal measurements on target hardware. Publish the coordinated four-part update only after all four parts pass physical-device and final regression gates. Part 5 remains separate.
+4. Perform image-quality, latency, FPS, power and thermal measurements on target hardware. Publish the coordinated five-part update only after all five parts pass physical-device and final regression gates. Part 5 is now integrated into the internal build path; public release remains blocked by the open device, model-quality and renderer gates.
 
 ## Part 4 — second stage: Neural Runtime and Hardware Ray Query
 

@@ -19,14 +19,20 @@ test('Part 5 installer adds presentation assets and script tags', async () => {
     const html = await readFile(path.join(root, 'www/index.html'), 'utf8');
     const js = await readFile(path.join(root, 'www/js/onboarding/pulse-whats-new.js'), 'utf8');
     const css = await readFile(path.join(root, 'www/css/pulse-whats-new.css'), 'utf8');
+    const aiLab = await readFile(path.join(root, 'www/js/ai/pulse-ai-lab.js'), 'utf8');
     assert.ok(html.includes('css/pulse-whats-new.css'));
     assert.ok(html.includes('js/onboarding/pulse-whats-new.js'));
+    assert.ok(html.includes('js/ai/pulse-ai-lab.js'));
     assert.ok(js.includes('role="dialog"'));
     assert.ok(js.includes('PULSE DLSS'));
     assert.ok(js.includes('PULSE RTX'));
     assert.ok(js.includes('localStorage'));
     assert.ok(css.includes('prefers-reduced-motion'));
     assert.ok(css.includes('@keyframes pwnTextIn'));
+    assert.ok(aiLab.includes('PULSE AI Training Lab'));
+    assert.ok(aiLab.includes('Начать обучение'));
+    assert.ok(aiLab.includes('TRAINING_BACKEND = \'UNAVAILABLE\''));
+    assert.ok(aiLab.includes('trainButton.disabled = true'));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -42,5 +48,6 @@ test('Part 5 installer is idempotent', async () => {
     const html = await readFile(path.join(root, 'www/index.html'), 'utf8');
     assert.equal(html.split('css/pulse-whats-new.css').length - 1, 1);
     assert.equal(html.split('js/onboarding/pulse-whats-new.js').length - 1, 1);
+    assert.equal(html.split('js/ai/pulse-ai-lab.js').length - 1, 1);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
