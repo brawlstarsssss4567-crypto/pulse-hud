@@ -138,6 +138,14 @@ class FrameGenerationDatasetTests(unittest.TestCase):
             self.assertEqual(report["train_sources"], 1)
             self.assertEqual(report["validation_sources"], 1)
             self.assertEqual(report["source_group_overlap"], 0)
+            self.assertGreaterEqual(
+                report["best_validation_psnr_db"],
+                report["baseline_validation_metrics"]["pulse_psnr_db"],
+            )
+            self.assertIn(
+                report["best_checkpoint_source"],
+                ("linear_blend_baseline", "trained_epoch_1"),
+            )
 
     def test_rejects_source_group_overlap(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import subprocess
 import tempfile
@@ -57,16 +58,29 @@ def load_source_manifest(path: Path) -> list[dict[str, Any]]:
             raise RuntimeError(f"Commercial-use permission is not confirmed for '{source_id}'.")
         if source.get("training_use_confirmed") is not True:
             raise RuntimeError(f"Training permission is not confirmed for '{source_id}'.")
+        start_seconds = source.get("start_seconds", 0.0)
+        if isinstance(start_seconds, bool) or not isinstance(start_seconds, (int, float)):
+            raise RuntimeError(f"Invalid start_seconds for '{source_id}'.")
+        if not math.isfinite(float(start_seconds)) or float(start_seconds) < 0:
+            raise RuntimeError(f"Invalid start_seconds for '{source_id}'.")
         ids.add(source_id)
         filenames.add(filename.casefold())
     return sources
 
 
-def extract_frames(video: Path, destination: Path, fps: float, limit: int, ffmpeg: str) -> int:
+def extract_frames(
+    video: Path,
+    destination: Path,
+    fps: float,
+    limit: int,
+    ffmpeg: str,
+    start_seconds: float = 0.0,
+) -> int:
     destination.mkdir(parents=True, exist_ok=True)
     command = [
         ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-        "-i", str(video), "-vf", f"fps={fps:g}", "-fps_mode", "vfr",
+        "-ss", f"{start_seconds:g}", "-i", str(video),
+        "-vf", f"fps={fps:g}", "-fps_mode", "vfr",
         "-start_number", "1",
     ]
     if limit:
@@ -143,7 +157,8 @@ def prepare_dataset(
                 raise RuntimeError(f"Duplicate source video content: {video.name}")
             video_hashes.add(video_hash)
             frame_dir = staging / split / source["id"]
-            count = extract_frames(video, frame_dir, fps, max_frames, ffmpeg)
+            start_seconds = float(source.get("start_seconds", 0.0))
+            count = extract_frames(video, frame_dir, fps, max_frames, ffmpeg, start_seconds)
             if count == 0:
                 raise RuntimeError(f"No usable frames extracted from {video.name}.")
             totals[split] += count
@@ -153,6 +168,7 @@ def prepare_dataset(
                 "license_url": source["license_url"], "attribution": source["attribution"],
                 "commercial_use_allowed": True, "training_use_confirmed": True,
                 "video_sha256": video_hash, "split": split, "frames": count,
+                "start_seconds": start_seconds,
             })
 
         if not totals["train"] or not totals["val"]:
@@ -179,7 +195,7 @@ def prepare_dataset(
                 f"{item['title']} — {item['attribution']}",
                 f"Source: {item['source_url']}",
                 f"License: {item['license']} ({item['license_url']})",
-                f"Changes: frames extracted at {fps:g} fps as PNG images.",
+                f"Changes: frames extracted at {fps:g} fps from {item['start_seconds']:g}s as PNG images.",
                 "",
             ])
         (staging / "ATTRIBUTION.txt").write_text("\n".join(credits), encoding="utf-8")

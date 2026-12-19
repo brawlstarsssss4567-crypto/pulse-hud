@@ -291,7 +291,14 @@ def main() -> None:
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=args.epochs, eta_min=args.learning_rate * 0.10
     )
-    best_psnr = float("-inf")
+    # Keep the exact, known-safe linear-blend checkpoint as the minimum
+    # quality floor. Training may replace it only when held-out validation
+    # proves a strict improvement.
+    baseline_metrics = validate(model, val_loader, device)
+    best_psnr = float(baseline_metrics["pulse_psnr_db"])
+    best_checkpoint_source = "linear_blend_baseline"
+    baseline_state = {key: value.detach().cpu() for key, value in model.state_dict().items()}
+    atomic_torch_save(baseline_state, args.output / "best.pt")
     history: list[dict[str, Any]] = []
 
     for epoch in range(1, args.epochs + 1):
@@ -324,6 +331,7 @@ def main() -> None:
 
         if metrics["pulse_psnr_db"] > best_psnr:
             best_psnr = metrics["pulse_psnr_db"]
+            best_checkpoint_source = f"trained_epoch_{epoch}"
             state = {key: value.detach().cpu() for key, value in model.state_dict().items()}
             atomic_torch_save(state, args.output / "best.pt")
         scheduler.step()
@@ -353,7 +361,9 @@ def main() -> None:
             "epochs": epoch,
             "epochs_planned": args.epochs,
             "device": str(device),
+            "baseline_validation_metrics": baseline_metrics,
             "best_validation_psnr_db": best_psnr,
+            "best_checkpoint_source": best_checkpoint_source,
             "history": history,
             "status": "EXPERIMENTAL_TRAINING_ONLY",
             "android_package_eligible": False,

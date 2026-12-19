@@ -76,7 +76,8 @@ jobs:
                 "license_url": "https://peach.blender.org/about/",
                 "attribution": "(c) copyright 2008, Blender Foundation / www.bigbuckbunny.org",
                 "commercial_use_allowed": true,
-                "training_use_confirmed": true
+                "training_use_confirmed": true,
+                "start_seconds": 60
               },
               {
                 "id": "sintel",
@@ -87,7 +88,8 @@ jobs:
                 "license_url": "https://creativecommons.org/licenses/by/3.0/",
                 "attribution": "(c) copyright Blender Foundation | www.sintel.org",
                 "commercial_use_allowed": true,
-                "training_use_confirmed": true
+                "training_use_confirmed": true,
+                "start_seconds": 90
               }
             ]
           }
