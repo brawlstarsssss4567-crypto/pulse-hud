@@ -1,0 +1,84 @@
+"""PULSE RTX Neural Denoiser v1: compact guide-conditioned HDR reconstruction."""
+from __future__ import annotations
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+MODEL_ARCHITECTURE_VERSION = 1
+TILE_SIZE = 64
+INPUT_CHANNELS = 10
+INPUT_ABI = "PULSE_RTX_NEURAL_DENOISE_64X64_10CH"
+
+
+class ResidualBlock(nn.Module):
+    """Two-convolution residual block with no batch-dependent state."""
+
+    def __init__(self, channels: int) -> None:
+        super().__init__()
+        if channels < 8:
+            raise ValueError("channels must be >= 8")
+        self.conv1 = nn.Conv2d(channels, channels, 3, padding=1)
+        self.conv2 = nn.Conv2d(channels, channels, 3, padding=1)
+        self.activation = nn.LeakyReLU(0.1, inplace=False)
+
+    def forward(self, value: torch.Tensor) -> torch.Tensor:
+        residual = self.conv2(self.activation(self.conv1(value)))
+        return value + 0.2 * residual
+
+
+class PULSENeuralDenoiser(nn.Module):
+    """10-channel noisy-HDR + G-buffer guide model, RGB radiance output.
+
+    Input channels are ordered as:
+      0:3 noisy linear RGB radiance
+      3:4 normalized linear view depth
+      4:7 signed view-space normals
+      7:10 diffuse albedo
+
+    A zero-initialized residual head preserves the noisy input exactly at
+    initialization. The ABI is a 64x64 tile in and a 64x64 clean RGB tile out.
+    """
+
+    def __init__(self, base_channels: int = 24) -> None:
+        super().__init__()
+        if base_channels < 8 or base_channels % 4:
+            raise ValueError("base_channels must be >= 8 and divisible by 4")
+        c1, c2, c3 = base_channels, base_channels * 2, base_channels * 4
+
+        self.stem = nn.Conv2d(INPUT_CHANNELS, c1, 3, padding=1)
+        self.encoder1 = nn.Sequential(ResidualBlock(c1), ResidualBlock(c1))
+        self.down1 = nn.Conv2d(c1, c2, 3, stride=2, padding=1)
+        self.encoder2 = nn.Sequential(ResidualBlock(c2), ResidualBlock(c2))
+        self.down2 = nn.Conv2d(c2, c3, 3, stride=2, padding=1)
+        self.bottleneck = nn.Sequential(ResidualBlock(c3), ResidualBlock(c3))
+
+        self.fuse2 = nn.Conv2d(c3 + c2, c2, 1)
+        self.decoder2 = nn.Sequential(ResidualBlock(c2), ResidualBlock(c2))
+        self.fuse1 = nn.Conv2d(c2 + c1, c1, 1)
+        self.decoder1 = nn.Sequential(ResidualBlock(c1), ResidualBlock(c1))
+        self.output = nn.Conv2d(c1, 3, 3, padding=1)
+
+        self.activation = nn.LeakyReLU(0.1, inplace=False)
+        nn.init.zeros_(self.output.weight)
+        nn.init.zeros_(self.output.bias)
+
+    def forward(self, guides: torch.Tensor) -> torch.Tensor:
+        if guides.ndim != 4 or guides.shape[1] != INPUT_CHANNELS:
+            raise ValueError(f"Expected NCHW input with exactly {INPUT_CHANNELS} channels.")
+        height, width = int(guides.shape[-2]), int(guides.shape[-1])
+        if height < 16 or width < 16 or height % 4 or width % 4:
+            raise ValueError("Input tile dimensions must be >=16 and divisible by 4.")
+
+        noisy_rgb = guides[:, 0:3]
+        level1 = self.encoder1(self.activation(self.stem(guides)))
+        level2 = self.encoder2(self.activation(self.down1(level1)))
+        latent = self.bottleneck(self.activation(self.down2(level2)))
+
+        up2 = F.interpolate(latent, size=level2.shape[-2:], mode="bilinear", align_corners=False)
+        decoded2 = self.decoder2(self.activation(self.fuse2(torch.cat((up2, level2), dim=1))))
+        up1 = F.interpolate(decoded2, size=level1.shape[-2:], mode="bilinear", align_corners=False)
+        decoded1 = self.decoder1(self.activation(self.fuse1(torch.cat((up1, level1), dim=1))))
+
+        residual = 0.1 * self.output(decoded1)
+        return torch.clamp_min(noisy_rgb + residual, 0.0)
