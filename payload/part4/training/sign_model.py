@@ -18,9 +18,11 @@ def main()->None:
     data=json.loads(manifest_path.read_text(encoding="utf-8"))
     gain=data.get("benchmarkGainDb"); ssim_gain=data.get("benchmarkSsimGain")
     benchmark_provenance=data.get("benchmarkDataset")
+    benchmark_abi=data.get("benchmarkInferenceAbi")
     audit_hash=data.get("datasetAuditSha256")
     if (data.get("qualityGate")!="PASS" or data.get("trainingImagesUsed",0)<1_000_000
             or data.get("trainingSampleUnit")!="LUCID_TILE"
+            or benchmark_abi!="PULSE_ANDROID_X2_TILE_64X64" or data.get("benchmarkTileSize")!=64
             or not isinstance(audit_hash,str) or not __import__("re").fullmatch(r"[a-f0-9]{64}",audit_hash)
             or data.get("trainingEpochs",0)<20 or data.get("benchmarkImages",0)<100
             or not isinstance(benchmark_provenance,str)
