@@ -131,6 +131,35 @@ def audit_video_sources(data: Path, provenance: str) -> dict[str, Any]:
         raise RuntimeError("Source-group manifest is required for leakage-safe frame interpolation training.")
     if not isinstance(groups, dict) or groups.get("source_group_overlap") != 0:
         raise RuntimeError("Frame interpolation requires a verified whole-source-video train/val split.")
+
+    manifest_path = data / "dataset_sources.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Cannot read video rights manifest: {error}") from error
+    sources = manifest.get("sources") if isinstance(manifest, dict) else None
+    if not isinstance(sources, list) or not sources:
+        raise RuntimeError("Video source manifest must contain a non-empty sources list.")
+    for source in sources:
+        if not isinstance(source, dict):
+            raise RuntimeError("Video source rights entries must be objects.")
+        source_id = source.get("id", "<unknown>")
+        required = ("file", "title", "source_url", "license", "license_url", "attribution")
+        for field in required:
+            if not isinstance(source.get(field), str) or not source[field].strip():
+                raise RuntimeError(f"Source '{source_id}' is missing required rights metadata: {field}.")
+        for field in ("source_url", "license_url"):
+            if not source[field].startswith(("https://", "http://")):
+                raise RuntimeError(f"Source '{source_id}' has an invalid {field}.")
+        if Path(source["file"]).name != source["file"]:
+            raise RuntimeError(f"Source '{source_id}' has an unsafe source filename.")
+        if source.get("commercial_use_allowed") is not True:
+            raise RuntimeError(f"Source '{source_id}' has no commercial-use rights attestation.")
+        if source.get("training_use_confirmed") is not True:
+            raise RuntimeError(f"Source '{source_id}' has no training-use rights attestation.")
+
+    groups["rights_attested_sources"] = len(sources)
+    report["source_groups"] = groups
     return report
 
 
