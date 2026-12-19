@@ -7,7 +7,7 @@ import numpy as np
 import onnx
 import onnxruntime as ort
 import torch
-from model import PULSEReconstructionNet
+from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
 from quality_gate import assess_quality_gate
 def sha256_file(path:Path)->str:
     h=hashlib.sha256()
@@ -26,6 +26,11 @@ def main()->None:
     if not __import__("re").fullmatch(r"\d+\.\d+\.\d+",a.version): p.error("version must use MAJOR.MINOR.PATCH")
     training=json.loads(a.metrics.read_text(encoding="utf-8")); benchmark=json.loads(a.benchmark_metrics.read_text(encoding="utf-8"))
     if not isinstance(training,dict) or not isinstance(benchmark,dict): p.error("training and benchmark reports must be JSON objects")
+    if training.get("model_architecture_version") != MODEL_ARCHITECTURE_VERSION:
+        p.error(
+            "training metrics architecture version does not match the exporter "
+            f"(expected v{MODEL_ARCHITECTURE_VERSION}, got {training.get('model_architecture_version')!r})"
+        )
     provenance=str(training.get("dataset_provenance","")).strip()
     if len(provenance)<12: p.error("training metadata must include documented dataset provenance")
     if training.get("train_sample_unit") != "LUCID_TILE":
@@ -68,6 +73,8 @@ def main()->None:
     if not np.isfinite(actual).all() or max_error>1e-4: raise RuntimeError(f"ONNX parity check failed (max abs error {max_error:.8f})")
     manifest={
       "abiVersion":1,"modelId":"pulse.reconstruction.mobile","version":a.version,
+      "modelArchitecture":"PULSEReconstructionNet-x2",
+      "modelArchitectureVersion":MODEL_ARCHITECTURE_VERSION,
       "fileName":"model.onnx","modelBytes":model_path.stat().st_size,"maxTensorBytes":3*128*128*4,
       "inputWidth":64,"inputHeight":64,"inputChannels":3,"outputWidth":128,"outputHeight":128,
       "precision":"fp32","scaleFactor":2,"sha256":sha256_file(model_path),
