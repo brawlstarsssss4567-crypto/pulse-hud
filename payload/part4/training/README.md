@@ -31,6 +31,18 @@ For GPUs with about 4 GB VRAM, start with a micro-batch and gradient accumulatio
 
 This keeps one training sample's activations live at a time while accumulating gradients for an effective batch size of 8. Optional gradient checkpointing recomputes each residual block's internal activations during backward, trading extra compute for lower peak activation memory. Both settings can reduce memory pressure; they do not guarantee higher throughput or fix an OOM caused by dimensions/model allocations outside those activations. Remove --gradient-checkpointing to use the original faster path. The change does not download data, duplicate the dataset, or change the resume format of older checkpoints; new checkpoints record effective batch size and the checkpointing mode in metrics. Keep the dataset outside the Git working tree and do not select the 158 GB full corpus on a nearly full SSD.
 
+## Local Windows / RTX 3050 training (no cloud GPU)
+
+After preparing the audited CC0 dataset once, run the launcher from the repository root in PowerShell:
+
+    python .\payload\part4\training\run_local_training.py --data "D:\PULSE\lucid-dataset" --epochs 40
+
+The launcher uses only the dataset directory you point it at; it does not download media, install packages, create a second Python environment, or contact a cloud GPU. It verifies the CC0 provenance manifest and required folders before starting. Checkpoints and metrics default to %LOCALAPPDATA%\PULSE\training\x2, outside the Git repository, and an existing last_training_state.pt is resumed automatically. Use --fresh to start a new run in the same output directory, or --allow-cpu for a slow CPU-only functional run.
+
+The launcher reads the actual CUDA-visible VRAM and chooses a conservative profile. On a 4 GB RTX 3050 Laptop GPU it selects batch size 1, gradient accumulation 8, CUDA AMP and activation checkpointing. That is a starting profile, not a promise that every driver/PyTorch combination fits; the script stops with an actionable diagnostic when CUDA is not visible. The installed PyTorch build must be CUDA-enabled and compatible with the NVIDIA driver. The repository GPU workflow currently tests PyTorch 2.8.0 / CUDA 12.8 wheels.
+
+The dataset and output paths are deliberately required to stay outside the Git working tree and separate from each other. The launcher checks free space for checkpoints but never copies the prepared dataset. Do not select all 146 LUCID shards on a low-space SSD.
+
 ## Independent paired evaluation
 
     python evaluate_paired_sr.py --checkpoint artifacts/best.pt --hr-dir /absolute/path/to/pulse-lucid/val --lr-dir /absolute/path/to/pulse-lucid/benchmark/x2 --dataset-provenance "Phips/lucid-val-512; CC0-1.0; immutable validation revision recorded in lucid_ingestion.json." --output artifacts/lucid_val_metrics.json
