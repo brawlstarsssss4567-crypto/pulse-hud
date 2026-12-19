@@ -159,6 +159,14 @@ class QualityGateTests(unittest.TestCase):
             "SCENE_QUALITY_REGRESSION",
         )
 
+    def test_ssim_delta_uses_full_difference_domain_before_thresholding(self):
+        metrics = self.metrics()
+        metrics["p10_image_ssim_gain"] = -1.1
+        self.assertEqual(
+            assess_quality_gate(metrics, "a" * 64, self.training())["status"],
+            "SCENE_QUALITY_REGRESSION",
+        )
+
     def test_rejects_non_finite_distribution_metrics(self):
         metrics = self.metrics()
         metrics["p10_image_gain_db"] = float("nan")

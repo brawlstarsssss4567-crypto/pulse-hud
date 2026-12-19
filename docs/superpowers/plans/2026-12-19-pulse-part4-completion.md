@@ -35,7 +35,7 @@
 - [x] Add mocked tests for pinned revisions, CC0 metadata, TAR extraction, exact x2 pairs and output safety.
 - [x] Implement the downloader and immutable revision manifest.
 - [x] Extend the audit to verify manifest/file consistency and record the upstream split-claim limitation.
-- [x] Run the complete test suite in CI against the integrated branch (latest completed internal verification: 50482890685).
+- [x] Run the complete test suite in CI against the integrated branch (latest completed internal verification: 50490902823).
 
 ### Task 2: Training quality and reproducibility
 **Files:** modify train_pulse_sr.py and README.md.
@@ -43,7 +43,9 @@
 - [x] Add pilot caps and configurable data-loader workers.
 - [x] Add mild multi-kernel/blur/quantization/noise training degradation; keep validation deterministic.
 - [x] Weight validation metrics by pixel count.
-- [x] Run a bounded CPU pilot on 128 real audited CC0 LUCID tiles and independently benchmark 136 held-out scenes through the exact Android 64x64 tile ABI. The pilot improved bicubic by +0.01585 dB PSNR and +0.000839 SSIM; the production gate correctly blocked signing for insufficient scale and sub-threshold PSNR.
+- [x] Run a bounded CPU pilot on 128 real audited CC0 LUCID tiles and independently benchmark 136 held-out scenes through the exact Android 64x64 tile ABI. The pilot improved global bicubic PSNR by +0.01585 dB and mean SSIM by +0.000839; p10 scene deltas were −0.00898 dB PSNR and −0.000305 SSIM, with 1/136 scenes below −0.25 dB PSNR.
+- [x] Add lower-tail scene-quality guardrails to the benchmark and signing gate; tests verify p10 PSNR/SSIM and the significant-regression share.
+
 - [ ] Run real LUCID training and independent benchmark evaluation on suitable compute.
 
 ### Task 3: ONNX and Android deployment

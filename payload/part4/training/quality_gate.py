@@ -94,7 +94,7 @@ def assess_quality_gate(
     regression_fraction = float(metrics.get("psnr_regression_fraction", float("nan")))
     if not all(math.isfinite(value) for value in (p10_image_gain, p10_image_ssim_gain, regression_fraction)):
         raise ValueError("Per-scene benchmark distribution metrics must be finite.")
-    if not -1.0 <= p10_image_ssim_gain <= 2.0 or not 0.0 <= regression_fraction <= 1.0:
+    if not -2.0 <= p10_image_ssim_gain <= 2.0 or not 0.0 <= regression_fraction <= 1.0:
         raise ValueError("Per-scene benchmark distribution metrics are outside the valid range.")
 
     gain = pulse - baseline
