@@ -52,6 +52,25 @@ class DatasetAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Dataset leakage"):
             audit_dataset(self.root, self.provenance())
 
+    def test_rejects_pixel_identical_validation_leakage_across_encodings(self):
+        source = self.write_image("train", "train.png", (10, 20, 30))
+        with Image.open(source) as image:
+            image.save(self.root / "val" / "reencoded.bmp", format="BMP")
+        self.assertNotEqual(
+            source.read_bytes(),
+            (self.root / "val" / "reencoded.bmp").read_bytes(),
+        )
+        with self.assertRaisesRegex(RuntimeError, "Dataset leakage"):
+            audit_dataset(self.root, self.provenance())
+
+    def test_counts_reencoded_pixel_duplicates_once_within_training(self):
+        self.write_image("train", "train.png", (10, 20, 30))
+        self.write_image("train", "duplicate.bmp", (10, 20, 30))
+        self.write_image("val", "validation.png", (30, 20, 10))
+        report = audit_dataset(self.root, self.provenance())
+        self.assertEqual(report["train_images"], 1)
+        self.assertEqual(report["validation_images"], 1)
+
     def test_reports_undersized_and_corrupt_images(self):
         self.write_image("train", "valid.png", (10, 20, 30))
         self.write_image("train", "small.png", (1, 2, 3), size=(64, 64))
