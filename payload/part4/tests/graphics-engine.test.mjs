@@ -88,8 +88,10 @@ test('Graphics Lab is wired into the existing Astra UI without replacing the app
   assert.ok(html.includes('js/graphics/pulse-graphics-lab.js'));
   assert.ok(html.includes('pulseGamingSession'), 'the Part 3 anchor must remain');
   assert.ok(controls.includes('window.PulseGraphicsNative'));
-  assert.ok(controls.includes('native.getGraphicsCapabilities'));
-  assert.ok(controls.includes('native.setGraphicsMode'));
+  assert.ok(controls.includes('getGraphicsNative'), 'resolve the native plugin at call time');
+  assert.ok(controls.includes("graphicsCall('getGraphicsCapabilities')"));
+  assert.ok(controls.includes("graphicsCall('setGraphicsMode', options)"));
+  assert.ok(!controls.includes('native.getGraphicsCapabilities'), 'avoid captured-null plugin dereferences');
 });
 
 test('Graphics SDK validates input descriptors and rejects incomplete temporal inputs', async () => {
