@@ -80,11 +80,12 @@ Internal verification:
 - Unity/Unreal examples are integration boundaries, not complete engine plugins. There is no live native Vulkan render graph, TLAS construction, game frame/depth/motion-vector feed or arbitrary third-party game injection. The app does not claim these graphics effects are active in an unrelated game.
 - Latest completed end-to-end internal Android verification: run **50491916755** — success. It applied Parts 1–4, ran Java/JS/Python/C++ tests, validated all Vulkan compute shaders and SPIR-V, built the Android Debug APK, and verified packaged assets and DEX symbols. The APK remained internal; no APK artifact was published or uploaded.
 
-## Part 5 — What's New and PULSE AI Lab <integrated into internal build path; CI verification pending>
+## Part 5 — What's New and PULSE AI Lab <integrated; internal CI and Android package verification passed>
 
 - The animated ten-slide What's New presentation is applied after Part 4, supports first-run display, replay, skip/close, keyboard navigation and reduced-motion preferences.
 - A dedicated PULSE AI Lab tab reads the actual Android graphics capability and ONNX Runtime bridge, shows available NNAPI/XNNPACK/CPU providers, model package state and loaded inference provider, and exposes the existing signed-model load/unload lifecycle.
 - The training action is deliberately disabled: the current Android bridge provides ONNX inference, not model training. The tab reports training backend unavailable and does not invent epochs, progress, GPU temperature or memory telemetry.
+- Integrated internal verification run `50503663796` passed: Part 5 installer tests, full regression suite, JavaScript syntax, Android debug build and packaged asset verification. The run did not publish an APK artifact; the follow-up workflow adds a short-lived internal test artifact for physical-device validation.
 - Full on-device training still requires a native training backend, validated GPU compute path, dataset ingestion, thermal/memory guards, checkpoint/resume and independent model-quality gate.
 
 ## Not yet verified

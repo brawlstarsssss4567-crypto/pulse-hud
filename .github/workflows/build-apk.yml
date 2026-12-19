@@ -435,7 +435,7 @@ jobs:
           done
           exit "$status"
 
-      - name: Verify the integrated Part 1, Part 2, Part 3 and Part 4 package contents
+      - name: Verify the integrated Parts 1–5 Android package contents
         shell: bash
         run: |
           set -euo pipefail
@@ -530,5 +530,13 @@ jobs:
             fi
           fi
 
-          echo 'Integrated Parts 1–5 Android package verified. AI Lab reports training as unavailable until a real trainer backend is integrated. No APK artifact is published or uploaded.'
+          echo 'Integrated Parts 1–5 Android package verified. AI Lab reports training as unavailable until a real trainer backend is integrated. This is an internal debug build, not a public release.'
+
+      - name: Upload internal Android test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-Black-Hole-5-part-internal-debug-${{ github.run_number }}
+          path: pulsehud_work/dist/PULSE-HUD-debug.apk
+          if-no-files-found: error
+          retention-days: 7
 

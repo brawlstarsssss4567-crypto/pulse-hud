@@ -82,7 +82,7 @@ Android debug verification additionally requires JDK 17, Android SDK Platform 34
 npm run android:debug
 ```
 
-The internal build version is `3.3.0-dev.2`. The release version is intentionally reserved until the five-part update passes physical-device, model-quality and renderer-integration gates. The internal workflow now applies Parts 1–5 in one reconstructed Android build and verifies the AI Lab assets. No APK artifact is uploaded or publicly released. Physical-device validation for Parts 2–4 on Samsung One UI and other supported Android versions is still required.
+The internal build version is `3.3.0-dev.2`. The release version is intentionally reserved until the five-part update passes physical-device, model-quality and renderer-integration gates. The internal workflow now applies Parts 1–5 in one reconstructed Android build and verifies the AI Lab assets. The internal debug APK is retained as a seven-day GitHub Actions artifact for device validation; no public release is created. Physical-device validation for Parts 2–4 on Samsung One UI and other supported Android versions is still required.
 
 ## Platform and graphics constraints
 
