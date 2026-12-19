@@ -178,7 +178,14 @@ The example manifest describes the schema; its placeholder rights fields and has
 
 The audit rejects missing rights, reused tile content, invalid/non-finite arrays, wrong shapes, mismatched hashes, path traversal, and a source scene appearing in more than one split. The trainer audits the test split but never loads its tiles. The independent test split must only be opened by a separate final evaluator after training is frozen.
 
-### Training
+### Creating render pairs from a saved Blender scene
+
+The Blender-side capture utility renders a low-SPP noisy pass and a higher-SPP clean reference with the same seed, plus depth, world-normal and diffuse-color guides. It transforms Cycles world-space normals into the camera's view basis, normalizes depth with the manifest's depth_far, and writes 64×64 NPZ tiles:
+
+    blender --background scene.blend --python render_blender_rt_denoise.py -- --output ./rt-denoise-data --scene-id room-a-camera-01 --source-group-id original-room-a --split train --source-url https://example.org/scene --attribution "Scene creator" --license "CC BY 4.0" --commercial-use-allowed --training-use-confirmed
+
+Repeat for separate source scenes in train, validation and test. Do not put different crops or camera views from the same source scene into different splits. The output folder grows by the rendered tile count; begin with a small resolution such as 128×128 and inspect free disk space before scaling up. The script requires a saved .blend file, an active camera, Cycles, and Blender's Python NumPy module.
+\n### Training
 
 Run from the training directory after the render dataset has been prepared:
 
