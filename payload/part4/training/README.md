@@ -213,3 +213,20 @@ Only after a checkpoint is frozen, run the independent test evaluator:
     python evaluate_rt_denoiser.py --data PATH_TO_RENDER_DATASET --checkpoint artifacts/rtx-neural/best.pt --output artifacts/rtx-neural-test.json --batch-size 8 --device auto
 
 The evaluator opens only the manifest test scenes, never updates model weights, and reports global/per-scene PSNR versus the noisy-input baseline, SSIM, lower-tail gains, host-side inference latency and (when CUDA is used) peak GPU memory. It appends stable quality evidence to the same experiment_ledger.jsonl beside the checkpoint. Host timing remains in the JSON report and is not mixed into deterministic quality ledger comparisons. LPIPS and Android latency/memory are explicitly marked NOT_MEASURED, so this evaluator never promotes the model or enables Android packaging.
+
+
+### Build a small self-contained RTX pilot dataset on Windows
+
+For a first end-to-end check, the repository contains a procedural Blender scene generator and PowerShell driver. They use built-in primitives and procedural materials only; no outside models, images, textures or HDRIs are downloaded. The pilot creates 6 train scenes, 2 validation scenes and 2 independent test scenes, each rendered at 128×128 into four 64×64 tiles. The default capture is 4 SPP noisy versus 64 SPP clean, on CPU, with temporary .blend files removed after capture.
+
+First inspect the generator and confirm the generated content is suitable for the rights attestations you intend to use. Then run PowerShell from the training directory (replace the Blender path and output folder):
+
+    powershell -ExecutionPolicy Bypass -File .\generate_pulse_rt_pilot.ps1 -BlenderExe "C:\Program Files\Blender Foundation\Blender\blender.exe" -OutputData "D:\PULSE\rt-denoise-pilot" -ConfirmGeneratedContentRights
+
+Use an empty output folder. The script audits the manifest and all NPZ hashes at the end. This 40-tile pilot validates the capture/audit/training interfaces only; it is far too small for production quality or the PULSE 35 dB target. It does not start training automatically and it does not upload data to the cloud.
+
+After a successful audit, a tiny CPU smoke can be run with:
+
+    python train_pulse_neural_denoiser.py --data D:\PULSE\rt-denoise-pilot --output D:\PULSE\rt-neural-smoke --epochs 3 --batch-size 1 --max-train-tiles 24 --max-validation-tiles 8 --device cpu
+
+For real RTX Neural training, keep the full independent test split untouched and use a GPU-capable environment. Run the independent test evaluator only after freezing a checkpoint.
