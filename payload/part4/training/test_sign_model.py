@@ -34,6 +34,8 @@ class SignModelPackageTests(unittest.TestCase):
                 "datasetAuditSha256": "b" * 64,
                 "trainingEpochs": 20,
                 "benchmarkImages": 136,
+                "benchmarkInferenceAbi": "PULSE_ANDROID_X2_TILE_64X64",
+                "benchmarkTileSize": 64,
                 "benchmarkDataset": "Phips/lucid-val-512 CC0-1.0; 136 held-out images.",
                 "benchmarkGainDb": 0.05,
                 "benchmarkSsimGain": 0.0,
