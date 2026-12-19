@@ -53,3 +53,6 @@ The third track is a guide-conditioned linear-HDR reconstruction network. Its 10
 The RTX data audit requires paired low-SPP / high-SPP renders from the same scene and aligned G-buffer guides. It checks hashes, exact tile shapes, finite float32 values, rights attestations and source-group isolation across train/validation/test. Ordinary photographs, SR tiles, and unpaired game screenshots are not valid substitutes for path-traced noisy/clean references.
 
 The RTX trainer uses prioritized replay over per-tile training MSE, stores the sampler state in resumable checkpoints, and records validation results in the experiment ledger as PENDING_INDEPENDENT_TEST. It does not open test tiles during training. This prototype is not yet integrated with the Android graphics SDK.
+
+
+The RTX Neural export stage produces a fixed 64×64, 10-channel to 3-channel ONNX artifact and runs ONNX Runtime CPU parity. Its manifest remains EXPERIMENTAL_ONLY with package eligibility false. ONNX parity verifies graph execution, not visual quality, mobile speed, memory use, or independent test performance.
