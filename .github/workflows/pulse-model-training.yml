@@ -27,9 +27,9 @@ on:
         default: "8192"
         type: string
       epochs:
-        description: CPU smoke epochs; full_gpu is set to 20 or the configured target
+        description: CPU smoke epochs (default 2); full_gpu is set to 20 or the configured target
         required: true
-        default: "1"
+        default: "2"
         type: string
       batch_size:
         description: CPU smoke batch size; full_gpu is fixed to 32
@@ -58,7 +58,7 @@ on:
         type: string
       epochs:
         required: false
-        default: "1"
+        default: "2"
         type: string
       batch_size:
         required: false
