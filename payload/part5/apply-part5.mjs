@@ -35,5 +35,6 @@ await mkdir(path.dirname(jsTarget), { recursive: true });
 await mkdir(path.dirname(aiLabTarget), { recursive: true });
 await copyFile(path.join(sourceRoot, 'pulse-whats-new.css'), cssTarget);
 await copyFile(path.join(sourceRoot, 'pulse-whats-new.js'), jsTarget);
+await copyFile(path.join(sourceRoot, 'pulse-ai-lab.js'), aiLabTarget);
 await writeFile(indexPath, html, 'utf8');
-console.log('PULSE Part 5 animated What's New presentation installed.');
+console.log("PULSE Part 5 presentation and AI Lab installed.");
