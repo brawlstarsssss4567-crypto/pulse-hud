@@ -22,21 +22,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-workflow:
+    name: Validate consent gate and workflow syntax only
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PULSE branch
+        uses: actions/checkout@v4
+        with:
+          ref: pulse-black-hole-foundation
+      - name: Validate workflow with actionlint
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="1.7.7"
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz" \
+            --output "$archive"
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color .github/workflows/pulse-rtx-neural-cpu-smoke.yml
+
   render-train-evaluate:
+    needs: validate-workflow
     if: github.event_name == 'workflow_dispatch' && inputs.confirm_generated_content_rights == true
     name: Render paired Cycles data, train a CPU pilot and evaluate held-out scenes
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       TRAINING_DIR: payload/part4/training
-      DATA_ROOT: ${{ runner.temp }}/pulse-rtx-neural-data
-      ARTIFACT_ROOT: ${{ runner.temp }}/pulse-rtx-neural-artifacts
-      WORKSPACE: ${{ runner.temp }}/pulse-rtx-blender-scenes
     steps:
       - name: Checkout PULSE branch
         uses: actions/checkout@v4
         with:
           ref: pulse-black-hole-foundation
+
+      - name: Prepare isolated workspace paths
+        id: paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "data_root=$RUNNER_TEMP/pulse-rtx-neural-data" >> "$GITHUB_OUTPUT"
+          echo "artifact_root=$RUNNER_TEMP/pulse-rtx-neural-artifacts" >> "$GITHUB_OUTPUT"
+          echo "workspace=$RUNNER_TEMP/pulse-rtx-blender-scenes" >> "$GITHUB_OUTPUT"
 
       - name: Install Blender and inspect bundled Python
         shell: bash
@@ -70,6 +97,9 @@ jobs:
           echo "Owner explicitly confirmed commercial-use and ML-training rights for the original procedural scenes."
 
       - name: Generate and render source-disjoint train, validation and test scenes
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          WORKSPACE: ${{ steps.paths.outputs.workspace }}
         shell: bash
         run: |
           set -euo pipefail
@@ -132,6 +162,9 @@ jobs:
           done
 
       - name: Audit paired HDR and G-buffer dataset
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          ARTIFACT_ROOT: ${{ steps.paths.outputs.artifact_root }}
         shell: bash
         run: |
           set -euo pipefail
@@ -140,6 +173,9 @@ jobs:
             --output "$ARTIFACT_ROOT/dataset_audit.json"
 
       - name: Train three-epoch CPU denoiser pilot
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          ARTIFACT_ROOT: ${{ steps.paths.outputs.artifact_root }}
         shell: bash
         run: |
           set -euo pipefail
@@ -155,6 +191,9 @@ jobs:
             --seed 20261220
 
       - name: Evaluate only independent held-out render scenes
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          ARTIFACT_ROOT: ${{ steps.paths.outputs.artifact_root }}
         shell: bash
         run: |
           set -euo pipefail
@@ -166,6 +205,9 @@ jobs:
             --device cpu
 
       - name: Export ONNX and verify CPU Runtime parity
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          ARTIFACT_ROOT: ${{ steps.paths.outputs.artifact_root }}
         shell: bash
         run: |
           set -euo pipefail
@@ -181,12 +223,12 @@ jobs:
         with:
           name: pulse-rtx-neural-procedural-cpu-pilot
           path: |
-            ${{ runner.temp }}/pulse-rtx-neural-artifacts/dataset_audit.json
-            ${{ runner.temp }}/pulse-rtx-neural-artifacts/training_metrics.json
-            ${{ runner.temp }}/pulse-rtx-neural-artifacts/independent_test.json
-            ${{ runner.temp }}/pulse-rtx-neural-artifacts/best.pt
-            ${{ runner.temp }}/pulse-rtx-neural-artifacts/last_training_state.pt
-            ${{ runner.temp }}/pulse-rtx-neural-artifacts/experiment_ledger.jsonl
-            ${{ runner.temp }}/pulse-rtx-neural-artifacts/onnx-smoke/**
+            ${{ steps.paths.outputs.artifact_root }}/dataset_audit.json
+            ${{ steps.paths.outputs.artifact_root }}/training_metrics.json
+            ${{ steps.paths.outputs.artifact_root }}/independent_test.json
+            ${{ steps.paths.outputs.artifact_root }}/best.pt
+            ${{ steps.paths.outputs.artifact_root }}/last_training_state.pt
+            ${{ steps.paths.outputs.artifact_root }}/experiment_ledger.jsonl
+            ${{ steps.paths.outputs.artifact_root }}/onnx-smoke/**
           if-no-files-found: warn
           retention-days: 7
