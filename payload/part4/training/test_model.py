@@ -71,9 +71,11 @@ class PULSEReconstructionModelTests(unittest.TestCase):
             optimizer.step()
             scheduler.step()
         state = scheduler.state_dict()
+        saved_lr = optimizer.param_groups[0]["lr"]
         restored, extended = restore_training_scheduler(optimizer, state, 20, 20, 2e-4)
         self.assertFalse(extended)
         self.assertEqual(restored.state_dict(), state)
+        self.assertAlmostEqual(optimizer.param_groups[0]["lr"], saved_lr, places=12)
 
     def test_resume_rejects_reducing_epoch_target(self):
         from train_pulse_sr import restore_training_scheduler
