@@ -23,6 +23,9 @@
 #include <memory>
 #include <cmath>
 #include <ctime>
+#include <stdexcept>
+#include <iterator>
+#include <cstdlib>
 
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "comdlg32.lib")
@@ -524,7 +527,7 @@ void chooseImages() {
     } else {
         fs::path dir(first);
         while (pos < buffer.size() && buffer[pos] != L'\0') {
-            fs::path file = dir / buffer.data() + pos;
+            fs::path file = dir / std::wstring(buffer.data() + pos);
             chosen.push_back(file.wstring());
             pos += wcslen(buffer.data() + pos) + 1;
         }
