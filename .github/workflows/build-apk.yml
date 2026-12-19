@@ -2,6 +2,12 @@ name: PULSE Black Hole — Internal Four-Part Update Verification
 
 on:
   workflow_dispatch:
+    inputs:
+      training_artifact_run_id:
+        description: Successful PULSE x2 training run ID; leave blank for source-only verification
+        required: false
+        default: ""
+        type: string
   push:
     branches: [pulse-black-hole-foundation]
     paths:
@@ -12,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: pulse-black-hole-internal-${{ github.ref }}
@@ -126,6 +133,55 @@ jobs:
           grep -q 'KEY_USAGE_QUERY_AT' pulsehud_work/native/android/PulseProfileEngine.java
           grep -q 'pulseGamingMode' pulsehud_work/www/index.html
           test -f pulsehud_work/tests/gaming-engine.test.mjs
+
+      - name: Download signed PULSE x2 model package
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.training_artifact_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-graphics-x2-${{ github.event.inputs.training_artifact_run_id }}
+          path: /tmp/pulse-training-artifact
+          run-id: ${{ github.event.inputs.training_artifact_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify and stage signed PULSE x2 package for Android
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.training_artifact_run_id != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL_DIR=/tmp/pulse-training-artifact/model
+          MODEL="$MODEL_DIR/model.onnx"
+          MANIFEST="$MODEL_DIR/manifest.json"
+          SIGNATURE_B64="$MODEL_DIR/manifest.sig"
+          PUBLIC_KEY_DER="$MODEL_DIR/keys/pulse-reconstruction-public.der"
+          test -s "$MODEL"
+          test -s "$MANIFEST"
+          test -s "$SIGNATURE_B64"
+          test -s "$PUBLIC_KEY_DER"
+          python3 - "$MODEL" "$MANIFEST" <<'PY'
+          import hashlib, json, pathlib, sys
+          model_path, manifest_path = map(pathlib.Path, sys.argv[1:])
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          digest = hashlib.sha256(model_path.read_bytes()).hexdigest()
+          if manifest.get("qualityGate") != "PASS":
+              raise SystemExit("Signed model package is not quality-gated PASS.")
+          if manifest.get("trainingImagesUsed", 0) < 1_000_000 or manifest.get("trainingEpochs", 0) < 20:
+              raise SystemExit("Model training scale is below the required gate.")
+          if manifest.get("benchmarkImages", 0) < 100:
+              raise SystemExit("Independent benchmark coverage is below 100 images.")
+          if manifest.get("benchmarkGainDb", -1) < 0.05 or manifest.get("benchmarkSsimGain", -1) < 0:
+              raise SystemExit("Independent PSNR/SSIM quality thresholds were not met.")
+          if manifest.get("sha256") != digest or manifest.get("modelBytes") != model_path.stat().st_size:
+              raise SystemExit("ONNX model hash or byte size does not match the manifest.")
+          print("PULSE x2 quality manifest and ONNX hash verified.")
+          PY
+          openssl pkey -pubin -inform DER -in "$PUBLIC_KEY_DER" -out /tmp/pulse-model-public.pem
+          base64 --decode "$SIGNATURE_B64" > /tmp/pulse-model-manifest.sig
+          openssl dgst -sha256 -verify /tmp/pulse-model-public.pem \
+            -signature /tmp/pulse-model-manifest.sig "$MANIFEST"
+          mkdir -p payload/part4/models
+          cp -a "$MODEL_DIR/." payload/part4/models/
+          test -s payload/part4/models/keys/pulse-reconstruction-public.der
+          echo "Verified signed PULSE x2 model staged for Part 4 Android packaging."
 
       - name: Apply Part 4 — PULSE Graphics Lab and SDK
         shell: bash
@@ -363,6 +419,30 @@ jobs:
               exit 1
             fi
           done
+
+          if [ -n "${{ github.event.inputs.training_artifact_run_id }}" ]; then
+            unzip -p "$APK" assets/pulse-models/manifest.json > /tmp/pulse-model-manifest.json
+            unzip -p "$APK" assets/pulse-models/model.onnx > /tmp/pulse-model.onnx
+            unzip -p "$APK" assets/pulse-models/manifest.sig > /tmp/pulse-model-manifest.sig.b64
+            unzip -p "$APK" assets/pulse-models/keys/pulse-reconstruction-public.der > /tmp/pulse-model-public.der
+            test -s /tmp/pulse-model.onnx
+            test -s /tmp/pulse-model-manifest.sig.b64
+            test -s /tmp/pulse-model-public.der
+            python3 - /tmp/pulse-model.onnx /tmp/pulse-model-manifest.json <<'PY'
+          import hashlib, json, pathlib, sys
+          model_path, manifest_path = map(pathlib.Path, sys.argv[1:])
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          if hashlib.sha256(model_path.read_bytes()).hexdigest() != manifest.get("sha256"):
+              raise SystemExit("Packaged PULSE ONNX hash mismatch.")
+          if manifest.get("qualityGate") != "PASS":
+              raise SystemExit("Packaged PULSE model is not approved by the quality gate.")
+          print("Signed PULSE x2 ONNX payload is present in the internal APK.")
+          PY
+            base64 --decode /tmp/pulse-model-manifest.sig.b64 > /tmp/pulse-model-manifest.sig
+            openssl pkey -pubin -inform DER -in /tmp/pulse-model-public.der -out /tmp/pulse-model-public.pem
+            openssl dgst -sha256 -verify /tmp/pulse-model-public.pem \
+              -signature /tmp/pulse-model-manifest.sig /tmp/pulse-model-manifest.json
+          fi
 
           echo 'Integrated Parts 1–4 Android package verified. No APK artifact is published or uploaded.'
 
