@@ -8,6 +8,8 @@ class QualityGateTests(unittest.TestCase):
         return {
             "model": "PULSEReconstructionNet-x2",
             "scale_factor": 2,
+            "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
+            "tile_size": 64,
             "checkpoint_sha256": "a" * 64,
             "images_evaluated": 136,
             "pulse_global_psnr_db": 31.2,
@@ -65,6 +67,18 @@ class QualityGateTests(unittest.TestCase):
         training["dataset_audit_sha256"] = "not-a-hash"
         with self.assertRaisesRegex(ValueError, "audit SHA-256"):
             assess_quality_gate(self.metrics(), "a" * 64, training)
+
+    def test_rejects_benchmark_from_non_android_execution_path(self):
+        metrics = self.metrics()
+        metrics["inference_abi"] = "WHOLE_IMAGE_FORWARD"
+        with self.assertRaisesRegex(ValueError, "exact Android 64x64 tile"):
+            assess_quality_gate(metrics, "a" * 64, self.training())
+
+    def test_rejects_wrong_android_tile_size(self):
+        metrics = self.metrics()
+        metrics["tile_size"] = 128
+        with self.assertRaisesRegex(ValueError, "exact Android 64x64 tile"):
+            assess_quality_gate(metrics, "a" * 64, self.training())
 
     def test_rejects_missing_training_provenance(self):
         training = self.training()
