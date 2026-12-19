@@ -607,10 +607,21 @@ void drawOwnerButton(const DRAWITEMSTRUCT* item) {
     bool pressed = (item->itemState & ODS_SELECTED) != 0;
     Color fill(255, 43, 52, 65);
     Color text(255, 235, 239, 244);
-    if (id == ID_START) { fill = Color(255, 224, 91, 45); text = Color(255, 255, 255, 255); }
+    if (id == ID_START || id == ID_LIBRARY_ADD) {
+        fill = Color(255, 224, 91, 45); text = Color(255, 255, 255, 255);
+    }
     else if (id == ID_STOP) { fill = Color(255, 64, 42, 38); text = Color(255, 255, 213, 203); }
-    else if (id == ID_SAVE_TOKEN) { fill = Color(255, 52, 62, 75); }
-    else if (id == ID_TOKEN_HELP || id == ID_OPEN_FOLDER) { fill = Color(255, 36, 45, 57); }
+    else if (id == ID_SAVE_TOKEN || id == ID_LIBRARY_BROWSE || id == ID_LIBRARY_SCAN) {
+        fill = Color(255, 52, 62, 75);
+    }
+    else if (id == ID_TOKEN_HELP || id == ID_OPEN_FOLDER || id == ID_LIBRARY_PREV ||
+        id == ID_LIBRARY_NEXT) { fill = Color(255, 36, 45, 57); }
+    else if (id == ID_TAB_TRAIN || id == ID_TAB_LIBRARY) {
+        bool active = (id == ID_TAB_TRAIN && g_activePage == TrainerPage::Training) ||
+            (id == ID_TAB_LIBRARY && g_activePage == TrainerPage::Library);
+        fill = active ? Color(255, 224, 91, 45) : Color(255, 29, 36, 46);
+        text = active ? Color(255, 255, 255, 255) : Color(255, 173, 184, 197);
+    }
     if (pressed) fill = Color(255, 105, 61, 43);
     if (disabled) { fill = Color(255, 37, 42, 50); text = Color(255, 118, 126, 137); }
     std::wstring label(256, L'\0');
@@ -1146,6 +1157,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             ID_LIBRARY_LIST, g_fontSmall);
         ListView_SetExtendedListViewStyle(g_libraryList,
             LVS_EX_DOUBLEBUFFER | LVS_EX_BORDERSELECT | LVS_EX_INFOTIP);
+        ListView_SetBkColor(g_libraryList, RGB(22, 28, 36));
+        ListView_SetTextBkColor(g_libraryList, RGB(22, 28, 36));
+        ListView_SetTextColor(g_libraryList, RGB(229, 235, 242));
         HWND previousButton = makeUiControl(hwnd, 0, L"BUTTON", L"← НАЗАД",
             BS_OWNERDRAW | WS_TABSTOP, ID_LIBRARY_PREV, g_fontSmall);
         HWND nextButton = makeUiControl(hwnd, 0, L"BUTTON", L"ДАЛЕЕ →",
@@ -1154,9 +1168,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             BS_OWNERDRAW | WS_TABSTOP, ID_LIBRARY_ADD, g_fontBody);
         g_libraryInfo = makeLabel(hwnd, L"Изображения ещё не загружены.", ID_LIBRARY_INFO, g_fontBody);
         g_librarySelected = makeLabel(hwnd, L"Выбрано: 0", ID_LIBRARY_SELECTED, g_fontSmall);
-        g_libraryStatus = makeLabel(hwnd,
+        g_libraryStatus = makeUiControl(hwnd, WS_EX_TRANSPARENT, L"STATIC",
             L"УКАЖИ ПАПКУ ДАТАСЕТА\n\nПример: D:\\PULSE\\lucid-dataset\n\nЕсли внутри есть train, браузер откроет его автоматически. Встроенный каталог кода не содержит сами фотографии: большие наборы хранятся отдельно, чтобы не раздувать EXE.",
-            ID_LIBRARY_STATUS, g_fontSmall);
+            SS_LEFT | SS_NOPREFIX, ID_LIBRARY_STATUS, g_fontSmall);
 
         (void)brand; (void)subtitle; (void)dataTitle; (void)dataHint;
         (void)trainTitle; (void)epochLabel; (void)patchLabel; (void)logTitle;
