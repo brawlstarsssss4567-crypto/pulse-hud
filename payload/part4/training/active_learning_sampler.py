@@ -1,0 +1,178 @@
+"""Prioritized replay sampler for PULSE x2 training."""
+from __future__ import annotations
+
+import math
+from typing import Iterator
+
+import torch
+from torch.utils.data import Sampler
+
+
+class ActiveLearningReplaySampler(Sampler[int]):
+    """Visit every training tile once, then replay a small hard-example subset.
+
+    The base permutation guarantees full epoch coverage. Extra replay draws are
+    sampled with replacement from an EMA of per-tile training MSE. All state is
+    CPU-resident and checkpointable; no validation/test metric enters sampling.
+    """
+
+    STATE_SCHEMA_VERSION = 1
+
+    def __init__(
+        self,
+        dataset_size: int,
+        *,
+        replay_fraction: float = 0.10,
+        warmup_epochs: int = 2,
+        ema_decay: float = 0.90,
+        difficulty_power: float = 1.0,
+        generator: torch.Generator | None = None,
+    ) -> None:
+        if isinstance(dataset_size, bool) or not isinstance(dataset_size, int) or dataset_size < 1:
+            raise ValueError("dataset_size must be a positive integer.")
+        if not math.isfinite(float(replay_fraction)) or not 0.0 <= replay_fraction <= 1.0:
+            raise ValueError("replay_fraction must be between 0 and 1.")
+        if isinstance(warmup_epochs, bool) or not isinstance(warmup_epochs, int) or warmup_epochs < 0:
+            raise ValueError("warmup_epochs must be a non-negative integer.")
+        if not math.isfinite(float(ema_decay)) or not 0.0 <= ema_decay < 1.0:
+            raise ValueError("ema_decay must be in [0, 1).")
+        if not math.isfinite(float(difficulty_power)) or not 0.0 < difficulty_power <= 4.0:
+            raise ValueError("difficulty_power must be in (0, 4].")
+
+        self.dataset_size = dataset_size
+        self.replay_fraction = float(replay_fraction)
+        self.warmup_epochs = warmup_epochs
+        self.ema_decay = float(ema_decay)
+        self.difficulty_power = float(difficulty_power)
+        self.generator = generator
+        self.current_epoch = 0
+        self.difficulty_ema = torch.zeros(dataset_size, dtype=torch.float32)
+        self.observed = torch.zeros(dataset_size, dtype=torch.bool)
+        self.last_epoch_stats: dict[str, int | float | bool] = {}
+
+    @property
+    def config(self) -> dict[str, int | float]:
+        return {
+            "replay_fraction": self.replay_fraction,
+            "warmup_epochs": self.warmup_epochs,
+            "ema_decay": self.ema_decay,
+            "difficulty_power": self.difficulty_power,
+        }
+
+    def set_epoch(self, epoch: int) -> None:
+        if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 1:
+            raise ValueError("epoch must be a positive integer.")
+        self.current_epoch = epoch
+
+    @property
+    def replay_enabled(self) -> bool:
+        return self.current_epoch > self.warmup_epochs and self.replay_fraction > 0.0
+
+    @property
+    def replay_count(self) -> int:
+        if not self.replay_enabled:
+            return 0
+        return max(1, int(round(self.dataset_size * self.replay_fraction)))
+
+    def __len__(self) -> int:
+        return self.dataset_size + self.replay_count
+
+    def _sampling_probabilities(self) -> torch.Tensor:
+        if bool(self.observed.any()):
+            fallback = self.difficulty_ema[self.observed].mean().clamp_min(1e-12)
+        else:
+            fallback = torch.tensor(1.0, dtype=torch.float32)
+        scores = self.difficulty_ema.clone()
+        scores[~self.observed] = fallback
+        scores = scores.clamp_min(float(fallback) * 0.05)
+        weights = scores.pow(self.difficulty_power)
+        if not torch.isfinite(weights).all() or float(weights.sum()) <= 0.0:
+            return torch.full((self.dataset_size,), 1.0 / self.dataset_size, dtype=torch.float32)
+        return weights / weights.sum()
+
+    def __iter__(self) -> Iterator[int]:
+        base = torch.randperm(self.dataset_size, generator=self.generator)
+        replay_count = self.replay_count
+        if replay_count:
+            probabilities = self._sampling_probabilities()
+            replay = torch.multinomial(
+                probabilities,
+                replay_count,
+                replacement=True,
+                generator=self.generator,
+            )
+            indices = torch.cat((base, replay))
+            order = torch.randperm(indices.numel(), generator=self.generator)
+            indices = indices[order]
+        else:
+            indices = base
+        self.last_epoch_stats = {
+            "epoch": self.current_epoch,
+            "dataset_size": self.dataset_size,
+            "draw_count": int(indices.numel()),
+            "replay_draw_count": replay_count,
+            "observed_samples_before_epoch": int(self.observed.sum().item()),
+            "replay_enabled": bool(replay_count),
+        }
+        return iter(indices.tolist())
+
+    @torch.no_grad()
+    def update(self, indices: torch.Tensor, per_sample_mse: torch.Tensor) -> None:
+        """Update per-tile difficulty from this batch's detached per-sample MSE."""
+        indices = torch.as_tensor(indices, dtype=torch.long, device="cpu").reshape(-1)
+        errors = torch.as_tensor(per_sample_mse, dtype=torch.float32, device="cpu").reshape(-1)
+        if indices.numel() != errors.numel():
+            raise ValueError("indices and per_sample_mse must contain the same number of items.")
+        if indices.numel() == 0:
+            return
+        if int(indices.min()) < 0 or int(indices.max()) >= self.dataset_size:
+            raise ValueError("sample index is outside the training dataset.")
+        if not torch.isfinite(errors).all() or bool((errors < 0).any()):
+            raise ValueError("per_sample_mse values must be finite and non-negative.")
+
+        unique, inverse = torch.unique(indices, sorted=True, return_inverse=True)
+        sums = torch.zeros(unique.numel(), dtype=torch.float32)
+        counts = torch.zeros(unique.numel(), dtype=torch.float32)
+        sums.scatter_add_(0, inverse, errors)
+        counts.scatter_add_(0, inverse, torch.ones_like(errors))
+        batch_means = sums / counts.clamp_min(1.0)
+
+        previously_observed = self.observed[unique]
+        previous = self.difficulty_ema[unique]
+        updated = torch.where(
+            previously_observed,
+            previous * self.ema_decay + batch_means * (1.0 - self.ema_decay),
+            batch_means,
+        )
+        self.difficulty_ema[unique] = updated
+        self.observed[unique] = True
+
+    def state_dict(self) -> dict[str, object]:
+        return {
+            "schema_version": self.STATE_SCHEMA_VERSION,
+            "dataset_size": self.dataset_size,
+            "config": self.config,
+            "current_epoch": self.current_epoch,
+            "difficulty_ema": self.difficulty_ema.clone(),
+            "observed": self.observed.clone(),
+        }
+
+    def load_state_dict(self, state: dict[str, object]) -> None:
+        if not isinstance(state, dict) or state.get("schema_version") != self.STATE_SCHEMA_VERSION:
+            raise ValueError("Unsupported active-learning sampler checkpoint schema.")
+        if state.get("dataset_size") != self.dataset_size:
+            raise ValueError("Active-learning sampler checkpoint dataset size does not match.")
+        if state.get("config") != self.config:
+            raise ValueError("Active-learning sampler checkpoint configuration does not match.")
+        scores = torch.as_tensor(state.get("difficulty_ema"), dtype=torch.float32, device="cpu")
+        observed = torch.as_tensor(state.get("observed"), dtype=torch.bool, device="cpu")
+        if scores.shape != (self.dataset_size,) or observed.shape != (self.dataset_size,):
+            raise ValueError("Active-learning sampler checkpoint tensors have invalid shapes.")
+        if not torch.isfinite(scores).all() or bool((scores < 0).any()):
+            raise ValueError("Active-learning sampler checkpoint contains invalid scores.")
+        epoch = state.get("current_epoch", 0)
+        if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
+            raise ValueError("Active-learning sampler checkpoint epoch is invalid.")
+        self.difficulty_ema.copy_(scores)
+        self.observed.copy_(observed)
+        self.current_epoch = epoch
