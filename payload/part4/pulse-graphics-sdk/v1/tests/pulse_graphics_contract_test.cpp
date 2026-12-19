@@ -87,7 +87,7 @@ int main() {
     assert(validateFramePacket(bad).reason == std::string("normal-dimensions-mismatch"));
     bad = packet;
     bad.hasMotionVectors = false;
-    assert(validateFramePacket(bad).reason == std::string("reverse-motion-requires-motion"));
+    assert(validateFramePacket(bad).reason == std::string("bidirectional-motion-requires-frame-pair"));
     bad = packet;
     bad.hasDepth = false;
     assert(validateFramePacket(bad).reason == std::string("motion-requires-depth"));
