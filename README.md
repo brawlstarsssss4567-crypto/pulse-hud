@@ -9,7 +9,7 @@ All four parts are being developed and validated as one coordinated update. The 
 1. **Core, telemetry and Device Profile** — implemented and verified by a successful internal Android build.
 2. **Device Bridge and Black Hole Overlay** — internal CI passed: all tests, Android debug compilation and packaged native/API verification are green. Physical-device validation remains.
 3. **Gaming Engine** — implemented and internally CI-verified: consent-aware game recognition, persistent foreground/game-session state, six user modes and a thermal guard for PULSE HUD scheduling. Physical-device validation remains.
-4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. Latest completed internal Android verification passed in run `50481995859`. PULSE x2 has completed only a 128-tile/1-epoch CPU pilot: +0.01585 dB PSNR and +0.000839 SSIM on the deployed Android 64×64 tile path. The strict production quality gate is not met; full GPU training, owner-key signing and physical-device validation remain pending.
+4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. Latest completed internal Android verification passed in run `50482890685`. PULSE x2 has completed only a 128-tile/1-epoch CPU pilot: +0.01585 dB PSNR and +0.000839 SSIM on the deployed Android 64×64 tile path. The strict production quality gate is not met; full GPU training, owner-key signing and physical-device validation remain pending.
 
 ## Source and migration architecture
 
@@ -59,7 +59,7 @@ Internal verification:
 - Added native graphics modes and persisted user feature preferences through the existing native bridge. Preferences do not activate rendering without an integrated renderer.
 - Added spatial Catmull-Rom reconstruction, temporal reprojection/depth rejection, depth-aware denoising, bidirectional motion-vector interpolation, screen-space AO and approximate screen-space reflection shader prototypes.
 - Added Unity and Unreal integration boundary examples. The renderer remains responsible for render-graph resources, barriers, descriptors, synchronization and presentation.
-- Added Java, C++ and JavaScript contract tests plus GLSL compilation to internal CI. Internal Android verification run `50481995859` passed, including APK/DEX verification.
+- Added Java, C++ and JavaScript contract tests plus GLSL compilation to internal CI. Internal Android verification run `50482890685` passed, including APK/DEX verification.
 - Added a reproducible CC0 LUCID data pipeline, deterministic mobile 128×128 training crops, resumable CUDA training, independent tiled benchmark matching the Android 64×64 input/128×128 output ABI, ONNX CPU parity, unique-sample audit gates and owner-pinned P-256 signing.
 - Latest CPU pilot (128 unique tiles, 1 epoch, 136 held-out scenes): +0.01585 dB global PSNR and +0.000839 mean SSIM versus bicubic; ONNX parity max error ~2.38×10⁻⁷. The gate correctly reports `INSUFFICIENT_TRAINING_SCALE`; no signed production model is bundled.
 - Full training requires a real NVIDIA GPU runner plus repository-owned signing secret and public-key fingerprint. See [PULSE x2 GPU runner setup](docs/PULSE-X2-GPU-RUNNER-SETUP.md).
