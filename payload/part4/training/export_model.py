@@ -34,7 +34,7 @@ def main()->None:
     model=PULSEReconstructionNet().cpu().eval()
     model.load_state_dict(torch.load(a.checkpoint,map_location="cpu",weights_only=True),strict=True)
     example=torch.rand(1,3,64,64,dtype=torch.float32); model_path=a.output/"model.onnx"
-    torch.onnx.export(model,example,str(model_path),opset_version=17,input_names=["lr_rgb"],output_names=["sr_rgb"],do_constant_folding=True,dynamo=False)
+    torch.onnx.export(model,example,str(model_path),opset_version=17,input_names=["lr_rgb"],output_names=["sr_rgb"],do_constant_folding=True,)
     graph=onnx.load(str(model_path)); onnx.checker.check_model(graph)
     with torch.no_grad(): reference=model(example).numpy()
     session=ort.InferenceSession(str(model_path),providers=["CPUExecutionProvider"])
@@ -51,8 +51,10 @@ def main()->None:
       "benchmarkDataset":benchmark.get("dataset_provenance",""),"benchmarkImages":gate["images"],
       "benchmarkPulsePsnrDb":benchmark.get("pulse_global_psnr_db"),
       "benchmarkBicubicPsnrDb":benchmark.get("bicubic_global_psnr_db"),
-      "benchmarkGainDb":gate["gain_db"],"qualityGate":gate["status"],
-      "qualityGateMinimumGainDb":gate["minimum_gain_db"],"onnxOpset":17,
+      "benchmarkGainDb":gate["gain_db"],"benchmarkPulseSsim":benchmark.get("pulse_mean_ssim"),
+      "benchmarkBicubicSsim":benchmark.get("bicubic_mean_ssim"),"benchmarkSsimGain":gate["ssim_gain"],
+      "qualityGate":gate["status"],"qualityGateMinimumGainDb":gate["minimum_gain_db"],
+      "qualityGateMinimumSsimGain":gate["minimum_ssim_gain"],"onnxOpset":17,
       "onnxRuntimeParityMaxAbsError":max_error}
     manifest_path=a.output/"manifest.json"
     manifest_path.write_text(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=False)+"\n",encoding="utf-8")

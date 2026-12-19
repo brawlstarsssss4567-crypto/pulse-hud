@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sign a PULSE ONNX manifest with an external P-256 private key."""
 from __future__ import annotations
-import argparse,base64,hashlib,json,os
+import argparse,base64,hashlib,json,os,math
 from pathlib import Path
 from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -16,8 +16,11 @@ def main()->None:
     manifest_path=model_dir/"manifest.json"; model_path=model_dir/"model.onnx"
     if not manifest_path.is_file() or not model_path.is_file(): p.error("Export the ONNX model and manifest before signing.")
     data=json.loads(manifest_path.read_text(encoding="utf-8"))
-    if data.get("qualityGate")!="PASS" or data.get("benchmarkImages",0)<100 or data.get("benchmarkGainDb",0)<0.05:
-        p.error("Independent benchmark quality gate did not pass; this model cannot be signed.")
+    gain=data.get("benchmarkGainDb"); ssim_gain=data.get("benchmarkSsimGain")
+    if (data.get("qualityGate")!="PASS" or data.get("benchmarkImages",0)<100
+            or not isinstance(gain,(int,float)) or not math.isfinite(gain) or gain<0.05
+            or not isinstance(ssim_gain,(int,float)) or not math.isfinite(ssim_gain) or ssim_gain<0.0):
+        p.error("Independent PSNR/SSIM benchmark quality gate did not pass; this model cannot be signed.")
     if hashlib.sha256(model_path.read_bytes()).hexdigest()!=data.get("sha256") or model_path.stat().st_size!=data.get("modelBytes"):
         p.error("ONNX model hash or size does not match the manifest.")
     key_path.parent.mkdir(parents=True,exist_ok=True)

@@ -229,7 +229,10 @@ public final class PulseGraphicsInferenceRuntime {
             || !m.optString("sha256","").matches("[a-fA-F0-9]{64}")
             || !"PASS".equals(m.optString("qualityGate",""))
             || m.optInt("benchmarkImages",0) < 100
-            || m.optDouble("benchmarkGainDb",-1.0) < 0.05)
+            || !Double.isFinite(m.optDouble("benchmarkGainDb",Double.NaN))
+            || m.optDouble("benchmarkGainDb",-1.0) < 0.05
+            || !Double.isFinite(m.optDouble("benchmarkSsimGain",Double.NaN))
+            || m.optDouble("benchmarkSsimGain",-1.0) < 0.0)
             throw new SecurityException("PULSE model manifest does not match the mobile x2 ABI or independent quality gate.");
         long expected=m.optLong("modelBytes",-1L);
         if(expected<=0 || expected>MAX_MODEL_BYTES) throw new SecurityException("PULSE model size is invalid.");

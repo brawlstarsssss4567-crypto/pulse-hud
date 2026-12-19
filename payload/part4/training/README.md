@@ -29,7 +29,7 @@ The trainer generates 64x64 LR inputs from 128x128 HR patches. Training degradat
 
     python evaluate_paired_sr.py --checkpoint artifacts/best.pt --hr-dir /absolute/path/to/pulse-lucid/val --lr-dir /absolute/path/to/pulse-lucid/benchmark/x2 --dataset-provenance "Phips/lucid-val-512; CC0-1.0; immutable validation revision recorded in lucid_ingestion.json." --output artifacts/lucid_val_metrics.json
 
-The evaluator requires matching relative filenames and exact x2 dimensions. It reports PULSE and bicubic PSNR globally and per image. The current exported network is x2 only; x4 inputs must not be reported as supported.
+The evaluator requires matching relative filenames and exact x2 dimensions. It reports PULSE and bicubic PSNR and SSIM globally and per image. The signing gate requires at least 100 held-out images, a PSNR gain of at least 0.05 dB and no SSIM regression. The current exported network is x2 only; x4 inputs must not be reported as supported.
 
 ## Export and sign
 

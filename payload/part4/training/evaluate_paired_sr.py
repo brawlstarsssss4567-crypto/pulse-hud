@@ -46,6 +46,28 @@ def psnr_from_mse(mse: float) -> float:
     return -10.0 * math.log10(max(float(mse), 1e-12))
 
 
+def ssim_score(prediction, target) -> float:
+    from torch.nn import functional as F
+    channels = prediction.shape[1]
+    coordinates = torch.arange(11, dtype=prediction.dtype, device=prediction.device) - 5
+    gaussian = torch.exp(-(coordinates ** 2) / (2 * 1.5 ** 2))
+    gaussian = gaussian / gaussian.sum()
+    window = (gaussian[:, None] * gaussian[None, :]).view(1, 1, 11, 11)
+    window = window.expand(channels, 1, 11, 11).contiguous()
+    x = F.pad(prediction.clamp(0, 1), (5, 5, 5, 5), mode="reflect")
+    y = F.pad(target.clamp(0, 1), (5, 5, 5, 5), mode="reflect")
+    mu_x = F.conv2d(x, window, groups=channels)
+    mu_y = F.conv2d(y, window, groups=channels)
+    sigma_x = F.conv2d(x * x, window, groups=channels) - mu_x.square()
+    sigma_y = F.conv2d(y * y, window, groups=channels) - mu_y.square()
+    sigma_xy = F.conv2d(x * y, window, groups=channels) - mu_x * mu_y
+    c1, c2 = 0.01 ** 2, 0.03 ** 2
+    score = ((2 * mu_x * mu_y + c1) * (2 * sigma_xy + c2)) / (
+        (mu_x.square() + mu_y.square() + c1) * (sigma_x + sigma_y + c2)
+    )
+    return float(score.mean().item())
+
+
 def psnr(prediction, target) -> float:
     from torch.nn import functional as F
 
@@ -124,11 +146,16 @@ def evaluate(
             total_pixels += image_pixels
             pulse_psnr = psnr_from_mse(pulse_mse)
             bicubic_psnr = psnr_from_mse(bicubic_mse)
+            pulse_ssim = ssim_score(prediction, target)
+            bicubic_ssim = ssim_score(bicubic, target)
             per_image.append({
                 "image": relative_name,
                 "pulse_psnr_db": pulse_psnr,
                 "bicubic_psnr_db": bicubic_psnr,
                 "gain_db": pulse_psnr - bicubic_psnr,
+                "pulse_ssim": pulse_ssim,
+                "bicubic_ssim": bicubic_ssim,
+                "ssim_gain": pulse_ssim - bicubic_ssim,
             })
 
     if total_pixels == 0:
@@ -146,6 +173,9 @@ def evaluate(
         "pulse_mean_image_psnr_db": sum(x["pulse_psnr_db"] for x in per_image) / len(per_image),
         "bicubic_mean_image_psnr_db": sum(x["bicubic_psnr_db"] for x in per_image) / len(per_image),
         "mean_image_gain_db": sum(x["gain_db"] for x in per_image) / len(per_image),
+        "pulse_mean_ssim": sum(x["pulse_ssim"] for x in per_image) / len(per_image),
+        "bicubic_mean_ssim": sum(x["bicubic_ssim"] for x in per_image) / len(per_image),
+        "mean_ssim_gain": sum(x["ssim_gain"] for x in per_image) / len(per_image),
         "per_image": per_image,
     }
     output.parent.mkdir(parents=True, exist_ok=True)
