@@ -277,7 +277,7 @@ def evaluate_checkpoint(
     })
     metrics["research_quality_gate"] = research_gate
     metrics["release_gate_status"] = "NOT_PROMOTABLE_MISSING_LPIPS_AND_ANDROID_BENCHMARK"
-        source_commit = __import__("os").environ.get("GITHUB_SHA", "LOCAL_UNPINNED")
+    source_commit = __import__("os").environ.get("GITHUB_SHA", "LOCAL_UNPINNED")
     experiment_id = (
         f"pulse-rtx-neural-test-v{MODEL_ARCHITECTURE_VERSION}-"
         f"{checkpoint_hash[:12]}-{metrics['dataset_manifest_sha256'][:12]}-{source_commit[:7]}"
