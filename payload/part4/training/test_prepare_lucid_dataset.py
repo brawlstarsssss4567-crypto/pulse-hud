@@ -80,6 +80,20 @@ class PrepareLucidDatasetTests(unittest.TestCase):
                 with Image.open(path) as image:
                     self.assertEqual(image.size,(128,128))
 
+    def test_full_gpu_profile_preserves_256px_tiles_for_epoch_random_crops(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); mapping=self.fixture(root)
+            def download(**kw): return str(mapping[(kw["repo_id"],kw["filename"])])
+            out=root/"dataset"
+            prepare_lucid_dataset(
+                out,api=FakeApi(),download=download,max_train_images=2,train_crop_size=0
+            )
+            train_files=sorted((out/"train").rglob("*.png"))
+            self.assertEqual(len(train_files),2)
+            for path in train_files:
+                with Image.open(path) as image:
+                    self.assertEqual(image.size,(256,256))
+
     def test_processed_archive_is_removed_from_explicit_cache(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); mapping=self.fixture(root)
