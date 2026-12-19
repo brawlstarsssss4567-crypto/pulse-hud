@@ -38,10 +38,10 @@ await writeLines("www/js/device/native-bridge.js", [
   "}"
 ]);
 // Resolve the bridge independently of the exact imports used by the Astra/Part 1–3 source.
-await replaceRegex("www/js/native-controls.js", /^/, "import { resolveNativePlugin, getNativeBridgeStatus } from './device/native-bridge.js';\\n");
+await replaceRegex("www/js/native-controls.js", /^/, "import { resolveNativePlugin, getNativeBridgeStatus } from './device/native-bridge.js';\n");
 await replaceRegex("www/js/native-controls.js",
-  /const capacitor = globalThis\\.Capacitor;\\s*(?:const|let) native = [\\s\\S]*?;/,
-  "const capacitor = globalThis.Capacitor;\\nlet native = resolveNativePlugin('PulseTelemetry', capacitor);\\nconst nativeBridgeStatus = getNativeBridgeStatus('PulseTelemetry', capacitor);\\nconst refreshNativeBridge = () => { native = resolveNativePlugin('PulseTelemetry', globalThis.Capacitor); return native; };\\nwindow.addEventListener('focus', refreshNativeBridge);\\nwindow.addEventListener('pageshow', refreshNativeBridge);"
+  /const capacitor = globalThis\.Capacitor;\s*(?:const|let) native = [\s\S]*?;/,
+  "const capacitor = globalThis.Capacitor;\nlet native = resolveNativePlugin('PulseTelemetry', capacitor);\nconst nativeBridgeStatus = getNativeBridgeStatus('PulseTelemetry', capacitor);\nconst refreshNativeBridge = () => { native = resolveNativePlugin('PulseTelemetry', globalThis.Capacitor); return native; };\nwindow.addEventListener('focus', refreshNativeBridge);\nwindow.addEventListener('pageshow', refreshNativeBridge);"
 );
 await replaceOnce("www/js/native-controls.js",
   "  window.PulseGraphicsNative = Object.freeze({\n    getCapabilities: () => native.getGraphicsCapabilities(),\n    getState: () => native.getGraphicsState(),\n    setMode: options => native.setGraphicsMode(options),\n    getModelState: () => native.getGraphicsModelState(),\n    loadModel: () => native.loadGraphicsModel(),\n    unloadModel: () => native.unloadGraphicsModel()\n  });",
