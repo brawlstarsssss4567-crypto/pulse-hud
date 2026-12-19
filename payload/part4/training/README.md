@@ -50,8 +50,15 @@ Export requires the independent paired benchmark. The model must beat bicubic by
 
 ## Full GPU training workflow
 
-The Actions workflow keeps its small CPU smoke profile for regression checks. A full run must be started manually with profile `full_gpu` and a configured GPU runner label. The standard runner used for CI is CPU-only; the full profile refuses to train unless CUDA is visible.
+The Actions workflow keeps its small CPU smoke profile for regression checks. To run the full profile without merging this branch into `main`, open the existing **PULSE Black Hole — Internal Four-Part Update Verification** workflow, select branch `pulse-black-hole-foundation`, and choose `full_gpu`. That workflow calls this training workflow as a reusable workflow, then downloads the signed training artifact and performs an internal Android build with the model assets included. The APK remains in the runner and is not published or uploaded.
 
-For a GitHub-hosted T4 larger runner, GitHub documents 4 vCPUs, 28 GB RAM, 16 GB VRAM and 176 GB SSD. Larger runners require a GitHub Team or Enterprise organization and billing. A self-hosted Linux GPU runner can also be selected by its configured runner label. The full workflow uses all 146 training shards, a 128x128 crop per tile, 20 epochs, batch size 32 and CUDA AMP. It fails closed if CUDA is unavailable, the free-disk reserve is too small, the independent quality gate does not pass, or the owner-held signing key secret is missing.
+A full run requires a configured GPU runner label. A GitHub-hosted T4 larger runner has 4 vCPUs, 28 GB RAM, 16 GB VRAM and 176 GB SSD; GitHub larger runners require an eligible Team or Enterprise organization and billing. A self-hosted Linux GPU runner can also be selected by its configured label. The full profile uses all 146 training shards, one 128x128 crop per tile, 20 epochs, batch size 32 and CUDA AMP. It fails closed if CUDA is unavailable, free disk is insufficient, the independent quality gate does not pass, or the owner-held signing key secret is missing.
 
-The full profile caches only the best and last training checkpoints between runs so it can resume from a completed epoch. It does not cache or upload the raw dataset. The private key remains in the owner-managed `PULSE_MODEL_SIGNING_KEY_B64` Actions secret and is never placed in the repository or artifacts.
+Before starting the full run, create an owner-held P-256 key outside the repository:
+
+    openssl ecparam -name prime256v1 -genkey -noout -out pulse-x2-signing-key.pem
+    base64 -w 0 pulse-x2-signing-key.pem
+
+Store the base64 output as the repository Actions secret `PULSE_MODEL_SIGNING_KEY_B64`. Keep the original PEM secure and never commit or upload it. The workflow signs only after the benchmark passes; it checks the ONNX hash, manifest signature and model package before including it in the internal APK.
+
+The full profile caches only the best and last training checkpoints between runs so it can resume from a completed epoch. It does not cache or upload the raw dataset.
