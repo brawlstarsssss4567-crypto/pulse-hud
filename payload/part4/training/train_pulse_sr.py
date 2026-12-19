@@ -128,9 +128,10 @@ def main() -> None:
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = choose_device(args.device)
+    args.output.mkdir(parents=True, exist_ok=True)
     audit = audit_dataset(args.data, args.dataset_provenance)
     (args.output / "dataset_audit.json").write_text(
-        json.dumps(audit, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     train_data = HighResolutionPatches(args.data / "train", training=True)
     val_data = HighResolutionPatches(args.data / "val", training=False)
@@ -139,7 +140,6 @@ def main() -> None:
 
     model = PULSEReconstructionNet().to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-5)
-    args.output.mkdir(parents=True, exist_ok=True)
     best_psnr = float("-inf")
     history = []
 
