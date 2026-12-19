@@ -37,6 +37,20 @@ After preparing the audited CC0 dataset once, run the launcher from the reposito
 
     python .\payload\part4\training\run_local_training.py --data "D:\PULSE\lucid-dataset" --epochs 40
 
+For a fresh local environment, install only what the selected task needs. If the dataset must be prepared on this laptop:
+
+    python -m pip install -r .\payload\part4\training\requirements-local-data-preparation.txt
+
+For the local training process, install the CUDA-enabled PyTorch wheel used by the repository GPU workflow, then the small training dependencies:
+
+    python -m pip install --index-url https://download.pytorch.org/whl/cu128 "torch==2.8.0"
+    python -m pip install -r .\payload\part4\training\requirements-local-training.txt
+
+The local-training requirements contain only NumPy and Pillow; they intentionally omit ONNX Runtime, ONNX, cryptography and the Hugging Face downloader. Those are not needed after the audited dataset is already prepared. When a compatible CUDA PyTorch environment already exists, do not reinstall it.
+
+
+    python .\payload\part4\training\run_local_training.py --data "D:\PULSE\lucid-dataset" --epochs 40
+
 The launcher uses only the dataset directory you point it at; it does not download media, install packages, create a second Python environment, or contact a cloud GPU. It verifies the CC0 provenance manifest and required folders before starting. Checkpoints and metrics default to %LOCALAPPDATA%\PULSE\training\x2, outside the Git repository, and an existing last_training_state.pt is resumed automatically. Use --fresh to start a new run in the same output directory, or --allow-cpu for a slow CPU-only functional run.
 
 The launcher reads the actual CUDA-visible VRAM and chooses a conservative profile. On a 4 GB RTX 3050 Laptop GPU it selects batch size 1, gradient accumulation 8, CUDA AMP and activation checkpointing. That is a starting profile, not a promise that every driver/PyTorch combination fits; the script stops with an actionable diagnostic when CUDA is not visible. The installed PyTorch build must be CUDA-enabled and compatible with the NVIDIA driver. The repository GPU workflow currently tests PyTorch 2.8.0 / CUDA 12.8 wheels.

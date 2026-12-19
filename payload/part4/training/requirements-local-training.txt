@@ -1,0 +1,4 @@
+# Local PULSE x2 training after an audited dataset is already prepared.
+# Install CUDA-enabled PyTorch separately from the official wheel index (see README.md).
+numpy>=1.26,<2.0
+Pillow>=10.0

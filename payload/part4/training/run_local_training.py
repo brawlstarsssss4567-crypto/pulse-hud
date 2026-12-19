@@ -196,16 +196,18 @@ def main() -> int:
     try:
         import torch
     except ImportError:
-        parser.error(
-            "PyTorch is missing. Install the training requirements in your existing environment first; "
-            "the launcher will not create a duplicate environment or download packages."
-        )
+        print("PyTorch is missing. In the existing Python environment, install:", file=sys.stderr)
+        print('  python -m pip install --index-url https://download.pytorch.org/whl/cu128 "torch==2.8.0"', file=sys.stderr)
+        print("  python -m pip install -r payload/part4/training/requirements-local-training.txt", file=sys.stderr)
+        print("The launcher will not create a duplicate environment or download packages.", file=sys.stderr)
+        return 2
 
     cuda_available = bool(torch.cuda.is_available())
     if not cuda_available and not args.allow_cpu:
         print("CUDA is not available in this Python environment.", file=sys.stderr)
         print("Check nvidia-smi and install a CUDA-enabled PyTorch build compatible with your NVIDIA driver.", file=sys.stderr)
         print("The repository CI uses PyTorch 2.8.0 with the CUDA 12.8 wheel as its tested GPU baseline.", file=sys.stderr)
+        print('Install in this same Python environment with: python -m pip install --index-url https://download.pytorch.org/whl/cu128 "torch==2.8.0"', file=sys.stderr)
         print("Use --allow-cpu only for a slow functional run; no cloud GPU is used.", file=sys.stderr)
         return 2
 
