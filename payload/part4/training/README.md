@@ -59,6 +59,8 @@ Prepare frames by whole source video so no source video crosses train/validation
 
 The extractor writes separate train/<source-id>/ and val/<source-id>/ frame folders, a source-video SHA-256 manifest and attribution records. It rejects duplicate source bytes, duplicate basenames, unregistered files, unconfirmed training rights and source IDs shared across splits. Keep original videos and extracted frames outside Git.
 
+Training supports automatic CUDA AMP and exact dataset-bound resume from last_training_state.pt. For long GPU runs, AMP is enabled by default on CUDA; resume with the same --epochs and exact audited dataset using --resume artifacts/framegen/last_training_state.pt. Checkpoints include optimizer, scheduler, scaler, best validation weights, and Python/NumPy/PyTorch/DataLoader RNG states. Resume is refused when the dataset audit hash or AMP mode changes.
+
 Train the experimental midpoint model:
 
     python train_pulse_framegen.py --data /absolute/path/to/pulse-video-frames --output artifacts/framegen --epochs 40 --batch-size 8 --patch-size 128 --dataset-provenance 'Reviewed source videos; training rights and attribution recorded in dataset_sources.json.'

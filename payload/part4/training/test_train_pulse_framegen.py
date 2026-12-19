@@ -123,6 +123,8 @@ class FrameGenerationDatasetTests(unittest.TestCase):
                 "--batch-size", "2",
                 "--patch-size", "32",
                 "--num-workers", "0",
+                "--max-train-triplets", "4",
+                "--max-validation-triplets", "4",
                 "--device", "cpu",
                 "--dataset-provenance",
                 "Original synthetic fixture frames; rights and source manifest declared for smoke testing.",
@@ -158,6 +160,39 @@ class FrameGenerationDatasetTests(unittest.TestCase):
                 still_frame.save(frame_path)
             with self.assertRaisesRegex(RuntimeError, "at least 16 unique frames"):
                 audit_video_sources(root, "Licensed video sources with training rights confirmed.")
+
+    def test_resume_restores_optimizer_and_continues_remaining_epochs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            output = root / "resume-output"
+            common = [
+                "train_pulse_framegen.py",
+                "--data", str(root),
+                "--output", str(output),
+                "--epochs", "2",
+                "--batch-size", "2",
+                "--patch-size", "32",
+                "--num-workers", "0",
+                "--max-train-triplets", "4",
+                "--max-validation-triplets", "4",
+                "--device", "cpu",
+                "--seed", "20261219",
+                "--dataset-provenance",
+                "Original synthetic fixture frames; rights and source manifest declared for smoke testing.",
+            ]
+            with patch("sys.argv", common + ["--max-epochs-this-run", "1"]):
+                main()
+            checkpoint_path = output / "last_training_state.pt"
+            checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+            self.assertEqual(checkpoint["epoch"], 1)
+            self.assertEqual(checkpoint["epochs_planned"], 2)
+            with patch("sys.argv", common + ["--resume", str(checkpoint_path)]):
+                main()
+            report = json.loads((output / "training_metrics.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["epochs"], 2)
+            self.assertEqual(len(report["history"]), 2)
+            self.assertFalse(report["amp_enabled"])
 
     def test_rejects_source_group_overlap(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

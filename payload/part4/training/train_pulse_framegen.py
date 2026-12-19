@@ -251,6 +251,11 @@ def main() -> None:
     parser.add_argument("--max-train-triplets", type=int, default=0)
     parser.add_argument("--max-validation-triplets", type=int, default=0)
     parser.add_argument("--device", default="auto")
+    parser.add_argument("--amp", action=argparse.BooleanOptionalAction, default=None,
+                        help="Use CUDA mixed precision (default: enabled only on CUDA).")
+    parser.add_argument("--resume", type=Path, help="Resume from a last_training_state.pt checkpoint.")
+    parser.add_argument("--max-epochs-this-run", type=int, default=0,
+                        help="Optional interruption-test/batch-run limit; 0 trains all remaining epochs.")
     parser.add_argument("--seed", type=int, default=20261219)
     parser.add_argument("--dataset-provenance", required=True)
     args = parser.parse_args()
@@ -258,6 +263,8 @@ def main() -> None:
         parser.error("epochs, batch-size and learning-rate must be positive; workers cannot be negative")
     if args.patch_size < 32 or args.patch_size % 8 or args.max_train_triplets < 0 or args.max_validation_triplets < 0:
         parser.error("patch-size must be >=32 and divisible by 8; triplet limits cannot be negative")
+    if args.max_epochs_this_run < 0:
+        parser.error("max-epochs-this-run cannot be negative")
     if len(args.dataset_provenance.strip()) < 12:
         parser.error("dataset-provenance must identify the source and training rights")
 
@@ -265,6 +272,10 @@ def main() -> None:
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = choose_device(args.device)
+    use_amp = device.type == "cuda" if args.amp is None else bool(args.amp)
+    if use_amp and device.type != "cuda":
+        parser.error("AMP is supported only on CUDA devices.")
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
     audit = audit_video_sources(args.data, args.dataset_provenance)
     audit_path = args.output / "dataset_audit.json"
     args.output.mkdir(parents=True, exist_ok=True)
@@ -300,17 +311,79 @@ def main() -> None:
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=args.epochs, eta_min=args.learning_rate * 0.10
     )
-    # Keep the exact, known-safe linear-blend checkpoint as the minimum
-    # quality floor. Training may replace it only when held-out validation
-    # proves a strict improvement.
-    baseline_metrics = validate(model, val_loader, device)
-    best_psnr = float(baseline_metrics["pulse_psnr_db"])
-    best_checkpoint_source = "linear_blend_baseline"
-    baseline_state = {key: value.detach().cpu() for key, value in model.state_dict().items()}
-    atomic_torch_save(baseline_state, args.output / "best.pt")
-    history: list[dict[str, Any]] = []
+    baseline_metrics: dict[str, float]
+    best_psnr: float
+    best_checkpoint_source: str
+    history: list[dict[str, Any]]
+    start_epoch = 1
 
-    for epoch in range(1, args.epochs + 1):
+    def snapshot_rng() -> dict[str, Any]:
+        state: dict[str, Any] = {
+            "python": random.getstate(),
+            "numpy": np.random.get_state(),
+            "torch": torch.get_rng_state(),
+            "loader_generator": generator.get_state(),
+        }
+        if device.type == "cuda":
+            state["cuda"] = torch.cuda.get_rng_state_all()
+        return state
+
+    if args.resume is not None:
+        if not args.resume.is_file():
+            raise RuntimeError(f"Resume checkpoint does not exist: {args.resume}")
+        checkpoint = torch.load(args.resume, map_location="cpu", weights_only=False)
+        if not isinstance(checkpoint, dict) or checkpoint.get("schema_version") != 2:
+            raise RuntimeError("Resume checkpoint schema is unsupported; expected schema_version=2.")
+        if checkpoint.get("dataset_audit_sha256") != audit_hash:
+            raise RuntimeError("Resume checkpoint dataset audit hash does not match the current dataset.")
+        if checkpoint.get("epochs_planned") != args.epochs:
+            raise RuntimeError("Resume checkpoint epochs_planned must match --epochs.")
+        if bool(checkpoint.get("amp_enabled", False)) != use_amp:
+            raise RuntimeError("Resume checkpoint AMP mode must match the current training run.")
+        completed_epoch = int(checkpoint.get("epoch", 0))
+        if completed_epoch < 1 or completed_epoch >= args.epochs:
+            raise RuntimeError("Resume checkpoint has no remaining epochs to train.")
+        model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+        optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        scheduler.load_state_dict(checkpoint["scheduler_state_dict"])
+        if use_amp:
+            if not checkpoint.get("scaler_state_dict"):
+                raise RuntimeError("AMP resume requires the saved GradScaler state.")
+            scaler.load_state_dict(checkpoint["scaler_state_dict"])
+        baseline_metrics = checkpoint["baseline_validation_metrics"]
+        best_psnr = float(checkpoint["best_validation_psnr_db"])
+        best_checkpoint_source = str(checkpoint["best_checkpoint_source"])
+        history = list(checkpoint["history"])
+        best_state = checkpoint["best_model_state_dict"]
+        atomic_torch_save(best_state, args.output / "best.pt")
+        rng_state = checkpoint.get("rng_state")
+        if not isinstance(rng_state, dict):
+            raise RuntimeError("Resume checkpoint does not contain deterministic RNG state.")
+        random.setstate(rng_state["python"])
+        np.random.set_state(rng_state["numpy"])
+        torch.set_rng_state(rng_state["torch"])
+        generator.set_state(rng_state["loader_generator"])
+        if device.type == "cuda":
+            if "cuda" not in rng_state:
+                raise RuntimeError("CUDA resume checkpoint is missing CUDA RNG states.")
+            torch.cuda.set_rng_state_all(rng_state["cuda"])
+        start_epoch = completed_epoch + 1
+    else:
+        # Keep the exact, known-safe linear-blend checkpoint as the minimum
+        # quality floor. Training may replace it only when held-out validation
+        # proves a strict improvement.
+        baseline_metrics = validate(model, val_loader, device)
+        best_psnr = float(baseline_metrics["pulse_psnr_db"])
+        best_checkpoint_source = "linear_blend_baseline"
+        best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+        atomic_torch_save(best_state, args.output / "best.pt")
+        history = []
+
+    stop_epoch = args.epochs
+    if args.max_epochs_this_run:
+        stop_epoch = min(args.epochs, start_epoch + args.max_epochs_this_run - 1)
+
+    for epoch in range(start_epoch, stop_epoch + 1):
         model.train()
         train_loss_total = 0.0
         samples_seen = 0
@@ -319,15 +392,18 @@ def main() -> None:
             target = target.to(device, non_blocking=device.type == "cuda")
             frame2 = frame2.to(device, non_blocking=device.type == "cuda")
             optimizer.zero_grad(set_to_none=True)
-            prediction = model(frame0, frame2)
-            loss = (
-                F.l1_loss(prediction, target)
-                + 6.0 * F.mse_loss(prediction, target)
-                + 0.04 * edge_loss(prediction, target)
-            )
-            loss.backward()
+            with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
+                prediction = model(frame0, frame2)
+                loss = (
+                    F.l1_loss(prediction, target)
+                    + 6.0 * F.mse_loss(prediction, target)
+                    + 0.04 * edge_loss(prediction, target)
+                )
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
             nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-            optimizer.step()
+            scaler.step(optimizer)
+            scaler.update()
             batch_size = int(target.shape[0])
             train_loss_total += float(loss.detach().item()) * batch_size
             samples_seen += batch_size
@@ -341,20 +417,26 @@ def main() -> None:
         if metrics["pulse_psnr_db"] > best_psnr:
             best_psnr = metrics["pulse_psnr_db"]
             best_checkpoint_source = f"trained_epoch_{epoch}"
-            state = {key: value.detach().cpu() for key, value in model.state_dict().items()}
-            atomic_torch_save(state, args.output / "best.pt")
+            best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+            atomic_torch_save(best_state, args.output / "best.pt")
         scheduler.step()
 
         resume_state = {
-            "schema_version": 1,
+            "schema_version": 2,
             "epoch": epoch,
             "epochs_planned": args.epochs,
             "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
+            "best_model_state_dict": best_state,
             "optimizer_state_dict": optimizer.state_dict(),
             "scheduler_state_dict": scheduler.state_dict(),
+            "scaler_state_dict": scaler.state_dict(),
+            "amp_enabled": use_amp,
+            "baseline_validation_metrics": baseline_metrics,
             "best_validation_psnr_db": best_psnr,
+            "best_checkpoint_source": best_checkpoint_source,
             "dataset_audit_sha256": audit_hash,
             "history": history,
+            "rng_state": snapshot_rng(),
         }
         atomic_torch_save(resume_state, args.output / "last_training_state.pt")
         report = {
@@ -370,6 +452,8 @@ def main() -> None:
             "epochs": epoch,
             "epochs_planned": args.epochs,
             "device": str(device),
+            "amp_enabled": use_amp,
+            "resume_checkpoint": str(args.resume) if args.resume is not None else None,
             "baseline_validation_metrics": baseline_metrics,
             "best_validation_psnr_db": best_psnr,
             "best_checkpoint_source": best_checkpoint_source,
