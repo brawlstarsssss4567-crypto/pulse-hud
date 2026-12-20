@@ -52,6 +52,16 @@ class AstraSpatialModelTests(unittest.TestCase):
         self.assertIsNotNone(model.output.weight.grad)
         self.assertTrue(torch.isfinite(model.output.weight.grad).all())
 
+    def test_default_backbone_keeps_all_twelve_v4_dense_blocks(self):
+        model = PULSEAstraSpatialReconstructionNet()
+        self.assertEqual(model.architecture_config["groups"], 4)
+        self.assertEqual(model.architecture_config["blocks_per_group"], 3)
+        self.assertEqual(sum(1 for _ in model.groups), 4)
+        self.assertEqual(
+            sum(1 for group in model.groups for layer in group if hasattr(layer, "conv1")),
+            12,
+        )
+
     def test_invalid_input_shape_is_rejected(self):
         model = self.make_model()
         with self.assertRaises(ValueError):
@@ -65,7 +75,12 @@ class AstraSpatialModelTests(unittest.TestCase):
             result = model.forward_with_aux(torch.rand(1, 3, 8, 8))
         weights = result["receptive_field_weights"]
         self.assertEqual(tuple(weights.shape), (1, 3, 1, 1))
-        torch.testing.assert_close(weights.sum(dim=1), torch.ones(1, 1, 1), rtol=1e-6, atol=1e-6)
+        torch.testing.assert_close(
+            weights.sum(dim=1), torch.full((1, 1, 1), 3.0), rtol=1e-6, atol=1e-6
+        )
+        torch.testing.assert_close(
+            weights, torch.ones_like(weights), rtol=1e-6, atol=1e-6
+        )
 
 
 if __name__ == "__main__":
