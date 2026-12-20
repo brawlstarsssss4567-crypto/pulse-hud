@@ -453,15 +453,15 @@ bool pulseRunImageTransformComputeSmokeTest(
 
     // Timestamp queries are optional: their absence must never block image compute.
     functions.createQueryPool = reinterpret_cast<PFN_vkCreateQueryPool>(
-        getDeviceProcAddress(resources.device, "vkCreateQueryPool"));
+        getDeviceProcAddr(resources.device, "vkCreateQueryPool"));
     functions.destroyQueryPool = reinterpret_cast<PFN_vkDestroyQueryPool>(
-        getDeviceProcAddress(resources.device, "vkDestroyQueryPool"));
+        getDeviceProcAddr(resources.device, "vkDestroyQueryPool"));
     functions.cmdResetQueryPool = reinterpret_cast<PFN_vkCmdResetQueryPool>(
-        getDeviceProcAddress(resources.device, "vkCmdResetQueryPool"));
+        getDeviceProcAddr(resources.device, "vkCmdResetQueryPool"));
     functions.cmdWriteTimestamp = reinterpret_cast<PFN_vkCmdWriteTimestamp>(
-        getDeviceProcAddress(resources.device, "vkCmdWriteTimestamp"));
+        getDeviceProcAddr(resources.device, "vkCmdWriteTimestamp"));
     functions.getQueryPoolResults = reinterpret_cast<PFN_vkGetQueryPoolResults>(
-        getDeviceProcAddress(resources.device, "vkGetQueryPoolResults"));
+        getDeviceProcAddr(resources.device, "vkGetQueryPoolResults"));
 
     if (!timestampComputeAndGraphics || queueTimestampValidBits == 0
         || timestampPeriodNs <= 0.0) {
