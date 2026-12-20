@@ -64,6 +64,8 @@ test("Hugging Face provenance is written into the manifest with immutable datase
   assert.equal(manifest.samples[0].source.revision, "b".repeat(40));
   assert.equal(manifest.samples[0].source.license, "cc0-1.0");
   assert.equal(manifest.samples[0].source.shard, "shard-00001.tar");
+  const committedPaths = state.trees[0].tree.map(entry => entry.path);
+  assert.ok(committedPaths.every(filePath => filePath.startsWith("payload/part4/training/huggingface-inbox/")));
 });
 
 test("Hugging Face images without CC0 license are rejected before GitHub writes", async () => {
