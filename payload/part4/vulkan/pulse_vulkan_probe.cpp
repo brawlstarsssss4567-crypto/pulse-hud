@@ -5,6 +5,7 @@
 #include <jni.h>
 
 #include <dlfcn.h>
+#include <cmath>
 #include <cstdint>
 #include <iomanip>
 #include <sstream>
@@ -276,7 +277,9 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
             selectedQueueFamilyIndex = computeQueueFamilyIndex;
             selectedDeviceVersion = properties.apiVersion;
             selectedQueueTimestampValidBits = queues[computeQueueFamilyIndex].timestampValidBits;
-            selectedTimestampPeriodNs = static_cast<double>(properties.limits.timestampPeriod);
+            const double timestampPeriod = static_cast<double>(properties.limits.timestampPeriod);
+            selectedTimestampPeriodNs = std::isfinite(timestampPeriod) && timestampPeriod > 0.0
+                ? timestampPeriod : 0.0;
         }
     }
 
