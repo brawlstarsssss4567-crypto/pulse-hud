@@ -86,6 +86,14 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
         )
 
     vulkan = report["graphics"]["vulkan"]
+    if vulkan["computeQueueVerified"] and vulkan["probeStatus"] not in {
+        "compute_queue_verified", "command_submitted"
+    }:
+        raise RuntimeError("A compute queue cannot be verified before a Vulkan queue-family probe")
+    if vulkan["probeStatus"] == "compute_queue_verified" and not vulkan["computeQueueVerified"]:
+        raise RuntimeError("Vulkan probe claims a compute queue but the evidence flag is false")
+    if vulkan["probeStatus"] == "not_run" and vulkan.get("deviceCount", 0) != 0:
+        raise RuntimeError("An unrun Vulkan probe cannot report physical devices")
     probe_order = {
         "not_run": 0,
         "loader_available": 1,
