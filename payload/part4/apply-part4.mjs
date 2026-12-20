@@ -32,6 +32,9 @@ await write('native/android/vulkan/pulse_compute_reference.cpp', await readPaylo
 await write('native/android/vulkan/pulse_image_reference.h', await readPayload('vulkan/pulse_image_reference.h'));
 await write('native/android/vulkan/pulse_image_reference.cpp', await readPayload('vulkan/pulse_image_reference.cpp'));
 await write('native/android/vulkan/pulse_image_transform.comp', await readPayload('vulkan/pulse_image_transform.comp'));
+await write('native/android/vulkan/pulse_image_reference.h', await readPayload('vulkan/pulse_image_reference.h'));
+await write('native/android/vulkan/pulse_image_reference.cpp', await readPayload('vulkan/pulse_image_reference.cpp'));
+await write('native/android/vulkan/pulse_image_transform.comp', await readPayload('vulkan/pulse_image_transform.comp'));
 await write('native/android/vulkan/pulse_vector_add.comp', await readPayload('vulkan/pulse_vector_add.comp'));
 await write('native/android/vulkan/embed_spirv.cmake', await readPayload('vulkan/embed_spirv.cmake'));
 
