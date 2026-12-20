@@ -19,6 +19,11 @@ struct ProbeResult {
     bool computeQueueVerified = false;
     bool commandSubmissionVerified = false;
     PulseComputeExecutionResult compute;
+    std::string imageFormatStatus = "not_probed";
+    bool imageFormatQueried = false;
+    bool imageStorageSupported = false;
+    bool imageTransferSourceSupported = false;
+    bool imageTransferDestinationSupported = false;
     std::string rayStatus = "not_probed";
     bool bufferDeviceAddress = false;
     bool accelerationStructure = false;
@@ -54,6 +59,13 @@ std::string toJson(const ProbeResult& result) {
         << "\"bufferBytes\":" << result.compute.bufferBytes << ","
         << "\"hostSubmitToFenceDurationNs\":" << result.compute.hostSubmitToFenceDurationNs << ","
         << "\"cpuReferenceValidationDurationNs\":" << result.compute.cpuReferenceValidationDurationNs
+        << "},\"imageComputeFormat\":{"
+        << "\"format\":\"VK_FORMAT_R8G8B8A8_UNORM\","
+        << "\"status\":\"" << result.imageFormatStatus << "\","
+        << "\"queried\":" << (result.imageFormatQueried ? "true" : "false") << ","
+        << "\"storageImageSupported\":" << (result.imageStorageSupported ? "true" : "false") << ","
+        << "\"transferSourceSupported\":" << (result.imageTransferSourceSupported ? "true" : "false") << ","
+        << "\"transferDestinationSupported\":" << (result.imageTransferDestinationSupported ? "true" : "false")
         << "},\"rayTracing\":{"
         << "\"status\":\"" << result.rayStatus << "\","
         << "\"bufferDeviceAddress\":" << (result.bufferDeviceAddress ? "true" : "false") << ","
@@ -243,6 +255,36 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
         result.apiVersion = versionString(selectedDeviceVersion);
         result.status = "compute_queue_verified";
         result.reason = "COMPUTE_QUEUE_FAMILY_FOUND";
+
+        auto getPhysicalDeviceFormatProperties =
+            reinterpret_cast<PFN_vkGetPhysicalDeviceFormatProperties>(
+                getProcAddress(instance, "vkGetPhysicalDeviceFormatProperties"));
+        if (getPhysicalDeviceFormatProperties != nullptr) {
+            VkFormatProperties formatProperties{};
+            getPhysicalDeviceFormatProperties(
+                selectedComputeDevice, VK_FORMAT_R8G8B8A8_UNORM, &formatProperties);
+            result.imageFormatQueried = true;
+            result.imageStorageSupported =
+                (formatProperties.optimalTilingFeatures
+                    & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) != 0;
+            result.imageTransferSourceSupported =
+                (formatProperties.optimalTilingFeatures
+                    & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT) != 0;
+            result.imageTransferDestinationSupported =
+                (formatProperties.optimalTilingFeatures
+                    & VK_FORMAT_FEATURE_TRANSFER_DST_BIT) != 0;
+            if (result.imageStorageSupported && result.imageTransferSourceSupported
+                && result.imageTransferDestinationSupported) {
+                result.imageFormatStatus = "supported";
+            } else if (result.imageStorageSupported || result.imageTransferSourceSupported
+                || result.imageTransferDestinationSupported) {
+                result.imageFormatStatus = "partial_support";
+            } else {
+                result.imageFormatStatus = "unsupported";
+            }
+        } else {
+            result.imageFormatStatus = "unsupported";
+        }
 
         pulseRunVectorAddComputeSmokeTest(
             instance, selectedComputeDevice, selectedQueueFamilyIndex,
