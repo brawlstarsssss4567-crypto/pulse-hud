@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import random
 import re
@@ -64,6 +65,13 @@ def pixel_digest(image: Image.Image) -> str:
 
 def aggregate_content_hash(digests: list[str]) -> str:
     return hashlib.sha256("".join(sorted(set(digests))).encode("utf-8")).hexdigest()
+
+
+def legacy_png_file_digest(image: Image.Image) -> str:
+    """Reproduce V3's original audit: SHA-256 of Pillow's optimized RGB PNG bytes."""
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, format="PNG", optimize=True)
+    return hashlib.sha256(buffer.getvalue()).hexdigest()
 
 
 def historical_crop(image: Image.Image, member_name: str) -> Image.Image:
@@ -231,7 +239,7 @@ def prepare_historical_union(
                         raise RuntimeError(f"Historical tile has no source-photo suffix: {member_name}")
 
                     if tile_index <= V3_TILE_COUNT:
-                        v3_raw_digests.append(pixel_digest(rgb))
+                        v3_raw_digests.append(legacy_png_file_digest(rgb))
                     crop = historical_crop(rgb, member_name)
                     crop_digest = pixel_digest(crop)
                     if tile_index <= V5_ASTRA_TILE_COUNT:
