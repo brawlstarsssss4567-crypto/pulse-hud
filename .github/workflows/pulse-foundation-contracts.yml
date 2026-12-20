@@ -133,7 +133,9 @@ jobs:
           grep -q "VK_QUEUE_COMPUTE_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "VK_KHR_RAY_QUERY_EXTENSION_NAME" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "vkQueueSubmit" payload/part4/vulkan/pulse_vulkan_probe.cpp
-          grep -q "vkCmdDispatch" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "pulseRunVectorAddComputeSmokeTest" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "cmdDispatch" payload/part4/vulkan/pulse_vulkan_compute.cpp
+          grep -q "PulseComputeExecutionResult" payload/part4/vulkan/pulse_vulkan_compute.h
           grep -q "VK_ACCESS_HOST_READ_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "local_size_x = 64" payload/part4/vulkan/pulse_vector_add.comp
           grep -q "VULKAN_COMPUTE_SHADER" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
