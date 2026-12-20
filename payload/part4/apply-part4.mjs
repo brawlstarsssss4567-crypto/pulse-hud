@@ -70,7 +70,6 @@ try {
   await __pulseFs.cp(__pulseModelSource, __pulseModelTarget, { recursive: true, force: true });
 } catch (error) { if (!error || error.code !== 'ENOENT') throw error; }
 `;
-await write('scripts/install-native.mjs', installer);
 
 // PULSE Vulkan probe: copy the JNI source into the Android app and enable its CMake target.
 installer += String.raw`
@@ -100,6 +99,8 @@ if (!__pulseGradle.includes('src/main/cpp/CMakeLists.txt')) {
   await __pulseFs.writeFile(__pulseGradlePath, __pulseGradle, 'utf8');
 }
 `;
+await write('scripts/install-native.mjs', installer);
+
 try {
   await cp(path.join(sourceRoot, 'models'), path.join(root, 'native/android/assets/pulse-models'), {
     recursive: true, force: true
