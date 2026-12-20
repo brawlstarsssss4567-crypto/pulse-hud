@@ -1,4 +1,5 @@
 import test from "node:test";
+import { publishExperimentReport } from "./pulse-github-publisher.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
@@ -117,4 +118,67 @@ test("training archive paths preserve safe source image extensions", () => {
   assert.equal(trainingImagePath(12, "nested/forest.WEBP"), "train/0012.webp");
   assert.throws(() => trainingImagePath(1, "image.gif"), /Unsupported training image extension/);
   assert.throws(() => trainingImagePath(0, "image.png"), /positive safe integer/);
+});
+
+test("Recursive Learning v4 manifest contract includes all three tracks and independent quality gates", async () => {
+  const app = await readFile(new URL("./pulse-cloud-trainer-v2.mjs", import.meta.url), "utf8");
+  assert.match(app, /pulse\.recursive-learning\.dataset\.v5/);
+  assert.match(app, /rtx_neural_denoise/);
+  assert.match(app, /motion_framegen/);
+  assert.match(app, /ActiveLearningReplaySampler/);
+  assert.match(app, /independent_test_scenes_required:\s*100/);
+  assert.match(app, /minimum_psnr_gain_db:\s*0\.05/);
+  assert.match(app, /production_minimum_psnr_db:\s*35\.0/);
+  assert.match(app, /runAutomatic/);
+});
+
+test("one-click workflow publisher sends a metadata-only report to the requested GitHub branch", async () => {
+  const calls = [];
+  const token = "github_pat_test_secret";
+  const manifest = {
+    format: "pulse.recursive-learning.dataset.v5",
+    samples: [{ sha256: "a".repeat(64), source: { dataset: "Phips/lucid-cc0-v2" } }]
+  };
+  const result = await publishExperimentReport({
+    repository: "brawlstarsssss4567-crypto/pulse-hud",
+    branch: "pulse-black-hole-foundation",
+    token,
+    manifest,
+    now: new Date("2026-12-20T12:00:00.000Z"),
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return {
+        ok: true,
+        status: 201,
+        async json() {
+          return {
+            content: { path: "payload/part4/training/web-runs/report.json", html_url: "https://github.com/" },
+            commit: { sha: "b".repeat(40) }
+          };
+        }
+      };
+    }
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.method, "PUT");
+  assert.equal(calls[0].options.headers.Authorization, "Bearer " + token);
+  const body = JSON.parse(calls[0].options.body);
+  assert.equal(body.branch, "pulse-black-hole-foundation");
+  assert.doesNotMatch(calls[0].options.body, /github_pat_test_secret/);
+  const decoded = Buffer.from(body.content, "base64").toString("utf8");
+  const report = JSON.parse(decoded);
+  assert.equal(report.training_started, false);
+  assert.equal(report.manifest.format, "pulse.recursive-learning.dataset.v5");
+  assert.match(report.note, /No raw image data/);
+  assert.equal(result.commitSha, "b".repeat(40));
+});
+
+test("GitHub publisher rejects missing tokens and unsafe branch names", async () => {
+  const manifest = { format: "pulse.recursive-learning.dataset.v5", samples: [] };
+  await assert.rejects(() => publishExperimentReport({
+    repository: "owner/repo", branch: "pulse-black-hole-foundation", token: "", manifest
+  }), /Fine-grained token/);
+  await assert.rejects(() => publishExperimentReport({
+    repository: "owner/repo", branch: "../main", token: "secret", manifest
+  }), /valid GitHub branch/);
 });
