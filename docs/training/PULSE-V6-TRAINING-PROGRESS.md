@@ -50,7 +50,7 @@ It is not the historical-union run and should not be confused with the primary m
 - Workflow: <https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50638720418>
 - Latest status: **in progress** — all architecture/data/training tests and V5/V6 checkpoint verification passed; the workflow is now rebuilding the historical union and streaming new HC512 shards.
 - Recipe: 20 epochs, batch size 5, free GitHub Actions CPU runner, warm-start from the verified V6 baseline checkpoint.
-- Dataset plan: 2,686 verified historical source photos + 4,096 new 512×512 HC512 source photos = **6,782 training photos**; 512 independent validation scenes.
+- Dataset audit: **passed** — 2,686 verified historical source photos + 4,096 new 512×512 HC512 source photos = **6,782 training photos**; 512 independent validation scenes; source-level train/validation overlap 0.
 - New source: [Phips/lucid-cc0-v2-hc-512](https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc-512), whose dataset card declares CC0-1.0. The whole archive is not added to Git; the workflow streams only enough immutable-revision shards to assemble the requested unique source-photo set.
 - Source IDs and decoded-image hashes are checked to avoid historical overlap, exact duplicate images and train/validation leakage.
 - Corrected the V5/V6 benchmark report paths in this workflow so the final paired comparison reads the files that the preceding evaluation steps actually produce.
@@ -63,8 +63,8 @@ This is a larger-data research experiment, not a claim that V6 is faster or bett
 - Branch: `pulse-v6-quality-diagnostics`
 - Commit: `b00b2aea4fb1d7ae5d225c3c2bfa678122a02a74`
 - Focused CI run: <https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50639740407> — **success**, 5/5 targeted tests passed and Python compilation passed.
-- Full V6 suite CI: <https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50639899995> — running against the updated workflow.
+- Full V6 suite CI: <https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50639899995> — **success**, 67 tests passed.
 - Added per-scene ground-truth Sobel detail score, edge reconstruction L1, and high-frequency reconstruction L1.
 - Added deterministic low/medium/high detail scene tertiles and paired V5/V6 PSNR/SSIM deltas inside each tier.
-- Added CPU unit tests and a lightweight CI workflow. Focused diagnostics CI passed 5/5 tests; a second run is now configured to test all V6 test modules.
+- Added CPU unit tests and a lightweight CI workflow. Focused diagnostics CI passed 5/5 tests; full V6 CI passed 67/67 tests.
 - This branch changes evaluation/diagnostics only. It does not alter V6 checkpoint weights, training runs, the main branch, or production status.

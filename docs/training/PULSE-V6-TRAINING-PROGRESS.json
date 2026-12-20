@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T14:52:11.521Z",
+  "checked_at_utc": "2026-12-20T14:52:55.534Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -151,10 +151,9 @@
       "total_training_photos": 6782,
       "independent_validation_scenes": 512,
       "source_level_overlap_between_train_and_validation": 0,
+      "training_set_and_holdout_audit": "passed",
       "source_dataset": "Phips/lucid-cc0-v2-hc-512",
-      "source_license": "CC0-1.0",
-      "source_dataset_card": "https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc-512",
-      "source_dataset_reported_size": "100,866 512x512 images, 51 tar shards; only shards needed for the unique source-photo target will be streamed"
+      "source_license": "CC0-1.0"
     },
     "comparison": {
       "v5_report": "v5-reference-on-historical-union-512.json",
@@ -162,9 +161,12 @@
       "path_mismatch_corrected": true
     },
     "experiment_role": "larger-CC0-HC512-data experiment; separate branch and run from the 40-epoch 2048-photo baseline; no merge to main",
-    "current_step": "Rebuild and merge verified historical photos with 4096 new HC512 photos",
-    "steps_completed": 9,
-    "total_steps": 19
+    "current_step": "Train V6 for 20 epochs on historical union plus 4096 new HC512 photos, batch size 5",
+    "steps_completed": 11,
+    "total_steps": 19,
+    "dataset_preparation_status": "success",
+    "dataset_audit_status": "success",
+    "epochs_completed_at_last_check": null
   },
   "quality_diagnostics": {
     "branch": "pulse-v6-quality-diagnostics",
@@ -184,9 +186,34 @@
     "full_suite_ci": {
       "run_id": 50639899995,
       "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50639899995",
-      "status": "in_progress",
+      "status": "success",
       "commit": "3e62aa625aab0282a66bf879e551600000f8f38c",
-      "scope": "Full payload/part4/v6 test suite after the diagnostic changes."
+      "scope": "Full payload/part4/v6 test suite after the diagnostic changes.",
+      "completed_tests": 67,
+      "finished_at": "2026-12-20T14:51:47Z"
     }
-  }
+  },
+  "parallel_runs": [
+    {
+      "label": "historical union + 2048 new",
+      "run_id": 50632653152,
+      "job_id": 156234855799,
+      "status": "in_progress",
+      "step": "40-epoch training"
+    },
+    {
+      "label": "new-data-only control",
+      "run_id": 50629517470,
+      "job_id": 156224897257,
+      "status": "in_progress",
+      "step": "40-epoch training"
+    },
+    {
+      "label": "expanded union + 4096 new",
+      "run_id": 50638720418,
+      "job_id": 156253770954,
+      "status": "in_progress",
+      "step": "20-epoch training; data assembly and audit passed"
+    }
+  ]
 }
