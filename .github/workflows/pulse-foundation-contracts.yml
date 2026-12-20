@@ -17,6 +17,8 @@ on:
       - "examples/foundation/**"
       - "scripts/validate_pulse_foundation.py"
       - ".github/workflows/pulse-foundation-contracts.yml"
+      - "payload/part4/PulseGraphicsRuntimeCapabilityReport.java"
+      - "payload/part4/apply-part4.mjs"
   workflow_dispatch:
 
 permissions:
