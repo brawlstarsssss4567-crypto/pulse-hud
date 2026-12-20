@@ -68,7 +68,7 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     const cpp = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_probe.cpp'), 'utf8');
     assert.match(cpp, /VK_QUEUE_COMPUTE_BIT/);
     assert.match(cpp, /vkCreateInstance/);
-    assert.match(cpp, /vkCmdDispatch/);
+    assert.match(cpp, /pulseRunVectorAddComputeSmokeTest/);
     const computeHeader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_compute.h'), 'utf8');
     assert.match(computeHeader, /struct PulseComputeExecutionResult/);
     assert.match(computeHeader, /pulseRunVectorAddComputeSmokeTest/);
