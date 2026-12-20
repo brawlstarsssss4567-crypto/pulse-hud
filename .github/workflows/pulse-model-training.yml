@@ -138,8 +138,8 @@ jobs:
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
       MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '256' }}
-      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || '5' }}
-      RESUME_RUN_ID: ${{ inputs.resume_run_id || '' }}
+      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '10') || '5' }}
+      RESUME_RUN_ID: ${{ inputs.resume_run_id || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '50620447648') || '' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '1' }}
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '0' }}
       HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
@@ -379,14 +379,14 @@ jobs:
           fi
 
       - name: Restore Astra V5 checkpoint from previous CPU run
-        if: env.PROFILE == 'cpu_smoke' && inputs.resume_run_id != ''
+        if: env.PROFILE == 'cpu_smoke' && env.RESUME_RUN_ID != ''
         uses: actions/download-artifact@v4
         with:
-          name: pulse-graphics-x2-${{ inputs.resume_run_id }}
+          name: pulse-graphics-x2-${{ env.RESUME_RUN_ID }}
           path: /tmp/pulse-astra-resume
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.resume_run_id }}
+          run-id: ${{ env.RESUME_RUN_ID }}
 
       - name: Train PULSE x2
         shell: bash
@@ -425,14 +425,21 @@ jobs:
         run: |
           set -euo pipefail
           ASTRA_OUTPUT="$MODEL_ARTIFACTS/astra-v5-spatial"
+          mkdir -p "$ASTRA_OUTPUT"
           DATA_PROVENANCE="Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
           ASTRA_RESUME_ARGS=()
           if [ -n "${RESUME_RUN_ID:-}" ]; then
-            ASTRA_RESUME_CHECKPOINT="/tmp/pulse-astra-resume/astra-v5-spatial/last_training_state.pt"
+            ASTRA_RESUME_SOURCE="/tmp/pulse-astra-resume/astra-v5-spatial"
+            ASTRA_RESUME_CHECKPOINT="$ASTRA_RESUME_SOURCE/last_training_state.pt"
             test -s "$ASTRA_RESUME_CHECKPOINT" || {
               echo "::error::Previous run artifact does not contain the Astra V5 resume checkpoint."
               exit 1
             }
+            test -s "$ASTRA_RESUME_SOURCE/best.pt" || {
+              echo "::error::Previous run artifact does not contain the Astra V5 best checkpoint."
+              exit 1
+            }
+            cp "$ASTRA_RESUME_SOURCE/best.pt" "$ASTRA_OUTPUT/best.pt"
             ASTRA_RESUME_ARGS+=(--resume "$ASTRA_RESUME_CHECKPOINT" --extend-schedule)
           fi
           python payload/part4/training/train_astra_spatial.py \
