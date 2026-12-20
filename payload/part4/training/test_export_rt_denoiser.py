@@ -50,7 +50,7 @@ class RTDenoiserExportTests(unittest.TestCase):
             self.assertEqual(manifest["fileName"], "model.onnx")
             self.assertFalse(manifest["productionEligible"])
             self.assertFalse(manifest["packageEligible"])
-            self.assertEqual(manifest["independentTestStatus"], "NOT_EVALUATED")
+            self.assertEqual(manifest["independentTestStatus"], "NOT_PASSED")
 
 
 if __name__ == "__main__":
