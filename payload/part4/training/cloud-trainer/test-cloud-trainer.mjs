@@ -272,6 +272,6 @@ test("GitHub publisher rejects missing tokens and unsafe branch names", async ()
     repository: "owner/repo", branch: "pulse-black-hole-foundation", token: "", manifest
   }), /Fine-grained token/);
   await assert.rejects(() => publishExperimentReport({
-    repository: "owner/repo", branch: "../main", token: "secret", manifest
+    repository: "owner/repo", branch: "../main", token: "github_pat_test_secret", manifest
   }), /valid GitHub branch/);
 });
