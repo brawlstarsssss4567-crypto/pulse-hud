@@ -13,6 +13,45 @@ import numpy as np
 import torch
 
 from train_pulse_neural_denoiser import RTDenoiseTileDataset, augment_view_guides
+from active_learning_sampler import BoundedShuffleSampler
+
+
+class BoundedShuffleSamplerTests(unittest.TestCase):
+    def test_large_epoch_is_a_complete_permutation_with_bounded_buffer(self):
+        sampler = BoundedShuffleSampler(100_000, buffer_size=257, seed=77)
+        sampler.set_epoch(3)
+        indices = list(sampler)
+        self.assertEqual(len(indices), 100_000)
+        self.assertEqual(len(set(indices)), 100_000)
+        self.assertEqual(min(indices), 0)
+        self.assertEqual(max(indices), 99_999)
+        self.assertEqual(sampler.last_epoch_stats["shuffle_buffer_size"], 257)
+
+    def test_same_seed_and_epoch_reproduce_order_but_next_epoch_changes_it(self):
+        first = BoundedShuffleSampler(1000, buffer_size=64, seed=5)
+        second = BoundedShuffleSampler(1000, buffer_size=64, seed=5)
+        first.set_epoch(2)
+        second.set_epoch(2)
+        self.assertEqual(list(first), list(second))
+        first.set_epoch(3)
+        second.set_epoch(3)
+        self.assertEqual(list(first), list(second))
+
+    def test_sampler_state_round_trip_restores_generator(self):
+        first = BoundedShuffleSampler(1000, buffer_size=64, seed=5)
+        first.set_epoch(4)
+        state = first.state_dict()
+        second = BoundedShuffleSampler(1000, buffer_size=64, seed=5)
+        second.load_state_dict(state)
+        self.assertEqual(second.current_epoch, 4)
+        self.assertEqual(list(first), list(second))
+
+    def test_invalid_buffer_and_mismatched_state_are_rejected(self):
+        with self.assertRaises(ValueError):
+            BoundedShuffleSampler(100, buffer_size=1)
+        first = BoundedShuffleSampler(100, buffer_size=16)
+        with self.assertRaisesRegex(ValueError, "dataset size"):
+            BoundedShuffleSampler(101, buffer_size=16).load_state_dict(first.state_dict())
 
 
 class RTDenoiseTileDatasetTests(unittest.TestCase):

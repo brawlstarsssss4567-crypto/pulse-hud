@@ -180,3 +180,91 @@ class ActiveLearningReplaySampler(Sampler[int]):
         self.difficulty_ema.copy_(scores)
         self.observed.copy_(observed)
         self.current_epoch = epoch
+
+
+
+class BoundedShuffleSampler(Sampler[int]):
+    """O(buffer_size)-memory epoch permutation for very large training corpora."""
+
+    STATE_SCHEMA_VERSION = 1
+
+    def __init__(self, dataset_size: int, *, buffer_size: int = 8192, seed: int = 20261219) -> None:
+        if isinstance(dataset_size, bool) or not isinstance(dataset_size, int) or dataset_size < 1:
+            raise ValueError("dataset_size must be a positive integer.")
+        if isinstance(buffer_size, bool) or not isinstance(buffer_size, int) or buffer_size < 2:
+            raise ValueError("buffer_size must be an integer >= 2.")
+        if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+            raise ValueError("seed must be a non-negative integer.")
+        self.dataset_size = dataset_size
+        self.buffer_size = min(buffer_size, dataset_size)
+        self.seed = seed
+        self.current_epoch = 0
+        self.generator = torch.Generator(device="cpu")
+        self.last_epoch_stats: dict[str, int | float | bool] = {}
+
+    @property
+    def config(self) -> dict[str, int]:
+        return {"buffer_size": self.buffer_size, "seed": self.seed}
+
+    def set_epoch(self, epoch: int) -> None:
+        if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 1:
+            raise ValueError("epoch must be a positive integer.")
+        self.current_epoch = epoch
+        self.generator.manual_seed(self.seed + epoch)
+
+    def __len__(self) -> int:
+        return self.dataset_size
+
+    def __iter__(self) -> Iterator[int]:
+        iterator = iter(range(self.dataset_size))
+        buffer = [next(iterator) for _ in range(self.buffer_size)]
+        yielded = 0
+        for incoming in iterator:
+            slot = int(torch.randint(len(buffer), (1,), generator=self.generator).item())
+            outgoing = buffer[slot]
+            buffer[slot] = incoming
+            yielded += 1
+            yield outgoing
+        while buffer:
+            slot = int(torch.randint(len(buffer), (1,), generator=self.generator).item())
+            yielded += 1
+            yield buffer.pop(slot)
+        self.last_epoch_stats = {
+            "epoch": self.current_epoch,
+            "dataset_size": self.dataset_size,
+            "draw_count": yielded,
+            "replay_draw_count": 0,
+            "shuffle_buffer_size": self.buffer_size,
+            "replay_enabled": False,
+            "sampler": "bounded_shuffle_v1",
+        }
+
+    def state_dict(self) -> dict[str, object]:
+        return {
+            "schema_version": self.STATE_SCHEMA_VERSION,
+            "sampler": "bounded_shuffle_v1",
+            "dataset_size": self.dataset_size,
+            "config": self.config,
+            "current_epoch": self.current_epoch,
+            "generator_state": self.generator.get_state(),
+        }
+
+    def load_state_dict(self, state: dict[str, object]) -> None:
+        if (
+            not isinstance(state, dict)
+            or state.get("schema_version") != self.STATE_SCHEMA_VERSION
+            or state.get("sampler") != "bounded_shuffle_v1"
+        ):
+            raise ValueError("Unsupported bounded-shuffle sampler checkpoint schema.")
+        if state.get("dataset_size") != self.dataset_size:
+            raise ValueError("Bounded-shuffle sampler dataset size does not match.")
+        if state.get("config") != self.config:
+            raise ValueError("Bounded-shuffle sampler configuration does not match.")
+        epoch = state.get("current_epoch")
+        if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
+            raise ValueError("Bounded-shuffle sampler checkpoint epoch is invalid.")
+        generator_state = state.get("generator_state")
+        if not isinstance(generator_state, torch.Tensor):
+            raise ValueError("Bounded-shuffle sampler generator state is missing.")
+        self.generator.set_state(generator_state)
+        self.current_epoch = epoch

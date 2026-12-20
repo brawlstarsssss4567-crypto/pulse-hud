@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import random
+import time
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ import torch
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
-from active_learning_sampler import ActiveLearningReplaySampler
+from active_learning_sampler import ActiveLearningReplaySampler, BoundedShuffleSampler
 from audit_rt_denoise_dataset import audit_rt_denoise_dataset
 from neural_denoiser import (
     INPUT_ABI,
@@ -208,6 +209,11 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--prefetch-factor", type=int, default=2)
+    parser.add_argument("--gradient-accumulation-steps", type=int, default=1)
+    parser.add_argument("--streaming-sampler-threshold", type=int, default=1_000_000)
+    parser.add_argument("--shuffle-buffer-size", type=int, default=8192)
+    parser.add_argument("--amp-dtype", choices=("auto", "float16", "bfloat16"), default="auto")
     parser.add_argument("--max-train-tiles", type=int, default=0)
     parser.add_argument("--max-validation-tiles", type=int, default=0)
     parser.add_argument("--active-learning-replay-fraction", type=float, default=0.10)
@@ -224,6 +230,8 @@ def main() -> None:
     if (
         args.epochs < 1 or args.batch_size < 1 or args.learning_rate <= 0
         or args.num_workers < 0 or args.max_train_tiles < 0 or args.max_validation_tiles < 0
+        or args.prefetch_factor < 1 or args.gradient_accumulation_steps < 1
+        or args.streaming_sampler_threshold < 1 or args.shuffle_buffer_size < 2
         or not 0.0 <= args.active_learning_replay_fraction <= 1.0
         or args.active_learning_warmup_epochs < 0
         or not 0.0 <= args.active_learning_ema_decay < 1.0
@@ -239,7 +247,17 @@ def main() -> None:
     use_amp = bool(args.amp and device.type == "cuda")
     if args.amp and not use_amp:
         parser.error("--amp requires CUDA.")
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    amp_dtype = (
+        torch.bfloat16
+        if args.amp_dtype == "bfloat16" or (
+            args.amp_dtype == "auto" and use_amp and torch.cuda.is_bf16_supported()
+        )
+        else torch.float16
+    )
+    if args.amp_dtype == "bfloat16" and use_amp and not torch.cuda.is_bf16_supported():
+        parser.error("--amp-dtype bfloat16 requested but the CUDA device does not support BF16.")
+    use_scaler = use_amp and amp_dtype == torch.float16
+    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
 
     args.output.mkdir(parents=True, exist_ok=True)
     audit = audit_rt_denoise_dataset(args.data)
@@ -268,21 +286,31 @@ def main() -> None:
     }
     if args.num_workers:
         loader_options["persistent_workers"] = True
-        loader_options["prefetch_factor"] = 2
+        loader_options["prefetch_factor"] = args.prefetch_factor
     generator = torch.Generator()
     generator.manual_seed(args.seed)
-    sampler = ActiveLearningReplaySampler(
-        len(train_data),
-        replay_fraction=args.active_learning_replay_fraction,
-        warmup_epochs=args.active_learning_warmup_epochs,
-        ema_decay=args.active_learning_ema_decay,
-        difficulty_power=args.active_learning_difficulty_power,
-        generator=generator,
-    )
+    streaming_sampler = len(train_data) >= args.streaming_sampler_threshold
+    if streaming_sampler:
+        sampler = BoundedShuffleSampler(
+            len(train_data), buffer_size=args.shuffle_buffer_size, seed=args.seed
+        )
+        sampler_kind = "bounded_shuffle_v1"
+    else:
+        sampler = ActiveLearningReplaySampler(
+            len(train_data),
+            replay_fraction=args.active_learning_replay_fraction,
+            warmup_epochs=args.active_learning_warmup_epochs,
+            ema_decay=args.active_learning_ema_decay,
+            difficulty_power=args.active_learning_difficulty_power,
+            generator=generator,
+        )
+        sampler_kind = "active_learning_replay_v1"
     train_loader = DataLoader(train_data, sampler=sampler, generator=generator, **loader_options)
     validation_loader = DataLoader(validation_data, shuffle=False, **loader_options)
 
     model = PULSENeuralDenoiser().to(device)
+    if device.type == "cuda":
+        model = model.to(memory_format=torch.channels_last)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-5)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=args.epochs, eta_min=args.learning_rate * 0.10
@@ -362,51 +390,73 @@ def main() -> None:
     for epoch in range(start_epoch, stop_epoch + 1):
         sampler.set_epoch(epoch)
         model.train()
-        error_sums = torch.zeros(len(train_data), dtype=torch.float32, device=device)
-        error_counts = torch.zeros(len(train_data), dtype=torch.float32, device=device)
+        epoch_started = time.perf_counter()
+        error_sums = None if streaming_sampler else torch.zeros(len(train_data), dtype=torch.float32, device=device)
+        error_counts = None if streaming_sampler else torch.zeros(len(train_data), dtype=torch.float32, device=device)
         loss_sum = 0.0
         samples_seen = 0
+        optimizer.zero_grad(set_to_none=True)
+        total_batches = len(train_loader)
 
-        for guides, target, indices in train_loader:
+        for batch_index, (guides, target, indices) in enumerate(train_loader):
             guides = guides.to(device, non_blocking=pin_memory)
             target = target.to(device, non_blocking=pin_memory)
+            if device.type == "cuda":
+                guides = guides.contiguous(memory_format=torch.channels_last)
+                target = target.contiguous(memory_format=torch.channels_last)
             indices = indices.to(device=device, dtype=torch.long, non_blocking=pin_memory)
-            optimizer.zero_grad(set_to_none=True)
-            with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
+            with torch.autocast(device_type="cuda", dtype=amp_dtype, enabled=use_amp):
                 prediction = model(guides)
                 per_sample_mse = F.mse_loss(
                     prediction.float(), target.float(), reduction="none"
                 ).mean(dim=(1, 2, 3))
                 loss = per_sample_mse.mean()
-            scaler.scale(loss).backward()
-            scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-            scaler.step(optimizer)
-            scaler.update()
+            scaler.scale(loss / args.gradient_accumulation_steps).backward()
 
-            error_sums.index_add_(0, indices, per_sample_mse.detach())
-            error_counts.index_add_(0, indices, torch.ones_like(per_sample_mse))
+            should_step = (
+                (batch_index + 1) % args.gradient_accumulation_steps == 0
+                or batch_index + 1 == total_batches
+            )
+            if should_step:
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+                scaler.step(optimizer)
+                scaler.update()
+                optimizer.zero_grad(set_to_none=True)
+
+            if not streaming_sampler:
+                error_sums.index_add_(0, indices, per_sample_mse.detach())
+                error_counts.index_add_(0, indices, torch.ones_like(per_sample_mse))
             batch_size = int(target.shape[0])
             loss_sum += float(loss.detach().item()) * batch_size
             samples_seen += batch_size
 
-        observed = torch.nonzero(error_counts > 0, as_tuple=False).flatten()
-        if observed.numel():
-            sampler.update(
-                observed.detach().cpu(),
-                (error_sums[observed] / error_counts[observed]).detach().cpu(),
-            )
+        if not streaming_sampler:
+            observed = torch.nonzero(error_counts > 0, as_tuple=False).flatten()
+            if observed.numel():
+                sampler.update(
+                    observed.detach().cpu(),
+                    (error_sums[observed] / error_counts[observed]).detach().cpu(),
+                )
         sampling_stats = dict(sampler.last_epoch_stats)
         validation_metrics = evaluate(model, validation_loader, device)
+        epoch_seconds = max(time.perf_counter() - epoch_started, 1e-9)
+        observed_tiles = 0 if streaming_sampler else int(sampler.observed.sum().item())
+        coverage_fraction = 0.0 if streaming_sampler else float(sampler.observed.float().mean().item())
         row = {
             "epoch": epoch,
             "train_mse": loss_sum / max(1, samples_seen),
             **validation_metrics,
             "training_draws": samples_seen,
+            "training_tiles_per_second": samples_seen / epoch_seconds,
+            "epoch_duration_seconds": epoch_seconds,
+            "sampler_kind": sampler_kind,
             "active_learning_replay_draws": int(sampling_stats.get("replay_draw_count", 0)),
-            "active_learning_observed_tiles": int(sampler.observed.sum().item()),
-            "active_learning_coverage_fraction": float(sampler.observed.float().mean().item()),
+            "active_learning_observed_tiles": observed_tiles,
+            "active_learning_coverage_fraction": coverage_fraction,
             "active_learning_replay_enabled": bool(sampling_stats.get("replay_enabled", False)),
+            "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "amp_dtype": str(amp_dtype).replace("torch.", "") if use_amp else "disabled",
         }
         history.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -433,6 +483,7 @@ def main() -> None:
             "scaler_state_dict": scaler.state_dict(),
             "amp_enabled": use_amp,
             "active_learning_config": sampler.config,
+            "sampler_kind": sampler_kind,
             "active_learning_sampler_state": sampler.state_dict(),
             "dataset_audit_sha256": audit_hash,
             "best_validation_metrics": best_metrics,
@@ -461,7 +512,11 @@ def main() -> None:
             "device": str(device),
             "amp_enabled": use_amp,
             "active_learning_config": sampler.config,
+            "sampler_kind": sampler_kind,
             "active_learning_last_epoch": sampling_stats,
+            "training_tiles_per_second": history[-1].get("training_tiles_per_second", 0.0),
+            "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "amp_dtype": str(amp_dtype).replace("torch.", "") if use_amp else "disabled",
             "baseline_validation_metrics": {
                 "noisy_input_psnr_db": best_metrics["noisy_input_psnr_db"],
             },
@@ -505,6 +560,9 @@ def main() -> None:
         "target_epochs": args.epochs,
         "batch_size": args.batch_size,
         "active_learning": sampler.config,
+        "sampler_kind": sampler_kind,
+        "gradient_accumulation_steps": args.gradient_accumulation_steps,
+        "amp_dtype": str(amp_dtype).replace("torch.", "") if use_amp else "disabled",
         "radiance_peak": radiance_peak,
         "input_abi": INPUT_ABI,
     }
