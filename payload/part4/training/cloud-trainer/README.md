@@ -24,11 +24,11 @@ The loop runs only while this browser tab remains open and active. It stops when
 - The loader pins the dataset to the immutable revision SHA returned by the Hub and records dataset ID, revision, license, shard and member path in each manifest entry.
 - Each commit is bounded to 8, 16, 24 or 32 images; it does not crawl or mirror the entire dataset to laptop disk.
 
-The Hugging Face Hub JavaScript SDK returns a lazy Blob. PULSE reads bounded TAR windows and only materializes selected image members; up to three independent shards are scanned concurrently. Whole archives are not saved to device storage.
+The Hugging Face Hub JavaScript SDK returns a lazy Blob. PULSE reads bounded TAR windows and only materializes selected image members; up to three independent shards are scanned concurrently on desktop and one in compact/mobile mode. Whole archives are not saved to device storage.
 
 ## Local image upload
 
-The local-file mode supports individual images on desktop and mobile browsers. Desktop browsers can also select a whole folder. Validation uses a bounded worker pool and renders the queue once per batch; mobile/compact devices use one validation worker to protect memory. Images are uploaded to GitHub with at most four concurrent blob requests, followed by one atomic commit.
+The local-file mode supports individual images on desktop and mobile browsers. Desktop browsers can also select a whole folder. Validation uses a bounded worker pool and renders the queue once per batch; mobile/compact devices use one validation worker to protect memory. Images are uploaded to GitHub with at most four concurrent blob requests on desktop and two in compact/mobile mode, followed by one atomic commit.
 
 - PNG, JPG/JPEG, WEBP and BMP only.
 - 128×128 minimum; 16,384 px maximum edge.
@@ -65,6 +65,7 @@ For Hugging Face intake both the UI and publisher enforce the dataset-card licen
 
 - Local image validation uses a bounded worker pool (three workers on desktop, one on compact/mobile devices).
 - The queue is rendered once after a batch is inspected instead of rebuilding all thumbnails after every image. Thumbnails use lazy loading and asynchronous decoding.
-- GitHub image blobs upload with a maximum of four concurrent requests; manifest order remains stable and all files still land in one atomic Git commit.
+- GitHub image blobs upload with a maximum of four concurrent requests on desktop and two on compact/mobile devices; manifest order remains stable and all files still land in one atomic Git commit.
+- Compact/mobile mode limits Hugging Face commits to eight images and scans one TAR shard at a time; it does not block the rest of the site.
 - Hugging Face intake scans up to three TAR shards in parallel while respecting the selected image count and 12 MiB intake batch cap.
 - The page preconnects to the Hub, GitHub API and CDN to reduce connection setup delay. Tokens remain in tab memory.
