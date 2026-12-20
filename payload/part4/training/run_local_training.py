@@ -71,7 +71,16 @@ def choose_training_profile(
     }
 
 
-def read_dataset_provenance(data_dir: Path) -> str:
+def read_dataset_provenance(data_dir: Path, index_db: Path | None = None) -> str:
+    if index_db is not None:
+        from streaming_dataset import audit_streaming_index
+        report = audit_streaming_index(index_db)
+        return (
+            f"SQLite streaming corpus index {index_db.name}; "
+            f"{report['train_images']} licensed training source images; "
+            f"{report['validation_images']} held-out validation images; "
+            "per-image source IDs, license records and decoded-pixel SHA-256 verified."
+        )
     manifest_path = data_dir / "lucid_ingestion.json"
     if not manifest_path.is_file():
         raise ValueError(
@@ -95,12 +104,10 @@ def read_dataset_provenance(data_dir: Path) -> str:
     )
 
 
-def validate_dataset_layout(data_dir: Path) -> None:
-    required = (
-        data_dir / "train",
-        data_dir / "val",
-        data_dir / "benchmark" / "x2",
-    )
+def validate_dataset_layout(data_dir: Path, *, require_benchmark: bool = True) -> None:
+    required = [data_dir / "train", data_dir / "val"]
+    if require_benchmark:
+        required.append(data_dir / "benchmark" / "x2")
     missing = [str(path) for path in required if not path.is_dir()]
     if missing:
         raise ValueError("Prepared dataset is incomplete; missing directories: " + ", ".join(missing))
@@ -118,6 +125,10 @@ def build_training_command(
     allow_dataset_extension: bool = False,
     disable_amp: bool = False,
     disable_gradient_checkpointing: bool = False,
+    index_db: Path | None = None,
+    patches_per_image: int = 1,
+    shuffle_buffer_size: int = 65536,
+    prefetch_factor: int = 4,
 ) -> list[str]:
     batch_size = int(profile["batch_size"])
     accumulation = int(profile["gradient_accumulation_steps"])
@@ -137,6 +148,13 @@ def build_training_command(
         command.append("--amp")
     if profile["gradient_checkpointing"] and not disable_gradient_checkpointing:
         command.append("--gradient-checkpointing")
+    if index_db is not None:
+        command.extend([
+            "--index-db", str(index_db),
+            "--patches-per-image", str(patches_per_image),
+            "--shuffle-buffer-size", str(shuffle_buffer_size),
+            "--prefetch-factor", str(prefetch_factor),
+        ])
     if resume_path is not None:
         command.extend(["--resume", str(resume_path)])
     if allow_dataset_extension:
@@ -157,10 +175,16 @@ def main() -> int:
     parser.add_argument("--no-gradient-checkpointing", action="store_true", help="Disable activation recomputation.")
     parser.add_argument("--fresh", action="store_true", help="Do not resume an existing last_training_state.pt.")
     parser.add_argument("--allow-dataset-extension", action="store_true", help="Allow only an audited append-only dataset extension.")
+    parser.add_argument("--index-db", type=Path, default=None, help="Prebuilt SQLite multi-million-image corpus index.")
+    parser.add_argument("--patches-per-image", type=int, default=1, help="Virtual training crops sampled per source image per epoch.")
+    parser.add_argument("--shuffle-buffer-size", type=int, default=65536, help="Bounded shuffle memory for streaming mode.")
+    parser.add_argument("--prefetch-factor", type=int, default=4, help="Batches prefetched per worker.")
     args = parser.parse_args()
 
     if args.epochs < 1 or args.num_workers < 0:
         parser.error("epochs must be positive and num-workers cannot be negative.")
+    if args.patches_per_image < 1 or args.shuffle_buffer_size < 1 or args.prefetch_factor < 1:
+        parser.error("patches-per-image, shuffle-buffer-size and prefetch-factor must be positive.")
     if args.batch_size is not None and args.batch_size < 1:
         parser.error("batch-size must be positive.")
     if args.gradient_accumulation_steps is not None and args.gradient_accumulation_steps < 1:
@@ -176,13 +200,16 @@ def main() -> int:
 
     try:
         data_dir = args.data.expanduser().resolve(strict=True)
-        validate_dataset_layout(data_dir)
-        provenance = read_dataset_provenance(data_dir)
+        index_db = args.index_db.expanduser().resolve(strict=True) if args.index_db else None
+        validate_dataset_layout(data_dir, require_benchmark=index_db is None)
+        provenance = read_dataset_provenance(data_dir, index_db)
     except (OSError, ValueError, json.JSONDecodeError) as error:
         parser.error(str(error))
 
     if is_within(data_dir, repository_root):
         parser.error("Keep the dataset outside the Git repository to avoid accidentally committing large media.")
+    if args.index_db and is_within(index_db, repository_root):
+        parser.error("Keep the SQLite corpus index outside the Git repository.")
     output_dir = (args.output.expanduser() if args.output else local_output_default()).resolve()
     if is_within(output_dir, repository_root):
         parser.error("Training output must stay outside the Git repository; choose a local app-data directory.")
@@ -262,6 +289,10 @@ def main() -> int:
         allow_dataset_extension=args.allow_dataset_extension,
         disable_amp=args.no_amp,
         disable_gradient_checkpointing=args.no_gradient_checkpointing,
+        index_db=index_db,
+        patches_per_image=args.patches_per_image,
+        shuffle_buffer_size=args.shuffle_buffer_size,
+        prefetch_factor=args.prefetch_factor,
     )
     completed = subprocess.run(command, cwd=training_dir, check=False)
     return int(completed.returncode)
