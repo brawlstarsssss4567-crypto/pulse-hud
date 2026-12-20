@@ -22,7 +22,7 @@ Fresh Astra experiments now start from the best V4 checkpoint when it exists. Th
 
 - Source metadata must identify `PULSEReconstructionNet-x2`, architecture version 4, and the same audited train and validation content fingerprints.
 - Each copied tensor must have an explicitly approved source/target mapping and an exact shape match.
-- The standard Astra backbone now uses four groups of three dense blocks, so all 12 V4 residual-dense blocks transfer one-to-one and the group boundaries align with V4's four feature-fusion stages.
+- The standard Astra V5.1 backbone now uses four groups of three dense blocks, so all 12 V4 residual-dense blocks transfer one-to-one and the group boundaries align with V4's four feature-fusion stages. The checkpoint schema is version 6 to prevent older, structurally incompatible Astra V5 checkpoints from being resumed accidentally.
 - The V4 `shallow` convolution, four-stage `feature_fusion`, local multi-scale fusion, cross-scale context, refinement, upsample and output weights are mapped directly.
 - Astra's local branches use the same dilation rates (1, 2, 3) and begin with unit branch weights; new channel gates begin as identity paths.
 - Group boundaries use no-op identity modules rather than extra convolutions, and branch outputs feed the shared learned local fusion directly. This avoids spending mobile inference time on operations whose only role was to imitate identity.
@@ -42,6 +42,8 @@ A resumed Astra run restores its saved warm-start provenance from the checkpoint
 
 ## Promotion protocol
 
+Astra V5.1 currently uses checkpoint schema 6; this is a compatibility revision of the V5 Astra research track, not the separate PULSE DLSS V6 track.
+
 Astra becomes the new incumbent only after all of the following are true:
 
 1. Same frozen validation scenes, same pair fingerprints, same x2 tile ABI and identical evaluator protocol against the current V4 incumbent.
@@ -57,6 +59,7 @@ Static-image super-resolution, temporal reconstruction, RTX denoising and frame 
 ## Reproducibility
 
 - Branch: `pulse-v5-astra`
+- Current compatibility schema: `ASTRA_SPATIAL_ARCHITECTURE_VERSION = 6`
 - Baseline Astra checkpoint: Actions run `50624656624`, artifact `pulse-graphics-x2-50624656624`
 - Baseline V4 checkpoint SHA-256: `038d756ac502beb6f8f7c0e2fa17e6abd8e60741afb7ec9e3263ec2e94a49956`
 - Baseline Astra checkpoint SHA-256: `6693631c2e7f82811230d722ce6c20ceb321c0b2c21ec9012e13cdae197384b0`
