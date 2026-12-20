@@ -139,10 +139,11 @@ jobs:
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
-      TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
-      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '512' }}
+      TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[dataset-1024]') && '2') || inputs.train_shards || '1' }}
+      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[dataset-1024]') && '1024') || inputs.max_train_images || '512' }}
       EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5-40]') && '40') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5-30]') && '30') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '20') || '5' }}
       RESUME_RUN_ID: ${{ inputs.resume_run_id || (github.event_name == 'push' && contains(github.event.head_commit.message, '[resume-run-50635360082]') && '50635360082') || '' }}
+      ASTRA_SEED_RUN_ID: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[seed-astra-50635360082]') && '50635360082' || '' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '1' }}
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '0' }}
       HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
@@ -382,7 +383,7 @@ jobs:
           fi
 
       - name: Find latest successful Astra V5 checkpoint for continuation
-        if: env.PROFILE == 'cpu_smoke' && env.RESUME_RUN_ID == '' && github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5')
+        if: env.PROFILE == 'cpu_smoke' && env.RESUME_RUN_ID == '' && env.ASTRA_SEED_RUN_ID == '' && github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -432,6 +433,16 @@ jobs:
           cp "$SOURCE/best.pt" "$MODEL_ARTIFACTS/best.pt"
           cp "$SOURCE/training_metrics.json" "$MODEL_ARTIFACTS/training_metrics.json"
           echo "Restored the original paired V4 incumbent; skipping redundant V4 retraining."
+
+      - name: Restore Astra V5.1 initialization seed for expanded dataset
+        if: env.PROFILE == 'cpu_smoke' && env.ASTRA_SEED_RUN_ID != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-graphics-x2-astra-v6-${{ env.ASTRA_SEED_RUN_ID }}
+          path: /tmp/pulse-astra-seed
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.ASTRA_SEED_RUN_ID }}
 
       - name: Train PULSE x2
         if: env.PROFILE == 'full_gpu' || env.RESUME_RUN_ID == ''
@@ -528,8 +539,22 @@ jobs:
               echo "::error::V4 training metrics are missing; refusing unaudited warm-start."
               exit 1
             }
-            ASTRA_WARM_START_ARGS+=(--warm-start "$MODEL_ARTIFACTS/best.pt")
-            ASTRA_WARM_START_ARGS+=(--warm-start-metrics "$MODEL_ARTIFACTS/training_metrics.json")
+            if [ -n "${ASTRA_SEED_RUN_ID:-}" ]; then
+              ASTRA_SEED_SOURCE="/tmp/pulse-astra-seed/astra-v5-spatial"
+              test -s "$ASTRA_SEED_SOURCE/best.pt" || {
+                echo "::error::Astra schema-6 seed artifact is missing best.pt."
+                exit 1
+              }
+              test -s "$ASTRA_SEED_SOURCE/training_metrics.json" || {
+                echo "::error::Astra schema-6 seed artifact is missing training_metrics.json."
+                exit 1
+              }
+              ASTRA_WARM_START_ARGS+=(--warm-start-astra "$ASTRA_SEED_SOURCE/best.pt")
+              ASTRA_WARM_START_ARGS+=(--warm-start-astra-metrics "$ASTRA_SEED_SOURCE/training_metrics.json")
+            else
+              ASTRA_WARM_START_ARGS+=(--warm-start "$MODEL_ARTIFACTS/best.pt")
+              ASTRA_WARM_START_ARGS+=(--warm-start-metrics "$MODEL_ARTIFACTS/training_metrics.json")
+            fi
           fi
           if [ "$ASTRA_SKIP_TRAINING" != "true" ]; then
           python payload/part4/training/train_astra_spatial.py \
