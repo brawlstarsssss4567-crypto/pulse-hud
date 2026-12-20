@@ -1,6 +1,6 @@
 # PULSE Mobile Runtime and Integration Standard
 
-**Status:** normative target architecture; implementation remains future engineering work.
+**Status:** normative target architecture; the Android capability report and first-stage JNI Vulkan loader/device/queue probe exist on the foundation branch. Native renderer dispatch, command submission and physical-device validation remain future engineering work.
 
 ## 1. Runtime priorities
 
@@ -46,7 +46,7 @@ Never infer a feature from the Android API level alone. Query the actual physica
 
 ## 3.1 Native Vulkan capability probe
 
-The Part 4 Android bridge now includes an optional JNI probe built with the Android NDK. It dynamically loads the system Vulkan loader so the library can still be packaged on the legacy Android API 22 baseline without a hard link to `libvulkan.so`. On API 24+ devices where the loader is present, it creates a Vulkan instance, enumerates physical devices, reads their API versions, and inspects queue families for a queue with the compute capability bit.
+The Part 4 Android bridge now includes an optional JNI probe built with Android NDK r27c. See [the Vulkan probe implementation notes](../../payload/part4/vulkan/README.md) and [ADR-0001](ADR-0001-NATIVE-VULKAN-PROBE.md). It dynamically loads the system Vulkan loader so the library can still be packaged on the legacy Android API 22 baseline without a hard link to `libvulkan.so`. On API 24+ devices where the loader is present, it creates a Vulkan instance, enumerates physical devices, reads their API versions, and inspects queue families for a queue with the compute capability bit.
 
 Ray-query evidence is intentionally stricter:
 - extension names for ray query, acceleration structures, deferred host operations and buffer device address are checked independently;
