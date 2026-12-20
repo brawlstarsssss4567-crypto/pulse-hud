@@ -190,6 +190,41 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
         if vulkan["computeQueueVerified"]:
             raise RuntimeError("A discovered compute device must report the RGBA8 format-query result")
 
+    image_compute = vulkan["imageCompute"]
+    image_status = image_compute["status"]
+    image_dispatch_completed = image_compute["dispatchCompleted"]
+    image_readback_verified = image_compute["readbackVerified"]
+    image_pixels_validated = image_compute["pixelsValidated"]
+    if image_dispatch_completed and image_format["status"] != "supported":
+        raise RuntimeError("RGBA8 image dispatch requires all optimal-tiling storage and transfer features")
+    if image_status == "dispatch_completed" and not image_dispatch_completed:
+        raise RuntimeError("The image dispatch_completed state requires a fence-completed dispatch")
+    if image_status == "readback_verified" and not image_readback_verified:
+        raise RuntimeError("The image readback_verified state requires a successful CPU parity check")
+    if image_readback_verified:
+        if not image_dispatch_completed or image_status != "readback_verified":
+            raise RuntimeError("Verified image readback requires a completed dispatch and matching status")
+        if image_pixels_validated != 256 or (image_compute["width"], image_compute["height"]) != (16, 16):
+            raise RuntimeError("Verified RGBA8 readback requires all 256 pixels of the 16x16 test image")
+        if image_format["status"] != "supported":
+            raise RuntimeError("Image readback cannot be verified without the RGBA8 format capability gate")
+        if not all((
+            image_compute["inputImageAllocationBytes"],
+            image_compute["outputImageAllocationBytes"],
+            image_compute["hostSubmitToFenceDurationNs"],
+            image_compute["cpuReferenceValidationDurationNs"],
+        )):
+            raise RuntimeError("Verified image readback requires image allocations and measured host/CPU validation durations")
+    if image_pixels_validated and not image_readback_verified:
+        raise RuntimeError("Image pixels cannot be counted as validated without byte-for-byte CPU readback parity")
+    if image_status == "not_run" and any((
+        image_dispatch_completed, image_readback_verified, image_pixels_validated,
+        image_compute["stagingBufferBytes"], image_compute["inputImageAllocationBytes"],
+        image_compute["outputImageAllocationBytes"], image_compute["hostSubmitToFenceDurationNs"],
+        image_compute["cpuReferenceValidationDurationNs"],
+    )):
+        raise RuntimeError("A not_run image compute task cannot report allocated resources or timings")
+
     ray = report["graphics"]["rayTracing"]
     if ray["status"] in {"features_verified", "build_smoke_tested"}:
         if not all(
@@ -410,6 +445,48 @@ def main() -> int:
     else:
         raise RuntimeError("Negative runtime fixture was unexpectedly accepted: RGBA8 supported without all required image/transfer features")
 
+
+    bad_image_readback = copy.deepcopy(runtime_report)
+    bad_image_readback["graphics"]["vulkan"]["imageComputeFormat"] = {
+        "format": "VK_FORMAT_R8G8B8A8_UNORM",
+        "status": "supported",
+        "queried": True,
+        "storageImageSupported": True,
+        "transferSourceSupported": True,
+        "transferDestinationSupported": True,
+    }
+    bad_image_readback["graphics"]["vulkan"]["imageCompute"].update({
+        "status": "readback_verified",
+        "dispatchCompleted": True,
+        "readbackVerified": True,
+        "width": 16,
+        "height": 16,
+        "pixelsValidated": 255,
+        "stagingBufferBytes": 2048,
+        "inputImageAllocationBytes": 4096,
+        "outputImageAllocationBytes": 4096,
+        "hostSubmitToFenceDurationNs": 1000,
+        "cpuReferenceValidationDurationNs": 1000,
+    })
+    try:
+        validate_runtime_capability_report(bad_image_readback)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: incomplete RGBA8 image readback")
+
+    bad_image_format_gate = copy.deepcopy(bad_image_readback)
+    bad_image_format_gate["graphics"]["vulkan"]["imageComputeFormat"]["status"] = "unsupported"
+    bad_image_format_gate["graphics"]["vulkan"]["imageComputeFormat"]["storageImageSupported"] = False
+    bad_image_format_gate["graphics"]["vulkan"]["imageComputeFormat"]["transferSourceSupported"] = False
+    bad_image_format_gate["graphics"]["vulkan"]["imageComputeFormat"]["transferDestinationSupported"] = False
+    try:
+        validate_runtime_capability_report(bad_image_format_gate)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: image compute without required format support")
+
     bad_queue_claim = copy.deepcopy(runtime_report)
     bad_queue_claim["graphics"]["vulkan"]["probeStatus"] = "physical_device_queried"
     bad_queue_claim["graphics"]["vulkan"]["computeQueueVerified"] = True
@@ -445,7 +522,7 @@ def main() -> int:
 
     print(
         f"PULSE foundation contract validation passed: "
-        f"{len(validators)} schemas, {len(BINDINGS)} examples, 19 rejection tests."
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 21 rejection tests."
     )
     return 0
 
