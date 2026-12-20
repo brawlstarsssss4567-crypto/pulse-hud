@@ -132,6 +132,8 @@ jobs:
           grep -q "commandSubmissionVerified" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "VULKAN_COMMAND_SUBMISSION" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
           grep -q "PulseGraphicsCapabilityProbe" payload/part4/apply-part4.mjs
+          grep -q "cachedResult" payload/part4/PulseGraphicsVulkanProbe.java
+          grep -q "public static synchronized JSONObject read" payload/part4/PulseGraphicsVulkanProbe.java
           node --test payload/part4/tests/vulkan-installer.test.mjs
       - name: Validate foundation contracts
         run: python scripts/validate_pulse_foundation.py
