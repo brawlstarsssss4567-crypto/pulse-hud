@@ -1,4 +1,5 @@
 name: PULSE Temporal and RTX data tooling validation
+# Regression suite: flow confidence and source provenance guardrails
 
 on:
   push:
