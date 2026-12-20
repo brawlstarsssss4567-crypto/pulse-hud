@@ -214,6 +214,7 @@ export async function runContinuousHuggingFaceIntake({
             await waitImpl(Math.min(10000, 1500 * attempt), signal);
           }
         }
+        if (!publication && signal && signal.aborted) throw abortError();
         if (!publication) {
           throw new Error("GitHub не подтвердил публикацию партии. Файлы оставлены в очереди; нажми запуск повторно после проверки токена и доступа.");
         }
@@ -252,7 +253,8 @@ export function mountHuggingFaceIntake({
   addFiles,
   publishBatch,
   validatePublisher,
-  onRunState = () => {}
+  onRunState = () => {},
+  pendingCount = () => 0
 } = {}) {
   const requiredIds = ["hfDatasetId", "hfToken", "hfStartBtn", "hfStopBtn",
     "hfStatus", "hfMeta", "hfProgressBar", "hfProgressPercent", "hfProgressText", "hfBatchSize"];
@@ -326,6 +328,11 @@ export function mountHuggingFaceIntake({
       const loader = await connect(state.controller.signal);
       if (state.controller.signal.aborted) throw abortError();
       setStatus("Датасет подключён. Запускаю непрерывную загрузку и автоматическую публикацию каждой партии.", "good");
+      if (Number(pendingCount()) > 0) {
+        setStatus("Нашёл неопубликованную партию из предыдущей попытки. Сначала безопасно отправляю её в GitHub.");
+        const pending = await publishBatch();
+        if (!pending) throw new Error("Не удалось отправить предыдущую партию. Исправь доступ GitHub и повтори запуск.");
+      }
       const result = await runContinuousHuggingFaceIntake({
         loader,
         batchSize: $("hfBatchSize").value,
