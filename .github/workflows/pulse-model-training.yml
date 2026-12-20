@@ -416,7 +416,26 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ env.RESUME_RUN_ID }}
 
+      - name: Restore paired V4 incumbent from previous CPU run
+        if: env.PROFILE == 'cpu_smoke' && env.RESUME_RUN_ID != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="/tmp/pulse-astra-resume"
+          test -s "$SOURCE/best.pt" || {
+            echo "::error::Previous V5.1 artifact is missing the paired V4 incumbent checkpoint."
+            exit 1
+          }
+          test -s "$SOURCE/training_metrics.json" || {
+            echo "::error::Previous V5.1 artifact is missing the paired V4 training metrics."
+            exit 1
+          }
+          cp "$SOURCE/best.pt" "$MODEL_ARTIFACTS/best.pt"
+          cp "$SOURCE/training_metrics.json" "$MODEL_ARTIFACTS/training_metrics.json"
+          echo "Restored the original paired V4 incumbent; skipping redundant V4 retraining."
+
       - name: Train PULSE x2
+        if: env.PROFILE == 'full_gpu' || env.RESUME_RUN_ID == ''
         shell: bash
         run: |
           set -euo pipefail
