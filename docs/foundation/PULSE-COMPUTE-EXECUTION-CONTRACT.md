@@ -3,6 +3,8 @@
 **Contract version:** 0.1  
 **Status:** foundation smoke-test contract; not the production image/tensor inference ABI.
 
+The native implementation is split into three independently testable responsibilities: `pulse_vulkan_probe.cpp` (JNI and physical-device discovery), `pulse_vulkan_compute.cpp` (Vulkan task execution) and `pulse_compute_reference.cpp` (portable CPU oracle).
+
 ## 1. Purpose
 
 This contract defines the smallest end-to-end operation that can prove the PULSE Android Vulkan path executes a compute shader and returns correct data to the CPU. It deliberately avoids image formats, model weights, renderer resources and external-game capture. The kernel is a deterministic integer vector-add variant, selected because its output is bit-exact and can be verified without a model or image dataset.
