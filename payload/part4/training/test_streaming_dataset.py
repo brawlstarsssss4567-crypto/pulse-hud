@@ -91,7 +91,8 @@ class StreamingDatasetTests(unittest.TestCase):
             Image.new("RGB", (192, 160), (150, 160, 170)).save(missing)
             report = build_index(root, index, sidecar, append=True)
             self.assertEqual(report["train_images"], 3)
-            self.assertEqual(report["new_images_indexed"], 3)
+            self.assertEqual(report["validation_images"], 1)
+            self.assertEqual(report["new_images_indexed"], 4)
 
     def test_source_id_rejects_conflicting_license_metadata(self):
         with tempfile.TemporaryDirectory() as temp:
