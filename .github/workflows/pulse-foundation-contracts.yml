@@ -69,8 +69,10 @@ jobs:
           "$ANDROID_HOME/cmake/3.22.1/bin/cmake" --build "$BUILD_DIR" --parallel 2
           LIB="$BUILD_DIR/libpulse_vulkan_probe.so"
           test -s "$LIB"
-          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$LIB" | grep -q 'Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson'
-          strings "$LIB" | grep -q 'VULKAN_LOADER_NOT_AVAILABLE'
+          SYMBOLS="$("$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$LIB")"
+          [[ "$SYMBOLS" == *"Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson"* ]]
+          BINARY_STRINGS="$(strings "$LIB")"
+          [[ "$BINARY_STRINGS" == *"VULKAN_LOADER_NOT_AVAILABLE"* ]]
 
   validate-foundation-contracts:
     name: Validate schemas, fixtures and rejection cases
