@@ -22,6 +22,20 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def paired_content_sha256(pairs: list[tuple[Path, Path, str]]) -> str:
+    """Hash the exact ordered HR/LR file contents used by a paired benchmark."""
+    records = [
+        {
+            "image": relative_name,
+            "hr_sha256": sha256_file(hr_path),
+            "lr_sha256": sha256_file(lr_path),
+        }
+        for hr_path, lr_path, relative_name in pairs
+    ]
+    payload = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def image_tensor(path: Path):
     import numpy as np
     import torch
@@ -176,6 +190,9 @@ def evaluate(
     pairs = pair_files(hr_dir, lr_dir)
     if max_images:
         pairs = pairs[:max_images]
+    if not pairs:
+        raise RuntimeError("No paired benchmark scenes were found.")
+    benchmark_pairs_sha256 = paired_content_sha256(pairs)
     device = choose_device(device_name)
     model = PULSEReconstructionNet().to(device).eval()
     state = torch.load(checkpoint, map_location=device, weights_only=True)
@@ -231,6 +248,7 @@ def evaluate(
         "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
         "checkpoint_sha256": sha256_file(checkpoint),
         "dataset_provenance": provenance.strip(),
+        "benchmark_pairs_sha256": benchmark_pairs_sha256,
         "device": str(device),
         "scale_factor": 2,
         "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
