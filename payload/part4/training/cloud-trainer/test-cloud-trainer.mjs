@@ -141,7 +141,8 @@ test("Laptop Trainer offers both Hugging Face auto-intake and explicit local fil
   assert.match(hf, /CC0-1\.0/);
   assert.match(loader, /downloadFile/);
   assert.match(publisher, /export async function publishLaptopBatch/);
-  assert.match(publisher, /payload\/part4\/training\/laptop-inbox/);
+  assert.match(publisher, /laptop-inbox/);
+  assert.match(publisher, /huggingface-inbox/);
   assert.match(publisher, /MAX_REF_RETRIES = 4/);
 });
 
