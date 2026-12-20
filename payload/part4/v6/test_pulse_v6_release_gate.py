@@ -13,7 +13,7 @@ def valid_evidence():
             "v5_checkpoint_sha256": "a" * 64, "v6_checkpoint_sha256": "b" * 64,
             "same_independent_pairs_verified": True, "independent_scenes": 512,
             "v6_psnr_db": 35.2, "psnr_delta_db": 0.08, "ssim_delta": 0.002, "lpips_delta": -0.003,
-            "v5_v6_pair_fingerprint": "sha256:independent-512-scenes",
+            "v5_v6_pair_fingerprint": "f" * 64,
             "v5_p95_latency_ms": 10.0, "v6_p95_latency_ms": 10.2,
             "v5_peak_memory_mb": 100.0, "v6_peak_memory_mb": 102.0,
         },
@@ -103,6 +103,17 @@ class V6ReleaseGateTests(unittest.TestCase):
         result = evaluate_release_readiness(evidence)
         self.assertFalse(result["production_ready"])
         self.assertTrue(any("flagship" in item for item in result["blockers"]))
+
+    def test_malformed_collection_types_return_blockers_instead_of_crashing(self):
+        evidence = valid_evidence()
+        evidence["rtx"]["guide_inputs"] = [{}]
+        evidence["renderer"]["verified_buffers"] = [{}]
+        evidence["android"]["device_reports"][0]["device_class"] = []
+        evidence["android"]["device_reports"][0]["runtime_provider"] = {}
+        result = evaluate_release_readiness(evidence)
+        self.assertFalse(result["production_ready"])
+        self.assertTrue(any("guide" in item for item in result["blockers"]))
+        self.assertTrue(any("renderer" in item for item in result["blockers"]))
 
     def test_renderer_and_motion_engine_evidence_is_required(self):
         evidence = valid_evidence()

@@ -6,8 +6,12 @@ integration, physical Android tests, and verified release artifacts.
 """
 from __future__ import annotations
 
+import argparse
+import json
 import math
 import re
+import sys
+from pathlib import Path
 from typing import Any
 
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -81,8 +85,7 @@ def evaluate_release_readiness(evidence: dict[str, Any]) -> dict[str, Any]:
         blockers.append("spatial: SSIM must not regress against V5")
     if lpips_delta is not None and lpips_delta > 0.0:
         blockers.append("spatial: LPIPS must not regress against V5")
-    if not isinstance(spatial.get("v5_v6_pair_fingerprint"), str) or not spatial.get("v5_v6_pair_fingerprint"):
-        blockers.append("spatial: paired benchmark fingerprint is required")
+    _hash(spatial, "v5_v6_pair_fingerprint", "spatial", blockers)
     if v5_hash is not None and v6_hash is not None and v5_hash == v6_hash:
         blockers.append("spatial: V5 and V6 checkpoints must be distinct")
 
@@ -116,7 +119,9 @@ def evaluate_release_readiness(evidence: dict[str, Any]) -> dict[str, Any]:
     for key in ("hdr_linear_domain", "noisy_clean_pair_audit_passed", "source_split_audit_passed"):
         _boolean(rtx, key, "rtx", blockers)
     guides = rtx.get("guide_inputs")
-    if not isinstance(guides, list) or not REQUIRED_GUIDES.issubset(set(guides)):
+    if (not isinstance(guides, list)
+            or not all(isinstance(item, str) for item in guides)
+            or not REQUIRED_GUIDES.issubset(set(guides))):
         blockers.append("rtx: noisy radiance, depth, view normals and albedo guides are required")
     for key in ("psnr_delta_db", "ssim_delta", "lpips_delta"):
         value = _number(rtx, key, "rtx", blockers)
@@ -145,11 +150,14 @@ def evaluate_release_readiness(evidence: dict[str, Any]) -> dict[str, Any]:
                 "end_to_end_four_track_test_passed"):
         _boolean(renderer, key, "renderer", blockers)
     buffers = renderer.get("verified_buffers")
-    if not isinstance(buffers, list) or not REQUIRED_BUFFERS.issubset(set(buffers)):
+    if (not isinstance(buffers, list)
+            or not all(isinstance(item, str) for item in buffers)
+            or not REQUIRED_BUFFERS.issubset(set(buffers))):
         blockers.append("renderer: color/depth/normals/albedo and bidirectional motion buffers are required")
     adapters = renderer.get("supported_renderers")
-    if not isinstance(adapters, list) or not adapters:
-        blockers.append("renderer: at least one tested renderer adapter is required")
+    if (not isinstance(adapters, list)
+            or not any(isinstance(item, str) and item.lower() in {"unity", "unreal", "custom"} for item in adapters)):
+        blockers.append("renderer: at least one tested Unity, Unreal or custom renderer adapter is required")
 
     android = _mapping(evidence.get("android"), "android", blockers)
     reports = android.get("device_reports")
@@ -162,14 +170,15 @@ def evaluate_release_readiness(evidence: dict[str, Any]) -> dict[str, Any]:
             blockers.append(f"{label}: report must be an object")
             continue
         category = report.get("device_class")
-        if category in DEVICE_CLASSES:
+        if isinstance(category, str) and category in DEVICE_CLASSES:
             observed_classes.add(category)
         else:
             blockers.append(f"{label}: device_class must be entry, mid or flagship")
         for key in ("physical_device", "all_tracks_inference_verified",
                     "thermal_stability_passed", "memory_budget_passed", "crash_free_session_passed"):
             _boolean(report, key, label, blockers)
-        if report.get("runtime_provider") not in VALID_PROVIDERS:
+        provider = report.get("runtime_provider")
+        if not isinstance(provider, str) or provider not in VALID_PROVIDERS:
             blockers.append(f"{label}: runtime_provider must be confirmed as Vulkan, NNAPI, XNNPACK or CPU")
         api = report.get("api_level")
         if isinstance(api, bool) or not isinstance(api, int) or api < 26:
@@ -191,3 +200,27 @@ def evaluate_release_readiness(evidence: dict[str, Any]) -> dict[str, Any]:
         "blockers": blockers,
         "checked_stages": ["spatial", "temporal", "rtx", "motion", "renderer", "android", "security"],
     }
+
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--evidence", type=Path, required=True, help="JSON file containing benchmark, renderer, Android and signing evidence.")
+    parser.add_argument("--output", type=Path, help="Optional path for the machine-readable gate report.")
+    args = parser.parse_args()
+    try:
+        evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"Cannot read release evidence: {error}", file=sys.stderr)
+        return 2
+    report = evaluate_release_readiness(evidence)
+    payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(payload + "\n", encoding="utf-8")
+    print(payload)
+    return 0 if report["production_ready"] else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
