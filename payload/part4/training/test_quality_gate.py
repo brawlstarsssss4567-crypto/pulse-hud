@@ -41,6 +41,27 @@ class QualityGateTests(unittest.TestCase):
         self.assertAlmostEqual(result["gain_db"], 0.2)
         self.assertAlmostEqual(result["ssim_gain"], 0.01)
         self.assertEqual(result["train_images"], MIN_TRAIN_IMAGES)
+        self.assertEqual(result["db_gain_analysis"]["target_gain_db"], 10.0)
+        self.assertFalse(result["db_gain_analysis"]["target_reached"])
+        self.assertEqual(result["db_gain_analysis"]["gain_class"], "SMALL_GAIN")
+
+    def test_rejects_point_zero_one_db_as_below_the_existing_research_threshold(self):
+        metrics = self.metrics()
+        metrics["pulse_global_psnr_db"] = 35.01
+        metrics["bicubic_global_psnr_db"] = 35.0
+        result = assess_quality_gate(metrics, "a" * 64, self.training())
+        self.assertEqual(result["status"], "BELOW_BICUBIC")
+        self.assertEqual(result["db_gain_analysis"]["gain_class"], "MICRO_GAIN_NOT_A_MILESTONE")
+        self.assertFalse(result["db_gain_analysis"]["target_reached"])
+
+    def test_marks_ten_db_as_the_stretch_target_only_when_measured(self):
+        metrics = self.metrics()
+        metrics["pulse_global_psnr_db"] = 45.0
+        metrics["bicubic_global_psnr_db"] = 35.0
+        result = assess_quality_gate(metrics, "a" * 64, self.training())
+        self.assertEqual(result["status"], "PASS")
+        self.assertTrue(result["db_gain_analysis"]["target_reached"])
+        self.assertAlmostEqual(result["db_gain_analysis"]["mse_ratio_vs_baseline"], 0.1)
 
     def test_lucid_tile_count_is_not_reported_as_original_source_photo_count(self):
         result = assess_quality_gate(self.metrics(), "a" * 64, self.training())
