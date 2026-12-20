@@ -1,3 +1,6 @@
+name: PULSE V6 completion and production-readiness validation
+
+on:
   push:
     branches:
       - pulse-v6-roadmap-integration
