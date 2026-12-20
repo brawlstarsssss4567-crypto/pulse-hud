@@ -110,7 +110,8 @@ test("browser loader uses the pinned official Hub SDK and bounded TAR access", a
   assert.match(loader, /listFiles/);
   assert.match(loader, /downloadFile/);
   assert.match(loader, /MAX_WINDOW_BYTES/);
-  assert.match(loader, /parallelDownloads: false/);
+  assert.match(loader, /MAX_PARALLEL_SHARDS = 3/);
+  assert.match(loader, /window\\.blob\\.slice/);
   assert.doesNotMatch(loader, /datasets-server\.huggingface\.co|\/rows\?|\/splits\?/);
 });
 
@@ -120,7 +121,7 @@ test("Laptop Trainer offers both Hugging Face auto-intake and explicit local fil
   const hf = await readFile(new URL("./pulse-huggingface-intake.mjs", import.meta.url), "utf8");
   const loader = await readFile(new URL("./pulse-webdataset-loader.mjs", import.meta.url), "utf8");
   const publisher = await readFile(new URL("./pulse-laptop-github-publisher.mjs", import.meta.url), "utf8");
-  assert.match(html, /PULSE Laptop Trainer/);
+  assert.match(html, /PULSE Cloud Trainer/);
   assert.match(html, /laptop-inbox/);
   assert.match(html, /pulse-laptop-trainer\.mjs/);
   assert.match(html, /id="folderInput"/);
@@ -131,6 +132,9 @@ test("Laptop Trainer offers both Hugging Face auto-intake and explicit local fil
   assert.match(html, /https:\/\/cdn\.jsdelivr\.net/);
   assert.match(app, /mountHuggingFaceIntake/);
   assert.match(app, /detectDesktop/);
+  assert.match(app, /MOBILE_MODE/);
+  assert.match(app, /MAX_FILES = MOBILE_MODE \\? 8 : 32/);
+  assert.match(app, /MAX_TOTAL_BYTES = MOBILE_MODE \\? 16/);
   assert.match(app, /addFiles/);
   assert.match(app, /publishLaptopBatch/);
   assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB|document\.cookie/);
@@ -194,6 +198,42 @@ test("Hub loader connects with a pinned revision and samples an image from a TAR
   assert.equal(calls.info, 1);
   assert.equal(calls.list, 1);
   assert.equal(calls.download, 1);
+});
+
+
+test("Hub loader scans independent TAR shards concurrently without exceeding the batch limit", async () => {
+  const { PulseWebDatasetLoader } = await import("./pulse-webdataset-loader.mjs");
+  const archives = await Promise.all([0, 1, 2].map(index =>
+    buildTarArchive([{ path: "images/scene-" + index + ".png", data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, index + 1]) }])
+  ));
+  const pinnedRevision = "c".repeat(40);
+  let activeDownloads = 0;
+  let maxActiveDownloads = 0;
+  const hubApi = {
+    async datasetInfo() {
+      return { sha: pinnedRevision, cardData: { license: "cc0-1.0" } };
+    },
+    async *listFiles() {
+      for (let index = 0; index < archives.length; index += 1) {
+        yield { type: "file", path: "shard-" + String(index).padStart(5, "0") + ".tar", size: archives[index].size };
+      }
+    },
+    async downloadFile(options) {
+      const index = Number(options.path.match(/shard-(\\d+)/)[1]);
+      activeDownloads += 1;
+      maxActiveDownloads = Math.max(maxActiveDownloads, activeDownloads);
+      await new Promise(resolve => setTimeout(resolve, 8));
+      activeDownloads -= 1;
+      return archives[index];
+    }
+  };
+  const loader = new PulseWebDatasetLoader({ hubApi });
+  await loader.connect({ dataset: "pulse-lab/parallel-scenes" });
+  const samples = await loader.sample({ limit: 3 });
+  assert.equal(samples.length, 3);
+  assert.ok(maxActiveDownloads > 1, "TAR downloads should overlap");
+  assert.ok(maxActiveDownloads <= 3, "the loader must respect its concurrency cap");
+  assert.equal(loader.stats.usedShards, 3);
 });
 
 test("training archive paths preserve safe source image extensions", () => {
