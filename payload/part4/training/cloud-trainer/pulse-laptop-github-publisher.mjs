@@ -4,6 +4,7 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_BATCH_BYTES = 48 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_REF_RETRIES = 4;
+const MAX_UPLOAD_CONCURRENCY = 4;
 const ALLOWED_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "bmp"]);
 
 export function normalizeGitHubToken(value) {
@@ -171,6 +172,28 @@ async function commitAtomically({ repository, branch, token, blobs, message, fet
   throw new Error("Не удалось обновить ветку после нескольких безопасных попыток.");
 }
 
+
+async function mapWithConcurrency(items, concurrency, mapper) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  let firstError = null;
+  const worker = async () => {
+    while (!firstError) {
+      const index = cursor++;
+      if (index >= items.length) return;
+      try {
+        results[index] = await mapper(items[index], index);
+      } catch (error) {
+        firstError = firstError || error;
+      }
+    }
+  };
+  const count = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: count }, () => worker()));
+  if (firstError) throw firstError;
+  return results;
+}
+
 function sanitizeSourceMetadata(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const allowed = ["provider", "intake", "dataset", "revision", "license", "shard", "member"];
@@ -253,17 +276,17 @@ export async function publishLaptopBatch({
     : "laptop-inbox";
   const root = "payload/part4/training/" + inbox + "/" + id;
   const blobs = [];
-  const samples = [];
+  const samples = new Array(prepared.length);
   const totalSteps = prepared.length + 2;
-  for (let index = 0; index < prepared.length; index++) {
-    const item = prepared[index];
+  let completedImages = 0;
+  let uploadedBytes = 0;
+  const imageBlobs = await mapWithConcurrency(prepared, MAX_UPLOAD_CONCURRENCY, async (item, index) => {
     const bytes = new Uint8Array(await item.file.arrayBuffer());
     if (bytes.byteLength !== item.file.size) throw new Error("Размер файла изменился во время чтения: " + item.file.name);
     const sha = await createBlob({
       repository, token: cleanToken, content: encodeBase64(bytes), fetchImpl
     });
-    blobs.push({ path: root + "/" + item.path, sha });
-    samples.push({
+    samples[index] = {
       path: item.path,
       original_name: String(item.file.name || item.path).slice(0, 180),
       mime_type: String(item.file.type || "application/octet-stream"),
@@ -272,9 +295,17 @@ export async function publishLaptopBatch({
       height: item.height,
       sha256: item.sha256,
       ...(item.source ? { source: item.source } : {})
+    };
+    completedImages += 1;
+    uploadedBytes += item.file.size;
+    onProgress(completedImages, totalSteps, item.file.name || item.path, {
+      phase: "images",
+      bytesUploaded: uploadedBytes,
+      totalBytes
     });
-    onProgress(index + 1, totalSteps, item.file.name || item.path);
-  }
+    return { path: root + "/" + item.path, sha };
+  });
+  blobs.push(...imageBlobs);
 
   const manifest = {
     schema_version: 1,
@@ -305,7 +336,7 @@ export async function publishLaptopBatch({
     repository, token: cleanToken, content: encodeUtf8Base64(manifestText), fetchImpl
   });
   blobs.push({ path: root + "/pulse_laptop_manifest.json", sha: manifestSha });
-  onProgress(prepared.length + 1, totalSteps, "Манифест набора");
+  onProgress(prepared.length + 1, totalSteps, "Манифест набора", { phase: "manifest", bytesUploaded: totalBytes, totalBytes });
 
   const attribution = [
     "PULSE Laptop Trainer — local training image batch",
@@ -320,7 +351,7 @@ export async function publishLaptopBatch({
     repository, token: cleanToken, content: encodeUtf8Base64(attribution), fetchImpl
   });
   blobs.push({ path: root + "/ATTRIBUTION.txt", sha: attributionSha });
-  onProgress(prepared.length + 2, totalSteps, "Файл описания прав");
+  onProgress(prepared.length + 2, totalSteps, "Файл описания прав", { phase: "complete", bytesUploaded: totalBytes, totalBytes });
 
   const committed = await commitAtomically({
     repository,
