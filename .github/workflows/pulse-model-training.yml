@@ -515,7 +515,7 @@ jobs:
             cp "$ASTRA_RESUME_SOURCE/last_training_state.pt" "$ASTRA_OUTPUT/last_training_state.pt"
             if [ "$ASTRA_DECISION" = "complete" ]; then
               ASTRA_SKIP_TRAINING=true
-              echo "Restored Astra V5.1 already completed the requested schedule; reusing the audited checkpoint and proceeding to independent evaluation/export."
+              echo "Restored Astra V5.1 already completed the requested 40-epoch schedule; reusing the hash-verified checkpoint and proceeding to independent evaluation/export without retraining."
             else
               ASTRA_RESUME_ARGS+=(--resume "$ASTRA_RESUME_CHECKPOINT" --extend-schedule)
             fi
