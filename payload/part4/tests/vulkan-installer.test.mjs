@@ -89,6 +89,13 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(probeForImageGate, /VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT/);
     assert.match(probeForImageGate, /VK_FORMAT_FEATURE_TRANSFER_SRC_BIT/);
     assert.match(probeForImageGate, /VK_FORMAT_FEATURE_TRANSFER_DST_BIT/);
+    const imageComputeHeader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_image_compute.h'), 'utf8');
+    assert.match(imageComputeHeader, /struct PulseImageComputeResult/);
+    assert.match(imageComputeHeader, /pulseRunImageTransformComputeSmokeTest/);
+    const imageComputeSource = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_image_compute.cpp'), 'utf8');
+    assert.match(imageComputeSource, /VK_IMAGE_USAGE_STORAGE_BIT/);
+    assert.match(imageComputeSource, /cmdDispatch\(commandBuffer, 2, 2, 1\)/);
+    assert.match(imageComputeSource, /pulseValidateImageTransformReference/);
     const imageShader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_image_transform.comp'), 'utf8');
     assert.match(imageShader, /local_size_x = 8, local_size_y = 8/);
     assert.match(imageShader, /rgba8/);
