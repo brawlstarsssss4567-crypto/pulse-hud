@@ -88,6 +88,48 @@ class AstraSpatialTrainingTests(unittest.TestCase):
             self.assertEqual(second["epochs"], 1)
             self.assertEqual(len(second["history"]), 1)
 
+    def test_resume_can_extend_completed_schedule(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "dataset"
+            output = Path(temp) / "output"
+            self.make_dataset(root)
+            first = run_training(
+                root, output, epochs=1, batch_size=1, gradient_accumulation_steps=1,
+                device_name="cpu", dataset_provenance="Synthetic test fixture with explicit provenance.",
+                model=self.small_model(),
+            )
+            continued = run_training(
+                root, output, epochs=2, batch_size=1, gradient_accumulation_steps=1,
+                device_name="cpu", dataset_provenance="Synthetic test fixture with explicit provenance.",
+                resume=output / "last_training_state.pt", extend_schedule=True,
+                model=self.small_model(),
+            )
+            self.assertEqual(first["epochs"], 1)
+            self.assertEqual(continued["epochs"], 2)
+            self.assertEqual(continued["epochs_planned"], 2)
+            self.assertTrue(continued["schedule_extended"])
+            self.assertEqual([row["epoch"] for row in continued["history"]], [1, 2])
+            self.assertEqual(continued["training_config"]["epochs"], 2)
+
+    def test_schedule_extension_rejects_other_training_config_changes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "dataset"
+            output = Path(temp) / "output"
+            self.make_dataset(root)
+            run_training(
+                root, output, epochs=1, batch_size=1, gradient_accumulation_steps=1,
+                device_name="cpu", dataset_provenance="Synthetic test fixture with explicit provenance.",
+                model=self.small_model(),
+            )
+            with self.assertRaisesRegex(ValueError, "may change only the total epoch budget"):
+                run_training(
+                    root, output, epochs=2, batch_size=1, gradient_accumulation_steps=1,
+                    learning_rate=3e-4, device_name="cpu",
+                    dataset_provenance="Synthetic test fixture with explicit provenance.",
+                    resume=output / "last_training_state.pt", extend_schedule=True,
+                    model=self.small_model(),
+                )
+
     def test_resume_rejects_changed_dataset(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "dataset"
