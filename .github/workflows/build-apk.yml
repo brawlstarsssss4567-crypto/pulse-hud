@@ -3,7 +3,7 @@ name: PULSE Black Hole — Internal Five-Part Update Verification
 on:
   workflow_dispatch:
   push:
-    branches: [pulse-black-hole-foundation]
+    branches: [pulse-black-hole-foundation, pulse-nextgen-foundation]
     paths:
       - 'payload/**'
       - 'scripts/**'
@@ -218,6 +218,10 @@ jobs:
           test -f pulsehud_work/native/android/PulseGraphicsEngine.java
           test -f pulsehud_work/native/android/PulseGraphicsAndroidCapabilities.java
           test -f pulsehud_work/native/android/PulseGraphicsRuntimeCapabilityReport.java
+          test -f pulsehud_work/native/android/PulseGraphicsVulkanProbe.java
+          test -s pulsehud_work/android/app/src/main/cpp/pulse_vulkan_probe.cpp
+          test -s pulsehud_work/android/app/src/main/cpp/CMakeLists.txt
+          grep -q 'PulseGraphicsVulkanProbe.read()' pulsehud_work/native/android/PulseGraphicsRuntimeCapabilityReport.java
           grep -q 'getGraphicsCapabilityReport(PluginCall call)' pulsehud_work/native/android/PulseTelemetryPlugin.java
           grep -q 'getCapabilityReport: () => native.getGraphicsCapabilityReport()' pulsehud_work/www/js/native-controls.js
           grep -q 'getGraphicsModelState(PluginCall call)' pulsehud_work/native/android/PulseTelemetryPlugin.java
@@ -377,7 +381,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
 
       - name: Validate PULSE Vulkan compute shader prototypes
         shell: bash
@@ -483,6 +487,119 @@ jobs:
           APK="pulsehud_work/dist/PULSE-HUD-debug.apk"
           test -s "$APK"
           unzip -t "$APK" >/dev/null
+          VULKAN_PROBE_LIBS="$(unzip -Z1 "$APK" | grep -E '^lib/.*/libpulse_vulkan_probe[.]so
+          unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
+          unzip -p "$APK" assets/public/css/app.css > /tmp/pulse-app.css
+          unzip -p "$APK" assets/public/css/pulse-black-hole-refresh.css > /tmp/pulse-black-hole-refresh.css
+          unzip -p "$APK" assets/public/js/core/capability-registry.js > /tmp/pulse-capability-registry.js
+          unzip -p "$APK" assets/public/js/device/device-profile.js > /tmp/pulse-device-profile.js
+          unzip -p "$APK" assets/public/js/core/device-bridge.js > /tmp/pulse-device-bridge.js
+          unzip -p "$APK" assets/public/js/native-controls.js > /tmp/pulse-native-controls.js
+          unzip -p "$APK" assets/public/js/graphics/pulse-graphics-sdk.js > /tmp/pulse-graphics-sdk.js
+          unzip -p "$APK" assets/public/js/graphics/pulse-graphics-runtime.js > /tmp/pulse-graphics-runtime.js
+          unzip -p "$APK" assets/public/js/graphics/pulse-graphics-lab.js > /tmp/pulse-graphics-lab.js
+          unzip -p "$APK" assets/public/js/onboarding/pulse-whats-new.js > /tmp/pulse-whats-new.js
+          unzip -p "$APK" assets/public/js/ai/pulse-ai-lab.js > /tmp/pulse-ai-lab.js
+
+          grep -q 'PULSE CAPABILITY REGISTRY' /tmp/pulse-index.html
+          grep -q 'deviceBridgeCapabilities' /tmp/pulse-index.html
+          grep -q 'status-estimated' /tmp/pulse-app.css
+          grep -q 'pulse-black-hole-refresh.css' /tmp/pulse-index.html
+          grep -q -- '--pulse-cyan' /tmp/pulse-black-hole-refresh.css
+          grep -q 'prefers-reduced-motion' /tmp/pulse-black-hole-refresh.css
+          grep -q 'normalizeDeviceProfile' /tmp/pulse-device-profile.js
+          grep -q 'normalizeDeviceBridgeSnapshot' /tmp/pulse-device-bridge.js
+          grep -q 'DeviceBridge' /tmp/pulse-native-controls.js
+          grep -q 'pulseGamingMode' /tmp/pulse-index.html
+          grep -q 'setGamingMode' /tmp/pulse-native-controls.js
+          grep -q 'native.setGamingMode' /tmp/pulse-native-controls.js
+          grep -q 'validateFramePacket' /tmp/pulse-graphics-sdk.js
+          grep -q 'selectInferenceBackend' /tmp/pulse-graphics-runtime.js
+          grep -q 'bridge.loadModel' /tmp/pulse-graphics-lab.js
+          grep -q 'bridge.unloadModel' /tmp/pulse-graphics-lab.js
+          grep -q 'getGraphicsNative' /tmp/pulse-native-controls.js
+          grep -q "graphicsCall('getGraphicsCapabilities')" /tmp/pulse-native-controls.js
+          grep -q "graphicsCall('loadGraphicsModel')" /tmp/pulse-native-controls.js
+          grep -q "graphicsCall('unloadGraphicsModel')" /tmp/pulse-native-controls.js
+          grep -q 'Android API' /tmp/pulse-ai-lab.js
+          grep -q 'Версия Android' /tmp/pulse-ai-lab.js
+          grep -q 'RAM всего' /tmp/pulse-ai-lab.js
+          grep -q 'Частота дисплея' /tmp/pulse-ai-lab.js
+          grep -q 'pulseGraphicsModelLoad' /tmp/pulse-graphics-lab.js
+          grep -q 'PULSE GRAPHICS LAB' /tmp/pulse-graphics-lab.js
+          grep -q 'pulseGraphicsOpen' /tmp/pulse-graphics-lab.js
+          grep -q 'PULSE / BLACK HOLE' /tmp/pulse-whats-new.js
+          grep -q 'PULSE AI Training Lab' /tmp/pulse-ai-lab.js
+          grep -q 'TRAINING_BACKEND' /tmp/pulse-ai-lab.js
+          grep -q 'Обучение недоступно в этой сборке' /tmp/pulse-ai-lab.js
+
+          DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
+          test -n "$DEX_FILES"
+          printf '%s\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
+          for symbol in 'PulseTelemetryPlugin' 'PulseOverlayService' 'getPermissionState' 'getDeviceProfile' 'getDeviceBridgeState' 'getOverlayState' 'executeDeviceAction' 'STOP_OVERLAY' 'isWindowAttached' 'PulseGamingEngine' 'PulseUsageEventState' 'setGamingMode' 'KEY_USAGE_QUERY_AT' 'PulseGraphicsEngine' 'PulseGraphicsAndroidCapabilities' 'PulseGraphicsInferenceRuntime' 'loadGraphicsModel' 'unloadGraphicsModel' 'THERMAL_GUARD_BLOCKED' 'MEMORY_BUDGET_EXCEEDED' 'getGraphicsCapabilities' 'setGraphicsMode'; do
+            if grep -Fq "$symbol" /tmp/pulse-classes.txt; then
+              echo "[DEX OK] $symbol"
+            else
+              echo "[DEX MISSING] $symbol"
+              exit 1
+            fi
+          done
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ vars.PULSE_GPU_RUNNER_LABEL }}" ]; then
+            unzip -p "$APK" assets/pulse-models/manifest.json > /tmp/pulse-model-manifest.json
+            unzip -p "$APK" assets/pulse-models/model.onnx > /tmp/pulse-model.onnx
+            unzip -p "$APK" assets/pulse-models/manifest.sig > /tmp/pulse-model-manifest.sig.b64
+            unzip -p "$APK" assets/pulse-models/keys/pulse-reconstruction-public.der > /tmp/pulse-model-public.der
+            test -s /tmp/pulse-model.onnx
+            test -s /tmp/pulse-model-manifest.sig.b64
+            test -s /tmp/pulse-model-public.der
+            EXPECTED_PUBLIC_KEY_SHA256="${{ vars.PULSE_MODEL_PUBLIC_KEY_SHA256 }}"
+            ACTUAL_PUBLIC_KEY_SHA256="$(sha256sum /tmp/pulse-model-public.der | awk '{print $1}')"
+            if [ "${ACTUAL_PUBLIC_KEY_SHA256,,}" != "${EXPECTED_PUBLIC_KEY_SHA256,,}" ]; then
+              echo "::error::Packaged model public key does not match the owner-pinned fingerprint."
+              exit 1
+            fi
+            python3 - /tmp/pulse-model.onnx /tmp/pulse-model-manifest.json <<'PY'
+          import hashlib, json, pathlib, sys
+          model_path, manifest_path = map(pathlib.Path, sys.argv[1:])
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          if hashlib.sha256(model_path.read_bytes()).hexdigest() != manifest.get("sha256"):
+              raise SystemExit("Packaged PULSE ONNX hash mismatch.")
+          if manifest.get("qualityGate") != "PASS":
+              raise SystemExit("Packaged PULSE model is not approved by the quality gate.")
+          if manifest.get("trainingSampleUnit") != "LUCID_TILE":
+              raise SystemExit("Packaged model does not declare audited LUCID tiles.")
+          if manifest.get("benchmarkInferenceAbi") != "PULSE_ANDROID_X2_TILE_64X64" or manifest.get("benchmarkTileSize") != 64:
+              raise SystemExit("Packaged benchmark ABI does not match Android 64x64 tiles.")
+          if len(manifest.get("datasetAuditSha256", "")) != 64:
+              raise SystemExit("Packaged model has no dataset audit digest.")
+          print("Signed PULSE x2 ONNX payload is present in the internal APK.")
+          PY
+            base64 --decode /tmp/pulse-model-manifest.sig.b64 > /tmp/pulse-model-manifest.sig
+            openssl pkey -pubin -inform DER -in /tmp/pulse-model-public.der -out /tmp/pulse-model-public.pem
+            openssl dgst -sha256 -verify /tmp/pulse-model-public.pem \
+              -signature /tmp/pulse-model-manifest.sig /tmp/pulse-model-manifest.json
+            if ! grep -Fq "${EXPECTED_PUBLIC_KEY_SHA256,,}" /tmp/pulse-classes.txt; then
+              echo "::error::The trusted PULSE x2 public-key fingerprint is not pinned in the APK's DEX code."
+              exit 1
+            fi
+          fi
+
+          echo 'Integrated Parts 1–5 Android package verified. AI Lab reports training as unavailable until a real trainer backend is integrated. This is an internal debug build, not a public release.'
+
+      - name: Upload internal Android test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-Black-Hole-5-part-internal-debug-${{ github.run_number }}
+          path: pulsehud_work/dist/PULSE-HUD-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+ || true)"
+          test -n "$VULKAN_PROBE_LIBS"
+          printf '%s\\n' "$VULKAN_PROBE_LIBS" | while read -r lib; do
+            unzip -p "$APK" "$lib" | strings | grep -q 'VULKAN_LOADER_NOT_AVAILABLE'
+          done
 
           unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
           unzip -p "$APK" assets/public/css/app.css > /tmp/pulse-app.css
