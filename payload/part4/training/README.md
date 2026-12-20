@@ -16,6 +16,7 @@ The opt-in `train_pulse_sr.py --astra` mode retains the v4-compatible spatial gr
 - Android accepts the SQLite `SOURCE_IMAGE_RANDOM_PATCH` sample unit only when the signed manifest carries a valid corpus fingerprint, split-exclusive source groups, >=1M indexed tiles/source groups, and approved train/validation licence counts.
 - [Astra temporal data format, manifest example and training commands](ASTRA_TEMPORAL_DATASET.md)
 - Experimental temporal model: `astra_temporal_model.py` (current/previous LR frames, backward motion, confidence and depth/normal/albedo guides; no production weights or runtime integration yet).
+- `train_astra_temporal.py` supports low-VRAM gradient accumulation and activation checkpointing; temporal training requires its separately audited sequence dataset and is not trained by the still-image CPU smoke workflow.
 - Enable it with `--astra` on `train_pulse_sr.py`.
 - With `--index-db`, Astra writes a bounded difficulty database beside the model artifacts. Keep that SQLite file with the resumable checkpoint.
 - Benchmark-only runs remain benchmark-only. Mixed degradations are staged only when `--degradation-profile mixed` is requested.
