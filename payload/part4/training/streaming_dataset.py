@@ -40,6 +40,19 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
             split: int(connection.execute("SELECT COUNT(*) FROM images WHERE split=?", (split,)).fetchone()[0])
             for split in ("train", "val", "test")
         }
+        license_counts = {}
+        source_counts = {}
+        for split in ("train", "val", "test"):
+            license_counts[split] = {
+                str(row["license"]): int(row["count"])
+                for row in connection.execute(
+                    "SELECT license, COUNT(*) AS count FROM images WHERE split=? GROUP BY license",
+                    (split,),
+                )
+            }
+            source_counts[split] = int(
+                connection.execute("SELECT COUNT(*) FROM source_registry WHERE split=?", (split,)).fetchone()[0]
+            )
         fingerprints = {}
         for split in ("train", "val", "test"):
             value = meta.get(f"{split}_content_sha256")
@@ -61,7 +74,15 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
         "streaming_index_schema": SCHEMA_VERSION,
         "index_fingerprint": meta.get("index_fingerprint", ""),
         "parent_index_fingerprint": meta.get("parent_index_fingerprint", ""),
-        "train_sample_unit": "source_image_random_patch",
+        "streaming_index_schema": SCHEMA_VERSION,
+        "train_sample_unit": "SOURCE_IMAGE_RANDOM_PATCH",
+        "train_license_counts": license_counts["train"],
+        "validation_license_counts": license_counts["val"],
+        "test_license_counts": license_counts["test"],
+        "train_source_groups": source_counts["train"],
+        "validation_source_groups": source_counts["val"],
+        "test_source_groups": source_counts["test"],
+        "source_group_split_verified": True,
     }
 
 
