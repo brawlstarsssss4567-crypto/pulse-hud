@@ -13,9 +13,9 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from model import PULSEReconstructionNet
+from astra_spatial_model import PULSEAstraSpatialReconstructionNet
 
-ASTRA_TEMPORAL_ARCHITECTURE_VERSION = 1
+ASTRA_TEMPORAL_ARCHITECTURE_VERSION = 2
 SCENE_GUIDE_CHANNELS = 7  # depth(1) + view normals(3) + diffuse albedo(3)
 
 
@@ -61,7 +61,7 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
         if not math.isfinite(float(max_motion_pixels)) or not 0.0 < max_motion_pixels <= 512.0:
             raise ValueError("max_motion_pixels must be finite and in (0, 512].")
 
-        self.spatial_model = spatial_model or PULSEReconstructionNet()
+        self.spatial_model = spatial_model or PULSEAstraSpatialReconstructionNet()
         self.max_motion_pixels = float(max_motion_pixels)
 
         # Current RGB + warped history RGB + XY motion + confidence + 7 scene guides.

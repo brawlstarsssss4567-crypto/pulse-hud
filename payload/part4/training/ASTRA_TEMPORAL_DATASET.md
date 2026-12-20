@@ -1,6 +1,6 @@
 # PULSE DLSS v5 Astra temporal dataset
 
-This dataset format trains the separate PULSEAstraTemporalReconstructionNet research branch. It is not the still-image LUCID SR dataset and must not be mixed into it.
+This dataset format trains the PULSEAstraTemporalReconstructionNet v5 research branch, including its new single-frame Astra spatial backbone and temporal residual. It is not the still-image LUCID SR dataset and must not be mixed into it.
 
 ## Required layout
 

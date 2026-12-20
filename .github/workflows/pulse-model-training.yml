@@ -75,6 +75,7 @@ on:
       - "payload/part4/training/train_pulse_sr.py"
       - "payload/part4/training/astra_training_engine.py"
       - "payload/part4/training/astra_temporal_model.py"
+      - "payload/part4/training/astra_spatial_model.py"
       - "payload/part4/training/astra_temporal_data.py"
       - "payload/part4/training/train_astra_temporal.py"
       - "payload/part4/training/evaluate_astra_temporal.py"

@@ -23,6 +23,18 @@ class AstraTemporalModelTests(unittest.TestCase):
         guides = torch.rand(1, 7, height, width)
         return current, previous, flow, confidence, guides
 
+    def test_default_temporal_model_uses_astra_v5_spatial_backbone(self):
+        from astra_spatial_model import PULSEAstraSpatialReconstructionNet
+
+        model = PULSEAstraTemporalReconstructionNet(channels=8, blocks=1).eval()
+        self.assertIsInstance(model.spatial_model, PULSEAstraSpatialReconstructionNet)
+        current = torch.rand(1, 3, 8, 8)
+        with torch.no_grad():
+            spatial = model.spatial_model(current)
+            output = model(current)
+        torch.testing.assert_close(output, spatial, rtol=0.0, atol=0.0)
+        self.assertEqual(tuple(output.shape), (1, 3, 16, 16))
+
     def test_single_frame_mode_is_exact_spatial_model_fallback(self):
         model = self.make_model().eval()
         current, *_ = self.make_inputs()

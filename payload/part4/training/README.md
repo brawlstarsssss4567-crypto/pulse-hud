@@ -9,6 +9,7 @@ The new opt-in `--astra` training engine adds a deterministic foundation/refinem
 - [PULSE DLSS v5 Astra architecture and operating contract](PULSE_DLSS_V5_ASTRA.md)
 - `astra_benchmark.py` compares v4 and v5 quality and throughput on matched reports; a 20x MSE reduction is +13.0103 dB, not 20 dB.
 - `train_astra_temporal.py` trains the separate temporal model from an audited frame-pair/motion manifest; `evaluate_astra_temporal.py` reads only its independent `test` sources.
+- `astra_spatial_model.py` is the new single-frame x2 v5 backbone used by the temporal model; it retains bicubic identity at initialization and the same RGB x2 tensor ABI.
 - [Astra temporal data format, manifest example and training commands](ASTRA_TEMPORAL_DATASET.md)
 - Experimental temporal model: `astra_temporal_model.py` (current/previous LR frames, backward motion, confidence and depth/normal/albedo guides; no production weights or runtime integration yet).
 - Enable it with `--astra` on `train_pulse_sr.py`.
