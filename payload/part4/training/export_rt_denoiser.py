@@ -173,7 +173,7 @@ def main() -> None:
     if not isinstance(training, dict):
         parser.error("training-metrics must contain a JSON object.")
     if training.get("model_architecture_version") != MODEL_ARCHITECTURE_VERSION:
-        parser.error("training metrics architecture version does not match RTX Neural Denoiser v1.")
+        parser.error("training metrics architecture version does not match the current RTX Neural Denoiser architecture.")
     if training.get("input_abi") != INPUT_ABI:
         parser.error("training metrics input ABI does not match the RTX Neural Denoiser contract.")
     audit = audit_rt_denoise_dataset(args.data)
