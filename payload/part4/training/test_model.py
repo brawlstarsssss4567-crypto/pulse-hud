@@ -12,6 +12,9 @@ if torch is not None:
         MODEL_ARCHITECTURE_VERSION,
         ChannelAttention,
         CrossScaleDetailFusion,
+        AdaptiveStageFusion,
+        PooledGlobalAttention,
+        SpatialAttention,
         FixedFrequencyFeatures,
         MultiScaleContextBlock,
         PyramidContextBlock,
@@ -34,7 +37,10 @@ class PULSEReconstructionModelTests(unittest.TestCase):
         self.assertIsInstance(model.context.local, MultiScaleContextBlock)
         self.assertEqual(len(model.context.local.branches), 3)
         self.assertIsInstance(model.context.attention, ChannelAttention)
-        self.assertEqual(model.feature_fusion.in_channels, 48 * 4)
+        self.assertIsInstance(model.stage_fusion, AdaptiveStageFusion)
+        self.assertIsInstance(model.global_attention, PooledGlobalAttention)
+        self.assertIsInstance(model.context.spatial_attention, SpatialAttention)
+        self.assertEqual(model.global_attention.heads, 4)
         self.assertIsInstance(model.upsample[1], torch.nn.PixelShuffle)
         self.assertLess(sum(parameter.numel() for parameter in model.parameters()), 1_500_000)
 
@@ -72,6 +78,38 @@ class PULSEReconstructionModelTests(unittest.TestCase):
             fusion(torch.rand(1, 16, 8, 8), torch.rand(1, 8, 8, 8))
         with self.assertRaisesRegex(ValueError, "align"):
             fusion(torch.rand(1, 16, 8, 8), torch.rand(1, 9, 7, 8))
+
+    def test_adaptive_stage_fusion_learns_spatial_weights(self):
+        fusion = AdaptiveStageFusion(16, stages=4).train()
+        stages = [torch.rand(2, 16, 13, 15, requires_grad=True) for _ in range(4)]
+        actual = fusion(stages)
+        self.assertEqual(tuple(actual.shape), (2, 16, 13, 15))
+        actual.square().mean().backward()
+        self.assertIsNotNone(fusion.score.weight.grad)
+        self.assertTrue(all(item.grad is not None for item in stages))
+
+    def test_adaptive_stage_fusion_rejects_mismatched_stages(self):
+        fusion = AdaptiveStageFusion(16, stages=4)
+        with self.assertRaisesRegex(ValueError, "exactly 4"):
+            fusion([torch.rand(1, 16, 8, 8)])
+        with self.assertRaisesRegex(ValueError, "matching"):
+            fusion([torch.rand(1, 16, 8, 8), torch.rand(1, 16, 8, 8),
+                    torch.rand(1, 16, 7, 8), torch.rand(1, 16, 8, 8)])
+
+    def test_pooled_global_attention_is_identity_initialized_and_backpropagates(self):
+        attention = PooledGlobalAttention(16, heads=4, grid_size=4).train()
+        value = torch.rand(2, 16, 17, 19, requires_grad=True)
+        with torch.no_grad():
+            identity = attention(value)
+        torch.testing.assert_close(identity, value, rtol=0.0, atol=1e-7)
+        attention(value).square().mean().backward()
+        self.assertIsNotNone(attention.projection.weight.grad)
+        self.assertIsNotNone(attention.qkv.weight.grad)
+
+    def test_spatial_attention_is_identity_initialized(self):
+        attention = SpatialAttention().eval()
+        value = torch.rand(2, 16, 11, 13)
+        torch.testing.assert_close(attention(value), value, rtol=0.0, atol=1e-7)
 
     def test_pyramid_context_handles_odd_spatial_dimensions_and_backpropagates(self):
         context = PyramidContextBlock(16).train()

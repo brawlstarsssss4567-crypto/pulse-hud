@@ -1,4 +1,4 @@
-# PULSE DLSS v5 — Unified Architecture
+# PULSE DLSS v5.3 — Unified Architecture
 
 Status: research architecture specification. This document does not claim that v5 has been trained or benchmarked.
 
@@ -22,9 +22,12 @@ The current v4 CPU smoke run used 8,192 training tiles and 2 epochs, and was eva
 4. **Multi-receptive-field context** — depthwise dilated branches to capture fine, medium and wider spatial patterns at low parameter cost.
 5. **Pyramid context** — half-resolution, quarter-resolution and global pooled context fused with full-resolution local features.
 6. **Adaptive feature selection** — identity-initialized channel attention and a learned fusion gate. The gate must be bounded and initialized to neutral behavior.
-7. **Progressive reconstruction** — PixelShuffle x2 followed by a compact refinement head and bounded residual output.
+7. **Adaptive stage fusion** — learn per-location weights over early, middle and deep feature stages instead of assuming every stage contributes equally everywhere.  
+8. **Pooled global attention** — four-head self-attention over a compact 8×8 token grid, then upsampled into the feature trunk. This captures non-local structure without full-resolution quadratic attention.  
+9. **Spatial + channel recalibration** — identity-initialized masks decide where and in which feature channels to preserve or emphasize information.  
+10. **Progressive reconstruction** — PixelShuffle x2 followed by a compact refinement head and bounded residual output.
 
-The v5 implementation should avoid duplicating entire v1-v4 networks in an inference ensemble. A single compact network is preferred for mobile deployment. Teacher/ensemble distillation may be tested offline later, but it must not increase the shipped runtime footprint unless quality and latency measurements justify it.
+The v5 implementation should avoid duplicating entire v1-v4 networks in an inference ensemble. A single compact network is preferred for mobile deployment. The v5.3 research candidate now includes adaptive stage selection, pooled global attention and spatial attention in addition to the v5 frequency/detail and pyramid paths. Teacher/ensemble distillation may be tested offline later, but it must not increase the shipped runtime footprint unless quality and latency measurements justify it.
 
 ## Training and evaluation protocol
 
@@ -53,7 +56,7 @@ The v5 implementation should avoid duplicating entire v1-v4 networks in an infer
 
 ## Definition of done
 
-1. v5 model implementation and unit tests pass.
+1. v5.3 model implementation and unit tests pass.
 2. Identity initialization and input/output shape tests pass.
 3. Export and ONNX Runtime parity pass.
 4. Training smoke run completes and writes complete provenance metadata.

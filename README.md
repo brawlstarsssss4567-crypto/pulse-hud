@@ -14,7 +14,7 @@ All five parts are being integrated and validated as one coordinated update. The
 
 ## PULSE DLSS v5 — unified research branch
 
-The `pulse-v5-unified` branch introduces a v5 reconstruction candidate combining the stable bicubic residual baseline, frequency/detail cues, residual-dense learning, multi-scale context, pyramid context, channel attention and a new cross-scale detail-fusion path. The external RGB x2 tensor contract is preserved. v5 is an untrained research candidate until its unit tests, CPU smoke run and same-split independent benchmark complete; v4 remains the last measured incumbent. The v5 work is isolated from `main`.
+The `pulse-v5-unified` branch now carries the expanded v5.3 research candidate: stable bicubic residual baseline, fixed frequency/detail cues, residual-dense learning, adaptive spatial weighting across feature stages, cross-scale detail fusion, half/quarter/global pyramid context, four-head attention over a compact pooled token grid, and identity-initialized channel + spatial attention. The external RGB x2 tensor contract is preserved. v5 is an untrained research candidate until its unit tests, CPU smoke run and same-split independent benchmark complete; v4 remains the last measured incumbent. The v5 work is isolated from `main`.
 
 ## Source and migration architecture
 
