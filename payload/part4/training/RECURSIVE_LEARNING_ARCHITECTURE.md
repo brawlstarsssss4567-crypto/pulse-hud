@@ -23,6 +23,18 @@ A candidate may be marked **RESEARCH_ACCEPTED** only with at least 100 independe
 
 Production readiness by PSNR is separate and requires absolute PSNR >= 35.0 dB. This flag alone does **not** sign or package a model: the existing quality gate still enforces audited training scale, epoch count, validation coverage, provenance, Android ABI, and owner-signing requirements.
 
+## 10 dB stretch target and reporting
+
+The project stretch target is a **measured +10.0 dB over the same bicubic baseline** on the same frozen independent HR/LR benchmark. It is not a guaranteed gain per chat request, training launch, or epoch. PSNR is logarithmic:
+
+- +0.01 dB corresponds to only about a 0.23% reduction in MSE.
+- +1.0 dB corresponds to about a 20.6% reduction in MSE.
+- +10.0 dB requires candidate MSE to be at most 10% of baseline MSE (a 90% reduction).
+
+The paired SR evaluator writes a `db_gain_analysis` object with the measured gain, target PSNR, MSE ratio, additional reduction still required, and a gain classification. The quality gate and experiment ledger preserve the same analysis. A gain below 0.05 dB remains below the research acceptance threshold; small accepted research improvements are intermediate experiments, **not** completion of the 10 dB target.
+
+Never change the benchmark baseline, split, color range, crop, or image weighting to manufacture a larger delta. The 10 dB target is reached only when the independent, frozen benchmark measures it with the same Android 64x64 tile ABI and the candidate also passes scene-level quality checks. Absolute 35.0 dB production readiness remains a separate requirement.
+
 ## Small-footprint operation
 
 The controller uses only Python's standard library. The ledger is local JSONL and can be uploaded as one small CI artifact. It does not download the 158 GB corpus, duplicate image data, start cloud GPUs, or require paid services.
