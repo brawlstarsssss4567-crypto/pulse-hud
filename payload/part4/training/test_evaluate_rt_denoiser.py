@@ -12,7 +12,7 @@ import torch
 
 from evaluate_rt_denoiser import assess_research_quality_gate, evaluate_checkpoint, ssim_per_image
 from recursive_learning import read_experiment_ledger
-from neural_denoiser import PULSENeuralDenoiser
+from neural_denoiser import MODEL_ARCHITECTURE_VERSION, PULSENeuralDenoiser
 
 
 class RTDenoiserEvaluatorTests(unittest.TestCase):
@@ -129,7 +129,7 @@ class RTDenoiserEvaluatorTests(unittest.TestCase):
             self.assertEqual(result["android_latency_status"], "NOT_MEASURED")
             self.assertTrue(output.is_file())
             self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["checkpoint_sha256"], result["checkpoint_sha256"])
-            self.assertTrue(result["experiment_id"].startswith("pulse-rtx-neural-test-v1-"))
+            self.assertTrue(result["experiment_id"].startswith(f"pulse-rtx-neural-test-v{MODEL_ARCHITECTURE_VERSION}-"))
             ledger_path = checkpoint.parent / "experiment_ledger.jsonl"
             records = read_experiment_ledger(ledger_path)
             self.assertEqual(len(records), 1)
