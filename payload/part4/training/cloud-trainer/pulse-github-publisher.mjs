@@ -259,7 +259,7 @@ export async function publishTrainingData({
     "License: " + (manifest.source && manifest.source.license || "not specified"),
     "This is a selected training sample, not a full audited dataset.",
     "Validation and test data must remain independent."
-  ].join("\\n") + "\\n";
+  ].join("\n") + "\n";
   entries.push({
     path: root + "/ATTRIBUTION.txt",
     content: encodeBase64Utf8(attribution),
