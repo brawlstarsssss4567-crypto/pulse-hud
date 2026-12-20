@@ -247,15 +247,15 @@ test("prepared training data publisher commits selected images, manifest and att
 test("prepared data publisher blocks oversized batches and unsafe train paths before network writes", async () => {
   const manifest = {
     format: "pulse.recursive-learning.dataset.v5",
-    samples: Array.from({ length: 5 }, (_, index) => ({ path: "train/" + (index + 1) + ".png" }))
+    samples: Array.from({ length: 8 }, (_, index) => ({ path: "train/" + (index + 1) + ".png" }))
   };
-  const tooLarge = Array.from({ length: 5 }, () => ({ blob: new Blob([new Uint8Array(7 * 1024 * 1024)]) }));
+  const tooLarge = Array.from({ length: 8 }, () => ({ blob: new Blob([new Uint8Array(7 * 1024 * 1024)]) }));
   let calls = 0;
   const fetchImpl = async () => { calls++; throw new Error("network should not be called"); };
   await assert.rejects(() => publishTrainingData({
     repository: "owner/repo", branch: "main", token: "github_pat_test_secret",
     manifest, samples: tooLarge, fetchImpl
-  }), /30 MiB/);
+  }), /48 MiB/);
   assert.equal(calls, 0);
   manifest.samples[0].path = "../escape.png";
   const safeSize = Array.from({ length: 5 }, () => ({ blob: new Blob([new Uint8Array([1])]) }));
