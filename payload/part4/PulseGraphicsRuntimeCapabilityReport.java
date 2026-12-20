@@ -125,6 +125,39 @@ public final class PulseGraphicsRuntimeCapabilityReport {
         imageFormat.put("transferDestinationSupported", nativeImageFormat != null
             && nativeImageFormat.optBoolean("transferDestinationSupported", false));
         vulkan.put("imageComputeFormat", imageFormat);
+
+        JSONObject nativeImageCompute = nativeProbe.optJSONObject("imageCompute");
+        JSObject imageCompute = new JSObject();
+        imageCompute.put("shaderId", nativeImageCompute == null
+            ? "PULSE_IMAGE_TRANSFORM_COMPUTE_SHADER_V1"
+            : nativeImageCompute.optString("shaderId", "PULSE_IMAGE_TRANSFORM_COMPUTE_SHADER_V1"));
+        imageCompute.put("status", nativeImageCompute == null
+            ? "not_run" : nativeImageCompute.optString("status", "not_run"));
+        imageCompute.put("reason", nativeImageCompute == null
+            ? "IMAGE_COMPUTE_NOT_RUN" : nativeImageCompute.optString("reason", "IMAGE_COMPUTE_REASON_UNAVAILABLE"));
+        imageCompute.put("dispatchCompleted", nativeImageCompute != null
+            && nativeImageCompute.optBoolean("dispatchCompleted", false));
+        imageCompute.put("readbackVerified", nativeImageCompute != null
+            && nativeImageCompute.optBoolean("readbackVerified", false));
+        imageCompute.put("width", nativeImageCompute == null ? 0 : nativeImageCompute.optInt("width", 0));
+        imageCompute.put("height", nativeImageCompute == null ? 0 : nativeImageCompute.optInt("height", 0));
+        imageCompute.put("pixelsValidated", nativeImageCompute == null
+            ? 0 : nativeImageCompute.optInt("pixelsValidated", 0));
+        imageCompute.put("mismatchX", nativeImageCompute == null ? 0 : nativeImageCompute.optInt("mismatchX", 0));
+        imageCompute.put("mismatchY", nativeImageCompute == null ? 0 : nativeImageCompute.optInt("mismatchY", 0));
+        imageCompute.put("mismatchChannel", nativeImageCompute == null
+            ? 0 : nativeImageCompute.optInt("mismatchChannel", 0));
+        imageCompute.put("stagingBufferBytes", nativeImageCompute == null
+            ? 0 : nativeImageCompute.optLong("stagingBufferBytes", 0));
+        imageCompute.put("inputImageAllocationBytes", nativeImageCompute == null
+            ? 0 : nativeImageCompute.optLong("inputImageAllocationBytes", 0));
+        imageCompute.put("outputImageAllocationBytes", nativeImageCompute == null
+            ? 0 : nativeImageCompute.optLong("outputImageAllocationBytes", 0));
+        imageCompute.put("hostSubmitToFenceDurationNs", nativeImageCompute == null
+            ? 0 : nativeImageCompute.optLong("hostSubmitToFenceDurationNs", 0));
+        imageCompute.put("cpuReferenceValidationDurationNs", nativeImageCompute == null
+            ? 0 : nativeImageCompute.optLong("cpuReferenceValidationDurationNs", 0));
+        vulkan.put("imageCompute", imageCompute);
         vulkan.put("computeReason", nativeCompute == null
             ? "COMPUTE_SHADER_NOT_RUN" : nativeCompute.optString("reason", "COMPUTE_SHADER_REASON_UNAVAILABLE"));
         if (nativeProbe.has("reason")) {
