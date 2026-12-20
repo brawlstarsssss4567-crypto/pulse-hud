@@ -59,11 +59,13 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
         final OrtSession.SessionOptions options;
         final String provider;
         final String modelSha256;
-        LoadedTrack(OrtSession session, OrtSession.SessionOptions options, String provider, String sha) {
+        final long modelBytes;
+        LoadedTrack(OrtSession session, OrtSession.SessionOptions options, String provider, String sha, long bytes) {
             this.session = session;
             this.options = options;
             this.provider = provider;
             this.modelSha256 = sha;
+            this.modelBytes = bytes;
         }
         @Override public void close() {
             try { session.close(); } catch (Exception ignored) { }
@@ -126,7 +128,7 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
     }
 
     public synchronized JSObject readState() {
-        JSONObject result = new JSONObject();
+        JSObject result = new JSObject();
         JSONObject trackStates = new JSONObject();
         for (PulseV6TrackContract.Track track : PulseV6TrackContract.Track.values()) {
             try { trackStates.put(track.id, states.get(track)); } catch (Exception ignored) { }
@@ -145,15 +147,15 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
         OrtEnvironment environment = OrtEnvironment.getEnvironment();
         EnumSet<OrtProvider> available = OrtEnvironment.getAvailableProviders();
         if (available.contains(OrtProvider.NNAPI)) {
-            LoadedTrack session = tryOpen(environment, verified.file, spec, "NNAPI", verified.sha256);
+            LoadedTrack session = tryOpen(environment, verified.file, spec, "NNAPI", verified.sha256, verified.bytes);
             if (session != null) return session;
         }
         if (available.contains(OrtProvider.XNNPACK)) {
-            LoadedTrack session = tryOpen(environment, verified.file, spec, "XNNPACK", verified.sha256);
+            LoadedTrack session = tryOpen(environment, verified.file, spec, "XNNPACK", verified.sha256, verified.bytes);
             if (session != null) return session;
         }
         if (available.contains(OrtProvider.CPU)) {
-            LoadedTrack session = tryOpen(environment, verified.file, spec, "CPU", verified.sha256);
+            LoadedTrack session = tryOpen(environment, verified.file, spec, "CPU", verified.sha256, verified.bytes);
             if (session != null) return session;
         }
         throw new IllegalStateException("NO_COMPATIBLE_PROVIDER_FOR_" + spec.track.id.toUpperCase(Locale.US));
@@ -162,7 +164,12 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
     private static final class VerifiedAsset {
         final File file;
         final String sha256;
-        VerifiedAsset(File file, String sha256) { this.file = file; this.sha256 = sha256; }
+        final long bytes;
+        VerifiedAsset(File file, String sha256, long bytes) {
+            this.file = file;
+            this.sha256 = sha256;
+            this.bytes = bytes;
+        }
     }
 
     private VerifiedAsset verifyAndStage(Context context, TrackSpec spec) throws Exception {
@@ -239,7 +246,7 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
             temporary.delete();
             throw new IOException("Cannot stage signed V6 model.");
         }
-        return new VerifiedAsset(target, modelSha);
+        return new VerifiedAsset(target, modelSha, expectedBytes);
     }
 
     private static void validateManifest(TrackSpec spec, JSONObject manifest) throws Exception {
@@ -252,14 +259,18 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
             throw new SecurityException("V6 track is not signed for production or quality-gated.");
         }
         JSONObject quality = manifest.optJSONObject("quality_gate");
+        JSONObject training = manifest.optJSONObject("training");
         JSONObject benchmark = manifest.optJSONObject("benchmark");
         JSONObject split = manifest.optJSONObject("source_split");
+        JSONObject device = manifest.optJSONObject("device_validation");
         if (quality == null || !"PASS".equals(quality.optString("status", ""))
+            || training == null
             || benchmark == null || !benchmark.optBoolean("independent", false)
             || !"test".equals(benchmark.optString("split", ""))
             || split == null || !split.optBoolean("verified", false)
-            || !split.optString("fingerprint_sha256", "").matches("[a-fA-F0-9]{64}")) {
-            throw new SecurityException("V6 track manifest is missing independent benchmark/source-split proof.");
+            || !split.optString("fingerprint_sha256", "").matches("[a-fA-F0-9]{64}")
+            || device == null || !"PASS".equals(device.optString("status", ""))) {
+            throw new SecurityException("V6 track manifest is missing independent benchmark/source-split/device proof.");
         }
 
         JSONObject inputAbi = manifest.optJSONObject("input_abi");
@@ -293,6 +304,18 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
             benchmark.optString("split", ""),
             split.optBoolean("verified", false),
             split.optString("fingerprint_sha256", ""),
+            training.optInt("epochs", 0),
+            training.optLong("samples", 0L),
+            training.optLong("source_groups", 0L),
+            benchmark.optLong("test_samples", 0L),
+            benchmark.optLong("test_source_groups", 0L),
+            benchmark.optDouble("psnr_db", Double.NaN),
+            benchmark.optDouble("gain_db", Double.NaN),
+            benchmark.optDouble("ssim_gain", Double.NaN),
+            device.optBoolean("android_device_validated", false),
+            device.optBoolean("native_renderer_integrated", false),
+            device.optString("provider", ""),
+            device.optDouble("p95_latency_ms", Double.NaN),
             inputNames,
             inputShapes,
             outputNames,
@@ -327,7 +350,7 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
     }
 
     private static LoadedTrack tryOpen(
-        OrtEnvironment environment, File model, TrackSpec spec, String provider, String sha256
+        OrtEnvironment environment, File model, TrackSpec spec, String provider, String sha256, long modelBytes
     ) {
         OrtSession.SessionOptions options = null;
         OrtSession session = null;
@@ -348,7 +371,7 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
                 options = null;
                 return null;
             }
-            return new LoadedTrack(session, options, provider, sha256);
+            return new LoadedTrack(session, options, provider, sha256, modelBytes);
         } catch (Exception | LinkageError error) {
             if (session != null) try { session.close(); } catch (Exception ignored) { }
             if (options != null) try { options.close(); } catch (Exception ignored) { }
@@ -461,12 +484,19 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
         }
     }
 
-    private static void enforceMemoryBudget(Context context, long modelBytes) {
+    private void enforceMemoryBudget(Context context, long modelBytes) {
+        long aggregateBytes = modelBytes;
+        for (LoadedTrack track : loaded.values()) {
+            if (track.modelBytes <= 0L || aggregateBytes > Long.MAX_VALUE - track.modelBytes) {
+                throw new IllegalStateException("MEMORY_BUDGET_EXCEEDED");
+            }
+            aggregateBytes += track.modelBytes;
+        }
         if (modelBytes <= 0L
-            || modelBytes > (Long.MAX_VALUE - MEMORY_RESERVE_BYTES) / MODEL_MEMORY_MULTIPLIER) {
+            || aggregateBytes > (Long.MAX_VALUE - MEMORY_RESERVE_BYTES) / MODEL_MEMORY_MULTIPLIER) {
             throw new IllegalStateException("MEMORY_BUDGET_EXCEEDED");
         }
-        long required = modelBytes * MODEL_MEMORY_MULTIPLIER + MEMORY_RESERVE_BYTES;
+        long required = aggregateBytes * MODEL_MEMORY_MULTIPLIER + MEMORY_RESERVE_BYTES;
         ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         if (manager == null) throw new IllegalStateException("MEMORY_INFO_UNAVAILABLE");
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
