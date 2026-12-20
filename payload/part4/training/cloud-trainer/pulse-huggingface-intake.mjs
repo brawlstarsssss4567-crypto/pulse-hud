@@ -1,7 +1,8 @@
 import { PulseWebDatasetLoader, formatHubError } from "./pulse-webdataset-loader.mjs";
 
 const MAX_IMPORT = 32;
-const MAX_ROUNDS = 6;
+const MAX_UPLOAD_RETRIES = 3;
+const DEFAULT_INTERVAL_MS = 1200;
 const $ = id => document.getElementById(id);
 
 function setStatus(message, kind = "") {
@@ -74,11 +75,189 @@ async function toUploadFile(sample, dataset, revision, license) {
   file.pulseSource = sourceForSample(sample, dataset, revision, license);
   return file;
 }
+function abortError() {
+  return new DOMException("Операция остановлена пользователем.", "AbortError");
+}
+function wait(ms, signal) {
+  if (!ms) return Promise.resolve();
+  return new Promise(resolve => {
+    if (signal && signal.aborted) return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", done);
+      resolve();
+    }
+    if (signal) signal.addEventListener("abort", done, { once: true });
+  });
+}
+function remainingShards(loader) {
+  const used = loader.usedShards || new Set();
+  return (loader.files || []).filter(file => !used.has(file.path)).length;
+}
 
-export function mountHuggingFaceIntake({ addFiles } = {}) {
-  const requiredIds = ["hfDatasetId", "hfToken", "hfConnectBtn", "hfAutoLoadBtn", "hfStopBtn",
+export async function runContinuousHuggingFaceIntake({
+  loader,
+  batchSize = 24,
+  addFiles,
+  publishBatch,
+  signal,
+  seenHashes = new Set(),
+  prepareSample = toUploadFile,
+  onStatus = () => {},
+  onProgress = () => {},
+  onBatchPublished = () => {},
+  waitImpl = wait,
+  intervalMs = DEFAULT_INTERVAL_MS,
+  maxUploadRetries = MAX_UPLOAD_RETRIES,
+  maxNetworkRetries = 3
+} = {}) {
+  if (!loader || typeof loader.sample !== "function" || !Array.isArray(loader.files)) {
+    throw new TypeError("Hugging Face loader не подключён.");
+  }
+  if (String(loader.license || "").toLowerCase() !== "cc0-1.0") {
+    throw new Error("Автоматическая публикация разрешена только для датасета с лицензией CC0-1.0.");
+  }
+  if (typeof addFiles !== "function" || typeof publishBatch !== "function") {
+    throw new TypeError("Не настроена автоматическая публикация GitHub.");
+  }
+
+  const limit = Math.max(1, Math.min(MAX_IMPORT, Number(batchSize) || 24));
+  const stats = { imagesPublished: 0, batchesPublished: 0, duplicates: 0, rejected: 0, networkRetries: 0 };
+  let emptyRounds = 0;
+  let networkFailures = 0;
+
+  while (!(signal && signal.aborted)) {
+    const leftBefore = remainingShards(loader);
+    if (!leftBefore) break;
+    const bytesBefore = Number(loader.stats && loader.stats.sessionBytes) || 0;
+    let samples;
+
+    try {
+      samples = await loader.sample({
+        limit,
+        signal,
+        onProgress: progress => {
+          if (progress.stage === "shard") {
+            onStatus("Сканирую TAR-фрагменты " + progress.current + "/" + progress.total +
+              " · " + progress.path + " · осталось фрагментов: " + leftBefore);
+          }
+          onProgress(progress);
+        }
+      });
+      networkFailures = 0;
+    } catch (error) {
+      if ((signal && signal.aborted) || error.name === "AbortError") throw abortError();
+      const bytesAfter = Number(loader.stats && loader.stats.sessionBytes) || 0;
+      const leftAfter = remainingShards(loader);
+      if (!leftAfter) break;
+
+      if (bytesAfter === bytesBefore) {
+        networkFailures++;
+        stats.networkRetries++;
+        if (networkFailures >= maxNetworkRetries) {
+          throw new Error("Не удаётся получить данные с Hugging Face после нескольких попыток: " + formatHubError(error));
+        }
+        const pause = Math.min(12000, 1500 * (2 ** (networkFailures - 1)));
+        onStatus("Сеть Hugging Face временно недоступна. Повтор через " +
+          (pause / 1000).toFixed(1) + " с · попытка " + networkFailures + "/" + maxNetworkRetries + ".");
+        await waitImpl(pause, signal);
+        continue;
+      }
+
+      emptyRounds++;
+      onStatus("В просмотренных TAR-фрагментах пока нет подходящих изображений. Продолжаю поиск · просмотрено " +
+        loader.stats.usedShards + "/" + loader.files.length + ".");
+      if (leftAfter === leftBefore) {
+        throw new Error("Загрузчик не продвинулся по датасету. " + formatHubError(error));
+      }
+      continue;
+    }
+
+    if (signal && signal.aborted) throw abortError();
+    if (!Array.isArray(samples) || !samples.length) {
+      emptyRounds++;
+      continue;
+    }
+
+    const files = [];
+    for (const sample of samples) {
+      if (signal && signal.aborted) throw abortError();
+      const hash = String(sample.sha256 || "").toLowerCase();
+      if (hash && seenHashes.has(hash)) {
+        stats.duplicates++;
+        continue;
+      }
+      try {
+        const file = await prepareSample(sample, loader.dataset, loader.revision, loader.license);
+        if (!file) {
+          stats.rejected++;
+          continue;
+        }
+        files.push(file);
+        if (hash) seenHashes.add(hash);
+      } catch (_) {
+        stats.rejected++;
+      }
+    }
+
+    if (files.length) {
+      const accepted = Number(await addFiles(files, file => file.pulseSource)) || 0;
+      if (accepted > 0) {
+        let publication = false;
+        for (let attempt = 1; attempt <= maxUploadRetries; attempt++) {
+          onStatus("Партия подготовлена: " + accepted + " изображений. Автоматически отправляю в GitHub · попытка " +
+            attempt + "/" + maxUploadRetries + ".");
+          publication = await publishBatch();
+          if (publication) break;
+          if (attempt < maxUploadRetries && !(signal && signal.aborted)) {
+            await waitImpl(Math.min(10000, 1500 * attempt), signal);
+          }
+        }
+        if (!publication) {
+          throw new Error("GitHub не подтвердил публикацию партии. Файлы оставлены в очереди; нажми запуск повторно после проверки токена и доступа.");
+        }
+        const publishedCount = Number(publication.imageCount) || accepted;
+        stats.imagesPublished += publishedCount;
+        stats.batchesPublished++;
+        onBatchPublished({ ...stats, imageCount: publishedCount, batchNumber: stats.batchesPublished });
+        emptyRounds = 0;
+        onProgress({
+          stage: "published",
+          current: loader.stats.usedShards,
+          total: loader.files.length,
+          images: stats.imagesPublished
+        });
+      }
+    } else {
+      emptyRounds++;
+    }
+
+    if (remainingShards(loader) > 0 && !(signal && signal.aborted)) {
+      await waitImpl(intervalMs, signal);
+    }
+  }
+
+  const stopped = Boolean(signal && signal.aborted);
+  return {
+    ...stats,
+    stopped,
+    exhausted: !stopped && remainingShards(loader) === 0,
+    shardsUsed: Number(loader.stats && loader.stats.usedShards) || 0,
+    shardCount: loader.files.length
+  };
+}
+
+export function mountHuggingFaceIntake({
+  addFiles,
+  publishBatch,
+  validatePublisher,
+  onRunState = () => {}
+} = {}) {
+  const requiredIds = ["hfDatasetId", "hfToken", "hfStartBtn", "hfStopBtn",
     "hfStatus", "hfMeta", "hfProgressBar", "hfProgressPercent", "hfProgressText", "hfBatchSize"];
-  if (requiredIds.some(id => !$(id)) || typeof addFiles !== "function") return;
+  if (requiredIds.some(id => !$(id)) || typeof addFiles !== "function" ||
+      typeof publishBatch !== "function" || typeof validatePublisher !== "function") return;
 
   const state = {
     loader: null,
@@ -86,170 +265,124 @@ export function mountHuggingFaceIntake({ addFiles } = {}) {
     revision: "",
     license: "",
     busy: false,
-    controller: null
+    controller: null,
+    seenHashes: new Set()
   };
 
   function updateButtons() {
-    $("hfConnectBtn").disabled = state.busy;
-    $("hfAutoLoadBtn").disabled = state.busy || !state.loader || state.license !== "cc0-1.0";
+    $("hfStartBtn").disabled = state.busy;
     $("hfStopBtn").disabled = !state.busy;
     $("hfDatasetId").disabled = state.busy;
     $("hfToken").disabled = state.busy;
     $("hfBatchSize").disabled = state.busy;
   }
 
-  async function connect() {
-    if (state.busy) return false;
-    let dataset;
-    try {
-      dataset = validateDatasetId($("hfDatasetId").value);
-    } catch (error) {
-      setStatus(error.message, "error");
-      return false;
+  async function connect(signal) {
+    const dataset = validateDatasetId($("hfDatasetId").value);
+    if (state.loader && state.dataset === dataset &&
+        String(state.loader.stats && state.loader.stats.usedShards) !== String(state.loader.files.length)) {
+      return state.loader;
     }
 
-    state.busy = true;
-    state.controller = new AbortController();
-    updateButtons();
-    $("hfMeta").textContent = "Проверяю датасет и список TAR-фрагментов…";
-    setStatus("Подключаюсь к Hugging Face Hub и фиксирую неизменяемую ревизию…");
-    setProgress(0, 1, "Подключение");
-    try {
-      const loader = new PulseWebDatasetLoader();
-      const result = await loader.connect({
-        dataset,
-        token: $("hfToken").value.trim(),
-        signal: state.controller.signal
-      });
-      state.loader = loader;
-      state.dataset = result.dataset;
-      state.revision = result.revision;
-      state.license = String(result.license || "").toLowerCase();
-      $("hfMeta").textContent =
-        result.dataset + " · revision " + result.revision.slice(0, 12) +
-        " · " + result.shardCount + " TAR · " +
-        (result.license || "лицензия не указана") + " · " +
-        (result.totalBytes / 1024 / 1024).toFixed(1) + " MiB";
-      setProgress(1, 1, "Датасет подключён");
-      if (state.license === "cc0-1.0") {
-        setStatus("Датасет подключён. Можно автоматически получить изображения; публикация потребует отдельного подтверждения кнопкой GitHub.", "good");
-      } else {
-        setStatus("Датасет найден, но лицензия не подтверждена как CC0-1.0. Автоперенос в обучающий репозиторий заблокирован.", "warn");
-      }
-      return true;
-    } catch (error) {
-      state.loader = null;
-      state.dataset = "";
-      state.revision = "";
-      state.license = "";
-      $("hfMeta").textContent = "Проверь ID, доступ и структуру датасета.";
-      setStatus(formatHubError(error), "error");
-      return false;
-    } finally {
-      state.busy = false;
-      state.controller = null;
-      updateButtons();
+    setStatus("Подключаюсь к Hugging Face и фиксирую ревизию датасета…");
+    const loader = new PulseWebDatasetLoader();
+    const result = await loader.connect({
+      dataset,
+      token: $("hfToken").value.trim(),
+      signal
+    });
+    state.loader = loader;
+    state.dataset = result.dataset;
+    state.revision = result.revision;
+    state.license = String(result.license || "").toLowerCase();
+    if (state.license !== "cc0-1.0") {
+      throw new Error("Датасет найден, но лицензия не CC0-1.0. Автоматическая отправка в обучающий репозиторий заблокирована.");
     }
+    $("hfMeta").textContent =
+      result.dataset + " · revision " + result.revision.slice(0, 12) +
+      " · " + result.shardCount + " TAR · CC0-1.0 · " +
+      (result.totalBytes / 1024 / 1024).toFixed(1) + " MiB";
+    return loader;
   }
 
-  async function autoLoad() {
+  async function start() {
     if (state.busy) return;
-    const requestedDataset = String($("hfDatasetId").value || "").trim();
-    if (!state.loader || requestedDataset !== state.dataset) {
-      const connected = await connect();
-      if (!connected) return;
-    }
-    if (state.license !== "cc0-1.0") {
-      setStatus("Для автоматического переноса нужен датасет с подтверждённой лицензией CC0-1.0.", "warn");
+    try {
+      validateDatasetId($("hfDatasetId").value);
+      validatePublisher();
+    } catch (error) {
+      setStatus(error.message, "error");
       return;
     }
 
-    const requested = Math.max(1, Math.min(MAX_IMPORT, Number($("hfBatchSize").value) || 24));
-    let imported = 0;
-    let inspected = 0;
-    let skipped = 0;
-    let lastError = "";
     state.busy = true;
     state.controller = new AbortController();
+    onRunState(true);
     updateButtons();
-    setProgress(0, requested, "Подготавливаю автозагрузку");
-    setStatus("Автоматически просматриваю TAR-фрагменты. На диск ноутбука архивы не сохраняются.");
+    setProgress(0, 1, "Запуск непрерывного цикла");
+    setStatus("Один запуск: подключение → загрузка → проверка → GitHub → следующая партия.");
 
     try {
-      for (let round = 1; round <= MAX_ROUNDS && imported < requested; round++) {
-        if (state.controller.signal.aborted) throw new DOMException("Операция остановлена.", "AbortError");
-        let samples = [];
-        try {
-          samples = await state.loader.sample({
-            limit: Math.min(32, requested - imported),
-            signal: state.controller.signal,
-            onProgress: progress => {
-              if (progress.stage === "shard") {
-                setStatus("Раунд " + round + "/" + MAX_ROUNDS + ": читаю TAR " +
-                  progress.current + "/" + progress.total + " · " + progress.path);
-              }
-            }
-          });
-        } catch (error) {
-          if (state.controller.signal.aborted || error.name === "AbortError") throw error;
-          lastError = formatHubError(error);
-          skipped++;
-          continue;
-        }
-
-        inspected += samples.length;
-        const files = [];
-        for (const sample of samples) {
-          if (imported + files.length >= requested) break;
-          try {
-            files.push(await toUploadFile(sample, state.dataset, state.revision, state.license));
-          } catch (error) {
-            skipped++;
-            if (!lastError) lastError = error.message;
+      const loader = await connect(state.controller.signal);
+      if (state.controller.signal.aborted) throw abortError();
+      setStatus("Датасет подключён. Запускаю непрерывную загрузку и автоматическую публикацию каждой партии.", "good");
+      const result = await runContinuousHuggingFaceIntake({
+        loader,
+        batchSize: $("hfBatchSize").value,
+        addFiles,
+        publishBatch,
+        signal: state.controller.signal,
+        seenHashes: state.seenHashes,
+        onStatus: message => setStatus(message),
+        onProgress: progress => {
+          if (progress.stage === "published") {
+            setProgress(progress.current, progress.total,
+              "Опубликовано " + (progress.images || 0) + " изображений · TAR " +
+              progress.current + "/" + progress.total);
+          } else if (progress.stage === "shard") {
+            const total = loader.files.length;
+            setProgress(loader.stats.usedShards, total,
+              "Просмотрено TAR " + loader.stats.usedShards + "/" + total);
           }
+        },
+        onBatchPublished: batch => {
+          $("hfMeta").textContent = state.dataset + " · " + state.revision.slice(0, 12) +
+            " · опубликовано партий: " + batch.batchesPublished +
+            " · изображений: " + batch.imagesPublished +
+            " · просмотрено TAR: " + loader.stats.usedShards + "/" + loader.files.length;
+          setStatus("Партия №" + batch.batchNumber + " отправлена в GitHub. Уже опубликовано " +
+            batch.imagesPublished + " изображений. Продолжаю автоматически.", "good");
         }
-
-        if (files.length) {
-          const accepted = await addFiles(files, file => file.pulseSource);
-          imported += Number(accepted) || 0;
-          setProgress(imported, requested, "Добавлено " + imported + " / " + requested);
-        }
-      }
-
-      if (imported > 0) {
-        setStatus("Готово: " + imported + " изображений из " + state.dataset +
-          " добавлено в общую очередь. Теперь отдельно нажми «Проверить и отправить в GitHub». " +
-          (skipped ? "Пропущено: " + skipped + "." : ""), "good");
-      } else {
-        setStatus("Новых изображений не добавлено. " +
-          (lastError || "В просмотренных TAR-фрагментах не найдено подходящих изображений.") +
-          " Попробуй другую партию или проверь структуру датасета.", "warn");
-      }
-      if (imported < requested && imported > 0) {
-        $("hfMeta").textContent = state.dataset + " · " + state.revision.slice(0, 12) +
-          " · проверено " + inspected + " · в очередь " + imported +
-          " · просмотрено TAR: " + state.loader.stats.usedShards;
-      } else {
-        $("hfMeta").textContent = state.dataset + " · " + state.revision.slice(0, 12) +
-          " · в очередь " + imported + " · просмотрено TAR: " + state.loader.stats.usedShards;
+      });
+      if (result.stopped) {
+        setStatus("Остановлено. Все начатые операции завершены безопасно. В GitHub отправлено " +
+          result.imagesPublished + " изображений за эту сессию.", "warn");
+      } else if (result.exhausted) {
+        setProgress(result.shardsUsed, result.shardCount, "Датасет просмотрен полностью");
+        setStatus("Готово: доступные TAR-фрагменты датасета закончились. Отправлено " +
+          result.imagesPublished + " изображений в " + result.batchesPublished +
+          " GitHub-коммитах. Дубликатов пропущено: " + result.duplicates + ".", "good");
       }
     } catch (error) {
       if (error.name === "AbortError") {
-        setStatus("Автозагрузка остановлена. Уже добавленные изображения остались в очереди.", "warn");
+        setStatus("Остановлено пользователем. Уже начатый GitHub-коммит завершён безопасно.", "warn");
       } else {
-        setStatus(error.message || "Не удалось получить изображения с Hugging Face.", "error");
+        setStatus(error.message || "Автоматический цикл остановлен из-за ошибки.", "error");
       }
     } finally {
       state.busy = false;
       state.controller = null;
+      onRunState(false);
       updateButtons();
     }
   }
 
-  $("hfConnectBtn").addEventListener("click", connect);
-  $("hfAutoLoadBtn").addEventListener("click", autoLoad);
+  $("hfStartBtn").addEventListener("click", start);
   $("hfStopBtn").addEventListener("click", () => {
-    if (state.controller) state.controller.abort();
+    if (state.controller) {
+      setStatus("Получен запрос остановки. Текущая публикация в GitHub будет завершена безопасно.", "warn");
+      state.controller.abort();
+    }
   });
   $("hfDatasetId").addEventListener("input", () => {
     if (state.dataset && $("hfDatasetId").value.trim() !== state.dataset) {
@@ -257,9 +390,9 @@ export function mountHuggingFaceIntake({ addFiles } = {}) {
       state.dataset = "";
       state.revision = "";
       state.license = "";
-      $("hfMeta").textContent = "Датасет изменён. Подключи его заново.";
+      state.seenHashes.clear();
+      $("hfMeta").textContent = "ID датасета изменён. Следующий запуск подключит новый датасет.";
     }
-    updateButtons();
   });
   updateButtons();
 }
