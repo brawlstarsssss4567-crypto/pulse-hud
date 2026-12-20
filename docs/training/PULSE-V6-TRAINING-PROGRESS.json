@@ -91,7 +91,29 @@
     "declared_license": "cc0-1.0",
     "unique_file_sha256_count": 48,
     "included_in_primary_training_snapshot": false,
-    "next_action": "Compare the 19 source-photo IDs and pixel hashes with the completed historical-union manifest; append only genuinely new sources in a subsequent incremental training cycle."
+    "next_action": "Compare the 19 source-photo IDs and pixel hashes with the completed historical-union manifest; append only genuinely new sources in a subsequent incremental training cycle.",
+    "source_photo_ids": [
+      "1681674",
+      "571666",
+      "1688690",
+      "1675572",
+      "1678896",
+      "46419",
+      "1685512",
+      "1648311",
+      "1648312",
+      "1695414",
+      "1635067",
+      "1695416",
+      "1695418",
+      "1695420",
+      "1695422",
+      "46613",
+      "1676510",
+      "1682228",
+      "1689628"
+    ],
+    "historical_overlap_status": "pending; historical dataset manifest is produced as a training artifact after the active run"
   },
   "verified_history": {
     "historical_reconstruction": "success",
