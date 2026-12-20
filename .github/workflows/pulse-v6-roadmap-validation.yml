@@ -8,6 +8,9 @@ on:
       - "payload/part4/v6/**"
       - "payload/part4/training/**"
       - "payload/part4/PulseModelManifestContract*.java"
+      - "payload/part4/PulseV6Track*.java"
+      - "payload/part4/PulseV6MultiTrackInferenceRuntime.java"
+      - "payload/part4/apply-part4.mjs"
       - "payload/part4/PulseGraphicsInferenceRuntime.java"
       - ".github/workflows/pulse-v6-roadmap-validation.yml"
       - "docs/PULSE-V6-ROADMAP-IMPLEMENTATION.md"
@@ -86,8 +89,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/pulse-v6-java-contract
-          javac -d /tmp/pulse-v6-java-contract payload/part4/PulseModelManifestContract.java payload/part4/PulseModelManifestContractTest.java
+          javac -d /tmp/pulse-v6-java-contract \
+            payload/part4/PulseModelManifestContract.java \
+            payload/part4/PulseModelManifestContractTest.java \
+            payload/part4/PulseV6TrackContract.java \
+            payload/part4/PulseV6TrackContractTest.java
           java -cp /tmp/pulse-v6-java-contract ru.pulse.hud.PulseModelManifestContractTest
+          java -cp /tmp/pulse-v6-java-contract ru.pulse.hud.PulseV6TrackContractTest
+          node --check payload/part4/apply-part4.mjs
 
       - name: Verify the shared RTX denoiser and motion engine research models
         run: |
