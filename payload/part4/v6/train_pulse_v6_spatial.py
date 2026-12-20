@@ -44,6 +44,35 @@ def _atomic_torch_save(payload: object, path: Path) -> None:
     temporary.replace(path)
 
 
+def compute_replay_difficulty(
+    per_sample_mse: torch.Tensor,
+    per_sample_edge: torch.Tensor,
+    per_sample_high_frequency: torch.Tensor,
+    *,
+    edge_weight: float = 0.05,
+    high_frequency_weight: float = 0.05,
+) -> torch.Tensor:
+    """Combine train-sample errors for hard-example replay priority only."""
+    weights = (float(edge_weight), float(high_frequency_weight))
+    if not all(np.isfinite(value) and 0.0 <= value <= 1.0 for value in weights):
+        raise ValueError("Detail replay weights must be finite values in [0, 1].")
+    values = tuple(
+        torch.as_tensor(value).detach().float()
+        for value in (per_sample_mse, per_sample_edge, per_sample_high_frequency)
+    )
+    if any(value.ndim != 1 for value in values):
+        raise ValueError("Per-sample replay metrics must be one-dimensional.")
+    if not (values[0].shape == values[1].shape == values[2].shape):
+        raise ValueError("Per-sample replay metrics must have matching shapes.")
+    if any(not bool(torch.isfinite(value).all()) or bool((value < 0).any()) for value in values):
+        raise ValueError("Per-sample replay metrics must be finite and non-negative.")
+    return (
+        values[0]
+        + weights[0] * values[1]
+        + weights[1] * values[2]
+    )
+
+
 @torch.inference_mode()
 def _validate(model: nn.Module, loader: DataLoader, device: torch.device) -> tuple[float, float]:
     model.eval()
@@ -282,10 +311,12 @@ def run_training(
                 per_sample_edge, per_sample_high_frequency = compute_per_sample_detail_errors(
                     prediction.detach().float(), target.detach().float()
                 )
-                replay_difficulty = (
-                    per_sample_mse.detach()
-                    + replay_edge_weight * per_sample_edge
-                    + replay_high_frequency_weight * per_sample_high_frequency
+                replay_difficulty = compute_replay_difficulty(
+                    per_sample_mse.detach(),
+                    per_sample_edge,
+                    per_sample_high_frequency,
+                    edge_weight=replay_edge_weight,
+                    high_frequency_weight=replay_high_frequency_weight,
                 )
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
