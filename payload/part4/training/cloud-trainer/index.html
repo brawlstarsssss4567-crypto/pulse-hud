@@ -1,61 +1,124 @@
 <!doctype html>
-<html lang="ru"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090c11">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://huggingface.co https://*.huggingface.co https://*.hf.co; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.xethub.hf.co https://*.amazonaws.com https://api.github.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>PULSE Recursive Learning v4 · PULSE Black Hole</title>
-<style>
-:root{color-scheme:dark;--bg:#090c11;--panel:#121821;--line:#283342;--muted:#91a0b2;--text:#edf2f7;--accent:#f47742;--good:#5bd39a;--warn:#f5c46b;--bad:#ff7272;--radius:18px}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 86% 0%,rgba(244,119,66,.14),transparent 30%),linear-gradient(180deg,#0d1118 0%,var(--bg) 60%);color:var(--text);font:15px/1.5 "Segoe UI",Inter,system-ui,sans-serif;min-height:100vh}
-button,input,select{font:inherit}button{border:1px solid var(--line);border-radius:11px;background:#202a37;color:var(--text);padding:10px 14px;min-height:42px;font-weight:650;cursor:pointer;transition:.15s}button:hover:not(:disabled){border-color:#64748b;transform:translateY(-1px)}button:disabled{opacity:.42;cursor:not-allowed}button.primary{background:linear-gradient(135deg,#e85f31,#f38b4c);border-color:#f58d5b;color:white;box-shadow:0 6px 18px rgba(232,95,49,.16)}button.secondary{background:#151d27}button.ghost{background:transparent}button.danger{color:#ffd4d4;border-color:#754344;background:#2c1c20}
-input,select{width:100%;border:1px solid #354354;background:#0d131b;color:var(--text);border-radius:10px;padding:11px 12px;min-height:44px;outline:none}input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(244,119,66,.13)}label{display:block;color:#b9c5d2;font-size:13px;font-weight:650;margin:0 0 7px}a{color:#ffad7d;text-decoration:none}a:hover{text-decoration:underline}
-.shell{max-width:1540px;margin:0 auto;padding:24px 28px 40px}header{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:4px 0 20px;border-bottom:1px solid var(--line);margin-bottom:20px}.brand{display:flex;align-items:center;gap:14px}.mark{width:48px;height:48px;border-radius:15px;background:linear-gradient(145deg,#fa8b4e,#a83d25);display:grid;place-items:center;box-shadow:0 8px 26px rgba(244,119,66,.18)}.mark svg{width:31px;height:31px}h1{font-size:clamp(23px,3vw,34px);line-height:1.1;margin:0;font-weight:800;letter-spacing:-.7px}.subtitle{margin-top:5px;color:var(--muted);font-size:13px}.head-right{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end}.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:#121923;border-radius:999px;padding:7px 11px;font-size:12px;color:#c4cfdb;white-space:nowrap}.dot{width:7px;height:7px;border-radius:50%;background:#738194}.dot.good{background:var(--good);box-shadow:0 0 10px rgba(91,211,154,.5)}
-.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,.9fr);gap:18px;align-items:start}.stack{display:grid;gap:18px;min-width:0}.panel{background:linear-gradient(180deg,rgba(23,31,42,.96),rgba(17,24,33,.98));border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:0 16px 38px rgba(0,0,0,.17);min-width:0}.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:15px}.panel h2{font-size:17px;margin:0;font-weight:760}.eyebrow{color:#ff9a61;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;margin-bottom:5px}.hint{color:var(--muted);font-size:12px;margin-top:5px}.form-grid{display:grid;grid-template-columns:minmax(210px,1fr) minmax(190px,.8fr);gap:12px}.field{min-width:0}.actions{display:flex;gap:9px;align-items:end;flex-wrap:wrap}.actions button{flex:0 0 auto}.connection-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:13px}.status{color:var(--muted);font-size:12px;min-height:19px}.status.good{color:var(--good)}.status.warn{color:var(--warn)}.status.bad{color:var(--bad)}.api-note{margin-top:12px;padding:10px 12px;border-radius:11px;background:#101721;border:1px solid #283646;color:#aab8c7;font-size:12px}.api-note strong{color:#e8edf4}
-.toolbar{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap}.toolbar-controls{display:flex;align-items:end;gap:9px;flex-wrap:wrap}.compact-field{min-width:115px}.compact-field label{font-size:11px}.compact-field select{min-height:40px;padding:8px 10px}.gallery-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:15px 0 11px}.gallery-count{color:var(--muted);font-size:12px}.gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}.photo{padding:0;text-align:left;width:100%;position:relative;overflow:hidden;border:1px solid #303d4d;background:#0c1118;border-radius:13px;cursor:pointer;min-width:0;transition:.15s}.photo:hover{border-color:#8c634f;transform:translateY(-2px)}.photo.selected{border:2px solid var(--accent);box-shadow:0 0 0 2px rgba(244,119,66,.14)}.photo img{display:block;width:100%;aspect-ratio:1.32;object-fit:cover;background:#202a36}.photo-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 8px;color:#aeb9c6;font-size:11px}.photo-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.check{position:absolute;top:8px;right:8px;width:25px;height:25px;border:1px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(9,12,17,.75);display:grid;place-items:center;color:white;font-size:14px;font-weight:900}.photo.selected .check{background:var(--accent);border-color:#ffb085}.empty{grid-column:1/-1;border:1px dashed #3b4858;border-radius:14px;padding:36px 16px;text-align:center;color:var(--muted);background:#0e141d}.gallery-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px}.page-actions{display:flex;gap:8px}.selection-summary{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px}.count-large{font-size:25px;font-weight:800;color:#fff}.count-large small{font-size:12px;color:var(--muted);font-weight:600}.selected-list{display:grid;gap:8px;max-height:210px;overflow:auto;padding-right:3px}.selected-item{display:flex;align-items:center;gap:9px;border:1px solid #2a3543;border-radius:10px;padding:7px;background:#101721;min-width:0}.selected-item img{width:48px;height:42px;object-fit:cover;border-radius:7px;background:#26313f}.selected-name{min-width:0;flex:1;font-size:12px;color:#d0d8e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.remove{min-height:30px;width:30px;padding:0;border-radius:8px;color:#ffa18d;background:transparent}.settings{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.metric{background:#0c131c;border:1px solid #263341;border-radius:12px;padding:11px 9px;min-width:0}.metric .value{font-size:21px;font-weight:820;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.metric .label{font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.6px}.progress-wrap{height:8px;border-radius:999px;background:#2a3543;overflow:hidden;margin-top:12px}.progress-bar{height:100%;width:0;background:linear-gradient(90deg,#e75f35,#ffac72);transition:width .18s}.progress-label{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:11px;margin-top:7px}.log{white-space:pre-wrap;overflow:auto;max-height:170px;background:#0a1017;border:1px solid #263341;border-radius:11px;padding:10px 12px;color:#aebdca;font:11px/1.5 ui-monospace,Consolas,monospace;margin-top:12px}.export-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.footnote{color:#8190a0;font-size:11px;line-height:1.5;margin-top:12px}.warning{border:1px solid rgba(245,196,107,.25);background:rgba(115,82,28,.13);color:#eacb8f;border-radius:11px;padding:10px 12px;font-size:12px;margin-top:12px}.hidden{display:none!important}
-@media(max-width:1050px){.layout{grid-template-columns:1fr}.gallery{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:680px){.shell{padding:14px 12px 26px}header{align-items:flex-start;flex-direction:column}.head-right{justify-content:flex-start}.panel{padding:14px}.form-grid{grid-template-columns:1fr}.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar{align-items:stretch}.toolbar-controls{width:100%}.compact-field{flex:1}.metric-grid{gap:6px}.metric .value{font-size:18px}}
-</style></head>
-<body><div class="shell">
-<header><div class="brand"><div class="mark"><svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="13" stroke="white" stroke-width="2"/><ellipse cx="20" cy="20" rx="18" ry="7" stroke="white" stroke-width="1.5" opacity=".8"/><circle cx="20" cy="20" r="4" fill="white"/></svg></div><div><h1>PULSE Cloud Trainer</h1><div class="subtitle">Recursive Learning v4 · три модельных контура и единый Quality Gate</div></div></div><div class="head-right"><span class="pill"><span class="dot" id="connectionDot"></span><span id="connectionBadge">НЕ ПОДКЛЮЧЕНО</span></span><span class="pill">HUB RANGE STREAMING</span></div></header>
-<div class="layout"><div class="stack">
-<section class="panel"><div class="panel-head"><div><div class="eyebrow">01 / источник данных</div><h2>Подключение Hugging Face</h2><div class="hint">Официальный Hugging Face Hub SDK · прямое чтение TAR-диапазонов · Dataset Viewer не используется.</div></div><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Получить API token ↗</a></div>
-<div class="form-grid"><div class="field"><label for="datasetId">ID датасета</label><input id="datasetId" value="Phips/lucid-cc0-v2" spellcheck="false" autocomplete="off"></div><div class="field"><label for="hfToken">Hugging Face API token <span style="color:#8190a0;font-weight:400">(необязательно для public)</span></label><input id="hfToken" type="password" placeholder="hf_••••••••••••••••" autocomplete="off"></div></div>
-<div class="connection-foot"><div class="status" id="apiStatus">Токен хранится только в памяти этой вкладки и не передаётся на сервер PULSE.</div><div class="actions"><button class="secondary" id="clearTokenBtn">Очистить HF token</button><button class="secondary" id="connectBtn">Подключить датасет</button><button class="primary" id="autoRunBtn">Включить и запустить</button></div></div>
-<div class="api-note"><strong>Приватность:</strong> запросы идут напрямую из браузера в Hugging Face. Токен не записывается в localStorage, cookie или базу сайта. Изображения загружаются по мере просмотра и временно обрабатываются в оперативной памяти.</div></section>
-<section class="panel"><div class="panel-head"><div><div class="eyebrow">02 / image browser</div><h2>Браузер изображений</h2><div class="hint" id="datasetHint">Данные из Hugging Face автоматически подгружаются при открытии страницы.</div></div><span class="pill" id="licenseBadge">ЛИЦЕНЗИЯ: НЕ ПРОВЕРЕНА</span></div>
-<div class="toolbar"><div class="toolbar-controls"><div class="compact-field"><label for="pageSize">Порция загрузки</label><select id="pageSize"><option>12</option><option selected>24</option><option>32</option></select></div></div><div class="actions"><button class="secondary" id="loadPageBtn" disabled>Загрузить ещё</button><button class="secondary" id="randomBtn" disabled>Автоподбор из загруженных</button></div></div>
-<div class="gallery-head"><div class="gallery-count" id="galleryCount">0 изображений</div><div class="gallery-count" id="partialHint"></div></div><div class="gallery" id="gallery"><div class="empty">Автоматически подключаю Hugging Face и загружаю первую выборку…</div></div>
-<div class="gallery-footer"><div class="gallery-count" id="pageLabel">TAR-архивы читаются небольшими диапазонами</div></div><div class="warning hidden" id="formatWarning"></div></section>
-</div><aside class="stack">
-<section class="panel">
-<div class="panel-head"><div><div class="eyebrow">05 / repository sync</div><h2>Публикация данных в GitHub</h2><div class="hint">Отдельная публикация набора изображений и manifest в выбранную ветку проекта.</div></div><span class="pill">DATA + MANIFEST</span></div>
-<div class="field"><label for="githubToken">GitHub Fine-grained token · Contents: Read and write</label><input id="githubToken" type="password" placeholder="github_pat_••••••••••••" autocomplete="off"></div>
-<div class="form-grid" style="margin-top:10px"><div class="field"><label>Репозиторий</label><input value="brawlstarsssss4567-crypto/pulse-hud" readonly></div><div class="field"><label for="githubBranch">Ветка</label><input id="githubBranch" value="pulse-black-hole-foundation" autocomplete="off" spellcheck="false"></div></div>
-<div class="connection-foot"><span class="status" id="githubStatus">Токен не сохранится на сайте. Без него подготовка работает, но GitHub-публикация пропускается.</span><button class="ghost" id="clearGithubTokenBtn">Очистить GitHub token</button></div>
-<div class="api-note" style="margin-top:12px"><strong>Публикация подготовленного набора:</strong> отправляет выбранные train-изображения, manifest и attribution в GitHub. До 8 MiB на изображение и 48 MiB на набор.</div>
-<div class="actions" style="margin-top:10px">
-<button class="primary" id="publishDataBtn" type="button" disabled>Отправить подготовленные данные в GitHub</button>
-</div>
-<div class="status" id="publishDataStatus" aria-live="polite" style="margin-top:9px">Сначала дождись автоматической загрузки и проверки набора.</div>
-<div class="api-note" style="margin-top:12px"><strong>Автозагрузка файлов:</strong> выбери отдельные файлы или целую папку. После выбора PULSE автоматически отправит разрешённые файлы в GitHub. Секреты и большие файлы будут заблокированы.</div>
-<div class="actions" style="margin-top:10px">
-<input id="githubFilesInput" type="file" multiple hidden>
-<input id="githubFolderInput" type="file" multiple webkitdirectory hidden>
-<button class="primary" id="uploadFilesBtn" type="button">Выбрать файлы и отправить</button>
-<button class="secondary" id="uploadFolderBtn" type="button">Выбрать папку и отправить</button>
-</div>
-<div class="status" id="githubUploadStatus" aria-live="polite" style="margin-top:9px">Отправка начинается только после твоего выбора. Лимит: 8 MB на файл, 30 MB за раз.</div>
-<div class="api-note"><strong>Что отправляется:</strong> отдельная публикация загружает выбранные train-изображения, JSON-манифест и attribution; автоматический запуск дополнительно сохраняет отчёт. HF/GitHub токены, веса моделей и APK не загружаются. Для публичного проекта создай Fine-grained token только с доступом Contents: Read and write к этому репозиторию.</div>
-</section>
-<section class="panel"><div class="panel-head"><div><div class="eyebrow">03 / data intelligence</div><h2>Набор для обучения</h2><div class="hint">Дедупликация по SHA-256, проверка изображений и train-only экспорт. Полный active learning работает в Python-тренере.</div></div></div>
-<div class="selection-summary"><div class="count-large" id="selectedCount">0 <small>/ 32</small></div><div class="status" id="selectionMessage">Нужно минимум 5 фото</div></div><div class="selected-list" id="selectedList"><div class="empty">Пока ничего не выбрано.</div></div><div class="actions" style="margin-top:12px"><button class="ghost" id="clearSelectionBtn">Очистить выбор</button></div></section>
-<section class="panel"><div class="panel-head"><div><div class="eyebrow">04 / recursive learning v4</div><h2>PULSE Quality & Evolution Core</h2><div class="hint">Vision / SR v3 · RTX Neural Denoise · Motion / FrameGen · Active Learning · Quality Lab · Evolution Gate · Experiment Ledger</div></div></div>
-<div class="field"><label for="trackSelect">Контур обучения</label><select id="trackSelect" class="track-select"><option value="vision_sr" selected>Vision / Super Resolution · x2</option><option value="rtx_neural_denoise">RTX Neural Denoising · noisy/clean HDR</option><option value="motion_framegen">Motion / Frame Generation · video + motion vectors</option></select></div>
-<div class="api-note" id="trackNotice">LUCID RGB-фотографии подходят для PULSE SR v3. RTX и FrameGen требуют отдельные специализированные наборы данных.</div>
-<div class="actions" style="margin-top:14px"><button class="primary" id="trainBtn" disabled style="flex:1">Проверить и собрать TAR-пакет</button><button class="danger" id="stopBtn" disabled>Стоп</button></div>
-<div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div><div class="progress-label"><span id="progressText">Ожидание</span><span id="progressPercent">0%</span></div>
-<div class="metric-grid"><div class="metric"><div class="value" id="statFound">0</div><div class="label">Выбрано тайлов</div></div><div class="metric"><div class="value" id="statReady">—</div><div class="label">Проверено</div></div><div class="metric"><div class="value" id="statSize">0 MB</div><div class="label">Передано / пакет</div></div></div>
-<div class="export-actions"><button class="secondary" id="exportModelBtn" disabled>Экспорт TAR-пакета</button><button class="secondary" id="copyReportBtn" disabled>Копировать manifest</button></div>
-<div class="log" id="log">[PULSE] Ожидание подключения к Hugging Face Hub.</div><div class="footnote">Сайт подготавливает данные и отправляет отчёт о запуске, но не обучает PyTorch-модель внутри браузера. RTX требует noisy/clean HDR + depth/normals/albedo; FrameGen — последовательности кадров + motion vectors/depth. Для принятия модели нужны независимые тесты, минимум 100 сцен и Evolution Gate. 35 dB — отдельный измеряемый порог, а не обещание.</div>
-</section></aside></div>
-<div class="footnote" style="text-align:center;margin:20px 0 0">PULSE: Black Hole · Recursive Learning Architecture v4 · Hugging Face Hub direct stream · токены только в памяти вкладки · изображения отправляются в GitHub только по отдельной команде публикации.</div></div>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d12">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>PULSE Laptop Trainer</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b0d12;--panel:#141923;--line:#293241;--text:#f2f4f7;--muted:#9ba7b7;--orange:#f07843;--orange2:#ffad76;--green:#57d49b;--red:#ff7979;--yellow:#f2c56f;--radius:20px}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 82% -10%,rgba(240,120,67,.18),transparent 36%),var(--bg);color:var(--text);font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+    button,input{font:inherit}button{min-height:46px;padding:10px 15px;border:1px solid var(--line);border-radius:12px;background:#202735;color:var(--text);font-weight:700;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}button:hover:not(:disabled){border-color:#657184;transform:translateY(-1px)}button:disabled{opacity:.42;cursor:not-allowed;transform:none}button.primary{background:linear-gradient(135deg,#e96835,#f18b50);border-color:#f18b50;color:#fff;box-shadow:0 8px 24px rgba(233,104,53,.17)}button.secondary{background:#171e29}button.ghost{background:transparent}
+    input{width:100%;min-height:46px;border:1px solid #354153;border-radius:12px;background:#0d121a;padding:11px 13px;color:var(--text);outline:none}input:focus{border-color:var(--orange);box-shadow:0 0 0 3px rgba(240,120,67,.13)}label{display:block;color:#cbd3dd;font-size:13px;font-weight:700;margin-bottom:7px}a{color:var(--orange2);text-decoration:none}a:hover{text-decoration:underline}
+    .shell{max-width:1180px;padding:26px 26px 44px;margin:0 auto}header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:22px;border-bottom:1px solid rgba(255,255,255,.08)}.brand{display:flex;align-items:center;gap:13px;min-width:0}.logo{width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,#fa995f,#a94127);box-shadow:0 8px 26px rgba(240,120,67,.2);flex:0 0 auto}.logo svg{width:31px;height:31px}.brand-name{font-weight:850;font-size:18px;letter-spacing:.3px}.brand-sub{font-size:12px;color:var(--muted);margin-top:1px}
+    .status-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:#121923;color:#c7d0db;font-size:12px;white-space:nowrap}.dot{width:8px;height:8px;border-radius:50%;background:#687487}.dot.good{background:var(--green);box-shadow:0 0 12px rgba(87,212,155,.55)}.dot.bad{background:var(--red)}
+    .intro{padding:30px 0 24px}.eyebrow{font-size:11px;font-weight:850;letter-spacing:1.5px;text-transform:uppercase;color:var(--orange2);margin-bottom:8px}h1{font-size:clamp(28px,4vw,42px);line-height:1.08;letter-spacing:-1.1px;margin:0;max-width:760px}.intro p{max-width:760px;color:var(--muted);font-size:15px;margin:12px 0 0}
+    .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}.step{display:flex;align-items:center;gap:10px;padding:11px 13px;border:1px solid var(--line);border-radius:13px;background:rgba(20,25,35,.72);color:#c3ccd7;font-size:12px;font-weight:700}.step-num{width:25px;height:25px;border-radius:8px;background:#2c3544;display:grid;place-items:center;color:#fff;font-size:12px}.step.active .step-num{background:var(--orange)}
+    .workspace{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.85fr);gap:16px;align-items:start}.stack{display:grid;gap:16px;min-width:0}.card{border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(180deg,rgba(22,28,39,.97),rgba(17,22,31,.99));padding:20px;box-shadow:0 16px 42px rgba(0,0,0,.18);min-width:0}.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}h2{font-size:17px;line-height:1.25;margin:0;font-weight:800}.hint{color:var(--muted);font-size:12px;margin-top:5px}.mini-tag{font-size:10px;color:#ffbd94;background:rgba(240,120,67,.1);border:1px solid rgba(240,120,67,.24);padding:5px 8px;border-radius:999px;white-space:nowrap}
+    .dropzone{border:1.5px dashed #596477;background:linear-gradient(145deg,rgba(240,120,67,.055),rgba(255,255,255,.015));border-radius:17px;text-align:center;padding:29px 18px;transition:border-color .15s,background .15s}.dropzone.dragover{border-color:var(--orange2);background:rgba(240,120,67,.1)}.upload-icon{width:54px;height:54px;margin:0 auto 13px;border-radius:17px;background:#272b34;display:grid;place-items:center;color:var(--orange2)}.upload-icon svg{width:28px;height:28px}.drop-title{font-size:17px;font-weight:800}.drop-sub{font-size:12px;color:var(--muted);margin:5px 0 15px}.picker-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}.limits{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:15px}.limit{font-size:10px;color:#aab5c3;border:1px solid #303a49;background:#121923;border-radius:999px;padding:5px 9px}
+    .queue-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 10px}.queue-title{font-size:13px;font-weight:800}.queue-count{font-size:11px;color:var(--muted)}.file-list{display:grid;gap:8px}.file-row{display:flex;align-items:center;gap:10px;padding:9px 10px;background:#101721;border:1px solid #2a3544;border-radius:12px;min-width:0}.thumb{width:45px;height:45px;border-radius:8px;object-fit:cover;background:#202a38;flex:0 0 auto}.file-info{flex:1;min-width:0}.file-name{font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-meta{font-size:10px;color:var(--muted);margin-top:2px}.remove{width:34px;min-height:34px;padding:0;border-radius:9px;background:transparent;color:#ff9e85;flex:0 0 auto}.empty{padding:24px 12px;text-align:center;border:1px dashed #354153;border-radius:13px;color:#8794a5;font-size:12px}
+    .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.metric{padding:11px 10px;background:#0d131b;border:1px solid #293443;border-radius:12px;min-width:0}.metric strong{display:block;font-size:20px;line-height:1.15;letter-spacing:-.4px}.metric span{display:block;color:var(--muted);font-size:10px;margin-top:5px;text-transform:uppercase;letter-spacing:.5px}
+    .field{margin-bottom:13px}.field:last-child{margin-bottom:0}.repo-box{padding:12px;border-radius:12px;background:#0d131b;border:1px solid #293443}.repo-name{font-size:12px;font-weight:800;overflow-wrap:anywhere}.repo-branch{font-size:11px;color:var(--muted);margin-top:5px}.target-path{font:11px/1.5 ui-monospace,Consolas,monospace;color:#ffc29f;overflow-wrap:anywhere}.privacy{font-size:11px;line-height:1.5;color:#aab6c5;background:#101721;border:1px solid #2a3544;border-radius:12px;padding:11px;margin-top:13px}.privacy strong{color:#e9edf3}
+    .actions{display:grid;gap:9px;margin-top:14px}.status{font-size:12px;min-height:20px;color:var(--muted);margin-top:11px;overflow-wrap:anywhere}.status.good{color:var(--green)}.status.error{color:var(--red)}.status.warn{color:var(--yellow)}.progress-track{height:8px;background:#2a3543;border-radius:999px;overflow:hidden;margin-top:14px}.progress-bar{height:100%;width:0;background:linear-gradient(90deg,#e96835,#ffb17a);transition:width .18s}.progress-meta{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:10px;margin-top:6px}.result{border:1px solid rgba(87,212,155,.3);background:rgba(87,212,155,.07);border-radius:12px;padding:12px;margin-top:12px;font-size:12px}.result strong{color:#9ceac4}.result a{display:inline-block;margin-top:6px}.hidden{display:none!important}
+    footer{margin-top:22px;padding-top:16px;border-top:1px solid rgba(255,255,255,.07);color:#798697;font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.device-blocked{max-width:720px;margin:10vh auto;padding:24px;border:1px solid #563d36;border-radius:20px;background:#171c25;text-align:center}.device-blocked h2{font-size:23px;margin-bottom:10px}.device-blocked p{color:var(--muted)}
+    @media(max-width:850px){.workspace{grid-template-columns:1fr}.steps{grid-template-columns:1fr}.step{padding:9px 12px}}@media(max-width:560px){.shell{padding:16px 12px 30px}header{align-items:flex-start;flex-direction:column}.intro{padding:24px 0 18px}.card{padding:15px}.dropzone{padding:23px 12px}.picker-actions{display:grid}.picker-actions button{width:100%}.summary{gap:6px}.metric strong{font-size:17px}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <div class="logo"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="13" stroke="white" stroke-width="2"/><ellipse cx="20" cy="20" rx="18" ry="7" stroke="white" stroke-width="1.5" opacity=".8"/><circle cx="20" cy="20" r="4" fill="white"/></svg></div>
+        <div><div class="brand-name">PULSE <span style="color:#ffad76">LAPTOP TRAINER</span></div><div class="brand-sub">PULSE: Black Hole · DLSS v5 Astra</div></div>
+      </div>
+      <div class="status-pill"><span class="dot" id="deviceDot"></span><span id="deviceBadge">ПРОВЕРКА УСТРОЙСТВА</span></div>
+    </header>
 
-<script type="module" src="./pulse-cloud-trainer-v2.mjs"></script></body></html>
+    <div id="deviceBlocked" class="device-blocked hidden">
+      <div class="eyebrow">DESKTOP SESSION REQUIRED</div>
+      <h2>Загрузка доступна только с ноутбука</h2>
+      <p>Открой эту страницу в настольном браузере на ноутбуке. Загрузка с телефонов и планшетов здесь отключена.</p>
+    </div>
+
+    <main id="appRoot">
+      <section class="intro">
+        <div class="eyebrow">LOCAL DATA → ONE SAFE COMMIT</div>
+        <h1>Загрузи обучающие данные с ноутбука.</h1>
+        <p>Выбери папку или изображения. PULSE проверит файлы, уберёт дубликаты и отправит весь набор в отдельный каталог GitHub одним атомарным коммитом.</p>
+      </section>
+
+      <div class="steps" aria-label="Этапы загрузки">
+        <div class="step active"><span class="step-num">1</span> Выбери данные</div>
+        <div class="step"><span class="step-num">2</span> Автопроверка</div>
+        <div class="step"><span class="step-num">3</span> Один коммит в GitHub</div>
+      </div>
+
+      <div class="workspace">
+        <section class="card">
+          <div class="card-head">
+            <div><div class="eyebrow">01 / LOCAL FILES</div><h2>Добавить файлы с ноутбука</h2><div class="hint">Можно выбрать сразу несколько изображений или целую папку датасета.</div></div>
+            <span class="mini-tag">НОУТБУК</span>
+          </div>
+          <div class="dropzone" id="dropZone">
+            <div class="upload-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div>
+            <div class="drop-title">Перетащи изображения сюда</div>
+            <div class="drop-sub">или выбери их на диске ноутбука</div>
+            <div class="picker-actions">
+              <button class="primary" id="pickFilesBtn" type="button">Выбрать изображения</button>
+              <button class="secondary" id="pickFolderBtn" type="button">Выбрать папку целиком</button>
+            </div>
+            <div class="limits"><span class="limit">PNG · JPG · WEBP · BMP</span><span class="limit">до 8 MiB / файл</span><span class="limit">до 32 файлов за раз</span></div>
+          </div>
+          <input id="fileInput" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp" multiple hidden>
+          <input id="folderInput" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp" webkitdirectory directory multiple hidden>
+          <div class="queue-head"><div class="queue-title">Подготовленные файлы</div><div class="queue-count" id="queueLabel">Пока пусто</div></div>
+          <div class="file-list" id="fileList"><div class="empty">Выбери изображения или перетащи их в эту область.</div></div>
+          <div class="summary">
+            <div class="metric"><strong id="fileCount">0</strong><span>Файлов</span></div>
+            <div class="metric"><strong id="totalSize">0 MB</strong><span>Общий размер</span></div>
+            <div class="metric"><strong id="duplicateCount">0</strong><span>Дубликатов</span></div>
+          </div>
+          <div class="actions"><button class="ghost" id="clearQueueBtn" type="button" disabled>Очистить список</button></div>
+          <div class="status" id="scanStatus" aria-live="polite">Ожидаю файлы с ноутбука.</div>
+        </section>
+
+        <aside class="stack">
+          <section class="card">
+            <div class="card-head"><div><div class="eyebrow">02 / DESTINATION</div><h2>Куда попадут файлы</h2><div class="hint">Путь и ветка уже настроены — менять их не нужно.</div></div></div>
+            <div class="repo-box">
+              <div class="repo-name">brawlstarsssss4567-crypto/pulse-hud</div>
+              <div class="repo-branch">Ветка: <strong>pulse-black-hole-foundation</strong></div>
+            </div>
+            <div class="field" style="margin-top:14px">
+              <label>Отдельная папка ноутбука</label>
+              <div class="target-path">payload/part4/training/laptop-inbox/</div>
+            </div>
+            <div class="privacy"><strong>Только локальный выбор:</strong> PULSE не сканирует диск и не загружает файлы сам. В GitHub попадёт только то, что выбрано в этом окне. Телефоны и планшеты блокируются проверкой настольного браузера.</div>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><div><div class="eyebrow">03 / SECURE PUBLISH</div><h2>Подключение GitHub</h2><div class="hint">Нужен Fine-grained token только с правом Contents: Read and write для этого репозитория.</div></div></div>
+            <div class="field">
+              <label for="githubToken">GitHub token</label>
+              <input id="githubToken" type="password" placeholder="github_pat_••••••••••••" autocomplete="off" spellcheck="false">
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+              <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Создать Fine-grained token ↗</a>
+              <button class="ghost" id="clearTokenBtn" type="button">Очистить</button>
+            </div>
+            <div class="privacy">Токен хранится только в памяти текущей вкладки. Он не отправляется в PULSE и не записывается в браузерное хранилище.</div>
+            <div class="actions"><button class="primary" id="publishBtn" type="button" disabled>Проверить и отправить в GitHub</button></div>
+            <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+            <div class="progress-meta"><span id="progressText">Ожидание</span><span id="progressPercent">0%</span></div>
+            <div class="status" id="publishStatus" aria-live="polite">После выбора файлов нажми кнопку отправки.</div>
+            <div class="result hidden" id="resultBox"></div>
+          </section>
+        </aside>
+      </div>
+      <footer><span>PULSE: Black Hole · Laptop data intake</span><span>Этот этап собирает и доставляет набор данных; обучение весов выполняется отдельно в Python-тренере.</span></footer>
+    </main>
+  </div>
+  <script type="module" src="./pulse-laptop-trainer.mjs"></script>
+</body>
+</html>
