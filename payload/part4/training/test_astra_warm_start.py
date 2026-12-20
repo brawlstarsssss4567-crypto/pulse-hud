@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 
 from astra_spatial_model import PULSEAstraSpatialReconstructionNet
-from astra_warm_start import warm_start_v4_to_astra
+from astra_warm_start import warm_start_astra_v6_to_astra_v6, warm_start_v4_to_astra
 from model import PULSEReconstructionNet
 
 
@@ -186,6 +186,89 @@ class AstraWarmStartTests(unittest.TestCase):
                 warm_start_v4_to_astra(
                     model, checkpoint, metrics,
                     expected_train_content_sha256="a" * 64,
+                    expected_validation_content_sha256="b" * 64,
+                )
+
+
+    def test_astra_v6_seed_transfers_weights_with_fresh_training_state(self):
+        source_model = self.make_model()
+        with torch.no_grad():
+            source_model.stem.weight.fill_(0.375)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = root / "astra-v6.pt"
+            metrics = root / "astra-v6-training-metrics.json"
+            torch.save(source_model.state_dict(), checkpoint)
+            metrics.write_text(json.dumps({
+                "architecture": "PULSEAstraSpatialReconstructionNet-x2",
+                "model_architecture_version": 6,
+                "architecture_config": source_model.architecture_config,
+                "train_content_sha256": "c" * 64,
+                "validation_content_sha256": "b" * 64,
+            }), encoding="utf-8")
+            target_model = self.make_model()
+            report = warm_start_astra_v6_to_astra_v6(
+                target_model,
+                checkpoint,
+                metrics,
+                expected_validation_content_sha256="b" * 64,
+            )
+        self.assertEqual(
+            report["method"],
+            "audited_astra_v6_to_astra_v6_weight_transfer_v1",
+        )
+        self.assertEqual(report["loaded_tensor_count"], len(source_model.state_dict()))
+        self.assertFalse(report["optimizer_state_imported"])
+        self.assertFalse(report["ema_state_imported"])
+        self.assertTrue(report["training_split_may_change"])
+        torch.testing.assert_close(
+            target_model.stem.weight,
+            torch.full_like(target_model.stem.weight, 0.375),
+        )
+
+    def test_astra_v6_seed_requires_identical_validation_content(self):
+        model = self.make_model()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = root / "astra-v6.pt"
+            metrics = root / "astra-v6-training-metrics.json"
+            torch.save(model.state_dict(), checkpoint)
+            metrics.write_text(json.dumps({
+                "architecture": "PULSEAstraSpatialReconstructionNet-x2",
+                "model_architecture_version": 6,
+                "architecture_config": model.architecture_config,
+                "train_content_sha256": "c" * 64,
+                "validation_content_sha256": "b" * 64,
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "validation content fingerprint"):
+                warm_start_astra_v6_to_astra_v6(
+                    self.make_model(),
+                    checkpoint,
+                    metrics,
+                    expected_validation_content_sha256="d" * 64,
+                )
+
+    def test_astra_v6_seed_rejects_architecture_config_mismatch(self):
+        model = self.make_model()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = root / "astra-v6.pt"
+            metrics = root / "astra-v6-training-metrics.json"
+            torch.save(model.state_dict(), checkpoint)
+            config = dict(model.architecture_config)
+            config["channels"] += 8
+            metrics.write_text(json.dumps({
+                "architecture": "PULSEAstraSpatialReconstructionNet-x2",
+                "model_architecture_version": 6,
+                "architecture_config": config,
+                "train_content_sha256": "c" * 64,
+                "validation_content_sha256": "b" * 64,
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "architecture_config"):
+                warm_start_astra_v6_to_astra_v6(
+                    self.make_model(),
+                    checkpoint,
+                    metrics,
                     expected_validation_content_sha256="b" * 64,
                 )
 
