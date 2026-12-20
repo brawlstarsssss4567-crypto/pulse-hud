@@ -1,0 +1,108 @@
+name: PULSE V6 3D reference dataset generation
+
+on:
+  push:
+    branches:
+      - pulse-v6-roadmap-integration
+    paths:
+      - ".github/workflows/pulse-v6-3d-reference-data.yml"
+      - "payload/part4/v6/pulse_v6_reference_renderer_3d.py"
+      - "payload/part4/v6/audit_pulse_v6_reference_3d.py"
+  workflow_dispatch:
+    inputs:
+      sources_per_split:
+        description: "Whole source-scene groups per train/validation/test split"
+        required: true
+        default: "8"
+      frames_per_source:
+        description: "Frames in each independently split source sequence"
+        required: true
+        default: "18"
+      width:
+        description: "Reference frame width (even, >=128)"
+        required: true
+        default: "128"
+      height:
+        description: "Reference frame height (even, >=128)"
+        required: true
+        default: "128"
+      noisy_spp:
+        description: "Low-sample noisy radiance samples"
+        required: true
+        default: "1"
+      reference_spp:
+        description: "Higher-sample direct-light reference samples"
+        required: true
+        default: "8"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-v6-3d-reference-data-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      PYTHONPATH: payload/part4/v6:payload/part4/training
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pulse-v6-roadmap-integration
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install free CPU renderer and audit dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install "numpy>=1.26,<2.0" "Pillow>=10.0"
+
+      - name: Generate the source-isolated 3D video and radiance datasets
+        env:
+          SOURCES_PER_SPLIT: ${{ github.event.inputs.sources_per_split || '8' }}
+          FRAMES_PER_SOURCE: ${{ github.event.inputs.frames_per_source || '18' }}
+          WIDTH: ${{ github.event.inputs.width || '128' }}
+          HEIGHT: ${{ github.event.inputs.height || '128' }}
+          NOISY_SPP: ${{ github.event.inputs.noisy_spp || '1' }}
+          REFERENCE_SPP: ${{ github.event.inputs.reference_spp || '8' }}
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/pulse_v6_reference_renderer_3d.py \
+            --output /tmp/pulse-v6-3d-reference \
+            --sources-per-split "$SOURCES_PER_SPLIT" \
+            --frames-per-source "$FRAMES_PER_SOURCE" \
+            --width "$WIDTH" \
+            --height "$HEIGHT" \
+            --noisy-spp "$NOISY_SPP" \
+            --reference-spp "$REFERENCE_SPP"
+
+      - name: Audit Temporal, Motion and RTX corpora and cross-track source identity
+        run: python payload/part4/v6/audit_pulse_v6_reference_3d.py --data /tmp/pulse-v6-3d-reference
+
+      - name: Upload source-isolated reference dataset
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-v6-3d-reference-${{ github.run_id }}
+          path: /tmp/pulse-v6-3d-reference/
+          if-no-files-found: error
+          compression-level: 3
+          retention-days: 30
+
+      - name: Summarize dataset audit
+        if: always()
+        run: |
+          if [ -f /tmp/pulse-v6-3d-reference/reference_3d_cross_track_audit.json ]; then
+            cat /tmp/pulse-v6-3d-reference/reference_3d_cross_track_audit.json
+          elif [ -f /tmp/pulse-v6-3d-reference/reference_dataset_summary.json ]; then
+            cat /tmp/pulse-v6-3d-reference/reference_dataset_summary.json
+          else
+            echo "No completed 3D reference dataset summary was produced."
+          fi
