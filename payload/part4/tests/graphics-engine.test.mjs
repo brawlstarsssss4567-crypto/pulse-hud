@@ -320,3 +320,24 @@ test('Part 4 apply script installs the second-stage runtime SDK', async () => {
   assert.ok(capabilities.includes('ONNX_RUNTIME_CONNECTED'));
   assert.ok(capabilities.includes('REQUIRES_NATIVE_VULKAN_RENDERER_PROBE'));
 });
+
+
+test('Part 4 installs an independent signed RTX Neural Android runtime and bridge', async () => {
+  const apply = await read('../payload/part4/apply-part4.mjs');
+  const runtime = await read('../payload/part4/PulseRtxDenoiserRuntime.java');
+  const contract = await read('../payload/part4/PulseRtxDenoiserContract.java');
+  const lab = await read('../payload/part4/pulse-graphics-lab.js');
+  assert.ok(apply.includes("'PulseRtxDenoiserRuntime.java'"));
+  assert.ok(apply.includes('getRtxDenoiserModelState'));
+  assert.ok(apply.includes('loadRtxDenoiserModel'));
+  assert.ok(apply.includes('unloadRtxDenoiserModel'));
+  assert.ok(runtime.includes('SHA256withECDSA'));
+  assert.ok(runtime.includes('PINNED_RTX_MODEL_PUBLIC_KEY_SHA256'));
+  assert.ok(runtime.includes('runDenoiseTileInto'));
+  assert.ok(runtime.includes('PulseRtxDenoiserContract.isValidManifest'));
+  assert.ok(runtime.includes('productionEligible', ''));
+  assert.ok(contract.includes('RESEARCH_QUALITY_PASS'));
+  assert.ok(contract.includes('trainingTiles >= 1_000_000L'));
+  assert.ok(contract.includes('independentTestScenes >= 100'));
+  assert.ok(lab.includes('pulseGraphicsRtxDenoiser'));
+});
