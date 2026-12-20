@@ -31,6 +31,14 @@ test('Spatial and RTX model readiness are reported independently', () => {
   assert.ok(lab.includes('capability.modelState.loaded === true'));
 });
 
+test('Android memory and ABI diagnostics reach the Graphics Lab screen', () => {
+  assert.ok(lab.includes('lowRamDevice'));
+  assert.ok(lab.includes('memoryClassMb'));
+  assert.ok(lab.includes('largeMemoryClassMb'));
+  assert.ok(lab.includes('supports64BitAbi'));
+  assert.ok(lab.includes('inferenceProviderOrder'));
+});
+
 test('Model load and unload refresh feature readiness without claiming external-game integration', () => {
   assert.ok(lab.includes('updateFeatureStatuses();'));
   assert.ok(lab.includes('Renderer не подключён'));
