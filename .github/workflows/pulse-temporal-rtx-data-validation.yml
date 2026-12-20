@@ -1,0 +1,32 @@
+name: PULSE Temporal and RTX data tooling validation
+
+on:
+  push:
+    branches: [pulse-black-hole-foundation]
+    paths:
+      - "payload/part4/training/prepare_astra_temporal_video.py"
+      - "payload/part4/training/audit_temporal_rtx_readiness.py"
+      - "payload/part4/training/ASTRA_TEMPORAL_DATASET.md"
+      - "payload/part4/training/RTX_NEURAL_DENOISER_DATASET.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile new dataset tooling
+        run: |
+          python -m py_compile \
+            payload/part4/training/prepare_astra_temporal_video.py \
+            payload/part4/training/audit_temporal_rtx_readiness.py
+      - name: Validate source and CLI contracts
+        run: |
+          python payload/part4/training/prepare_astra_temporal_video.py --help
+          python payload/part4/training/audit_temporal_rtx_readiness.py --help
