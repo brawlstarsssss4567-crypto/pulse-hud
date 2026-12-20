@@ -555,9 +555,8 @@ jobs:
 
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
-          printf '%s
-' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
-          for symbol in 'PulseTelemetryPlugin' 'PulseOverlayService' 'getPermissionState' 'getDeviceProfile' 'getDeviceBridgeState' 'getOverlayState' 'executeDeviceAction' 'STOP_OVERLAY' 'isWindowAttached' 'PulseGamingEngine' 'PulseUsageEventState' 'setGamingMode' 'KEY_USAGE_QUERY_AT' 'PulseGraphicsEngine' 'PulseGraphicsAndroidCapabilities' 'PulseGraphicsInferenceRuntime' 'PulseModelManifestContract' 'loadGraphicsModel' 'unloadGraphicsModel' 'THERMAL_GUARD_BLOCKED' 'MEMORY_BUDGET_EXCEEDED' 'getGraphicsCapabilities' 'setGraphicsMode'; do
+          printf '%s\\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
+          for symbol in 'PulseTelemetryPlugin' 'PulseOverlayService' 'getPermissionState' 'getDeviceProfile' 'getDeviceBridgeState' 'getOverlayState' 'executeDeviceAction' 'STOP_OVERLAY' 'isWindowAttached' 'PulseGamingEngine' 'PulseUsageEventState' 'setGamingMode' 'KEY_USAGE_QUERY_AT' 'PulseGraphicsEngine' 'PulseGraphicsAndroidCapabilities' 'PulseGraphicsInferenceRuntime' 'PulseModelManifestContract' 'PulseRtxDenoiserContract' 'PulseRtxDenoiserRuntime' 'getRtxDenoiserModelState' 'loadRtxDenoiserModel' 'unloadRtxDenoiserModel' 'loadGraphicsModel' 'unloadGraphicsModel' 'THERMAL_GUARD_BLOCKED' 'MEMORY_BUDGET_EXCEEDED' 'getGraphicsCapabilities' 'setGraphicsMode'; do
             if grep -Fq "$symbol" /tmp/pulse-classes.txt; then
               echo "[DEX OK] $symbol"
             else
