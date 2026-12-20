@@ -15,7 +15,7 @@ class AstraSpatialModelTests(unittest.TestCase):
         )
 
     def test_architecture_is_version_five(self):
-        self.assertEqual(ASTRA_SPATIAL_ARCHITECTURE_VERSION, 5)
+        self.assertEqual(ASTRA_SPATIAL_ARCHITECTURE_VERSION, 6)
 
     def test_zero_initialized_head_preserves_bicubic_baseline(self):
         model = self.make_model().eval()
