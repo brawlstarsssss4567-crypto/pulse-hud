@@ -332,7 +332,6 @@ bool pulseRunImageTransformComputeSmokeTest(
     PFN_vkGetInstanceProcAddr getProcAddress,
     bool requiredFormatFeaturesVerified,
     uint32_t queueTimestampValidBits,
-    bool timestampComputeAndGraphics,
     double timestampPeriodNs,
     PulseImageComputeResult* result,
     bool* quarantineNativeContext
@@ -463,14 +462,11 @@ bool pulseRunImageTransformComputeSmokeTest(
     functions.getQueryPoolResults = reinterpret_cast<PFN_vkGetQueryPoolResults>(
         getDeviceProcAddr(resources.device, "vkGetQueryPoolResults"));
 
-    if (!timestampComputeAndGraphics || queueTimestampValidBits == 0
-        || timestampPeriodNs <= 0.0) {
+    if (queueTimestampValidBits == 0 || timestampPeriodNs <= 0.0) {
         result->gpuTimestampStatus = "unsupported";
-        result->gpuTimestampReason = !timestampComputeAndGraphics
-            ? "TIMESTAMP_COMPUTE_STAGE_NOT_SUPPORTED"
-            : (queueTimestampValidBits == 0
-                ? "QUEUE_FAMILY_TIMESTAMP_VALID_BITS_ZERO"
-                : "TIMESTAMP_PERIOD_NOT_POSITIVE");
+        result->gpuTimestampReason = queueTimestampValidBits == 0
+            ? "QUEUE_FAMILY_TIMESTAMP_VALID_BITS_ZERO"
+            : "TIMESTAMP_PERIOD_NOT_POSITIVE";
     } else if (functions.createQueryPool == nullptr
         || functions.destroyQueryPool == nullptr
         || functions.cmdResetQueryPool == nullptr
