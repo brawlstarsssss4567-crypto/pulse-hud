@@ -5,7 +5,11 @@ import unittest
 import torch
 from torch.nn import functional as F
 
-from astra_spatial_model import ASTRA_SPATIAL_ARCHITECTURE_VERSION, PULSEAstraSpatialReconstructionNet
+from astra_spatial_model import (
+    ASTRA_SPATIAL_ARCHITECTURE_VERSION,
+    AdaptiveReceptiveField,
+    PULSEAstraSpatialReconstructionNet,
+)
 
 
 class AstraSpatialModelTests(unittest.TestCase):
@@ -69,6 +73,19 @@ class AstraSpatialModelTests(unittest.TestCase):
         for branch in model.context.local.branches:
             self.assertEqual(len(branch), 2)
             self.assertIsInstance(branch[1], torch.nn.LeakyReLU)
+
+    def test_adaptive_receptive_field_selector_has_finite_trainable_gradients(self):
+        module = AdaptiveReceptiveField(channels=16).train()
+        features = torch.rand(2, 16, 12, 12, requires_grad=True)
+        reconstructed, weights = module(features)
+        self.assertEqual(tuple(weights.shape), (2, 3, 1, 1))
+        torch.testing.assert_close(
+            weights.sum(dim=1), torch.full((2, 1, 1), 3.0), rtol=1e-6, atol=1e-6
+        )
+        reconstructed.square().mean().backward()
+        selector_gradient = module.selector[-1].weight.grad
+        self.assertIsNotNone(selector_gradient)
+        self.assertTrue(torch.isfinite(selector_gradient).all())
 
     def test_invalid_input_shape_is_rejected(self):
         model = self.make_model()
