@@ -15,6 +15,11 @@ self.addEventListener("message", async event => {
     if (file.size <= 0) throw new Error("Файл пустой: " + file.name);
     if (file.size > MAX_FILE_BYTES) throw new Error("Файл больше 8 MiB: " + file.name);
 
+    if (typeof createImageBitmap !== "function") {
+      const unsupported = new Error("ImageBitmap недоступен в фоновом потоке.");
+      unsupported.code = "WORKER_UNSUPPORTED";
+      throw unsupported;
+    }
     let width = 0;
     let height = 0;
     let bitmap;
@@ -46,7 +51,8 @@ self.addEventListener("message", async event => {
     self.postMessage({
       id,
       ok: false,
-      error: error && error.message ? String(error.message).slice(0, 300) : "Не удалось проверить изображение."
+      error: error && error.message ? String(error.message).slice(0, 300) : "Не удалось проверить изображение.",
+      fallback: Boolean(error && error.code === "WORKER_UNSUPPORTED")
     });
   }
 });
