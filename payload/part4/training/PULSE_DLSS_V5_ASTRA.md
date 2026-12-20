@@ -53,7 +53,7 @@ The store is placed beside model artifacts, not inside the dataset directory. It
 
 ### 5. Experimental temporal reconstruction branch
 
-`astra_temporal_model.py` adds a separate research model, `PULSEAstraTemporalReconstructionNet`, around the existing v4 spatial reconstruction network. It accepts:
+`astra_temporal_model.py` adds a separate research model, `PULSEAstraTemporalReconstructionNet`, around the dedicated v5 spatial reconstruction network. It accepts:
 
 - Current and previous low-resolution RGB frames.
 - Backward motion vectors in low-resolution pixel units (current pixel to previous-frame sampling location).

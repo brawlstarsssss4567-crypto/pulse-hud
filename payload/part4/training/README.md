@@ -159,7 +159,7 @@ Export requires the independent paired benchmark. The model must beat bicubic by
 - Training data are natural-image tiles. They do not by themselves establish game-specific reconstruction quality.
 - This is spatial super-resolution only. It does not implement full DLSS, temporal reconstruction, optical flow, frame generation, Vulkan rendering or ray tracing.
 - The ONNX Runtime Java runner can execute a 64x64 tile. It is not automatically connected to arbitrary third-party game renderers.
-- Do not claim successful production training until a real checkpoint, dataset audit, independent benchmark metrics, ONNX parity, signed model package and target-device performance/thermal tests all exist. The Android loader and internal APK verification re-check the unique-tile declaration, audit digest, signature and ONNX SHA-256.
+- Do not claim successful production training until a real checkpoint, dataset audit, independent benchmark metrics, ONNX parity, signed model package and target-device performance/thermal tests all exist. The Android loader and internal APK verification re-check either the LUCID tile declaration or the signed SQLite source-image contract (source-split verification, corpus fingerprint, minimum indexed tiles and approved train/validation licences), plus the audit digest, signature and ONNX SHA-256.
 
 
 
