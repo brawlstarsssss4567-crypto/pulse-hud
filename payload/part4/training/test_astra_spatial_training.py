@@ -33,6 +33,7 @@ class AstraSpatialTrainingTests(unittest.TestCase):
 
     def make_benchmark_pairs(self, root: Path) -> tuple[Path, Path]:
         hr_root, lr_root = root / "benchmark-hr", root / "benchmark-lr"
+        lr_root.mkdir(parents=True, exist_ok=True)
         self.write_image(hr_root / "scene-a.png", 777)
         self.write_image(hr_root / "scene-b.png", 888)
         for path in hr_root.glob("*.png"):
