@@ -10,7 +10,7 @@ This document is the acceptance checklist for the user's eight-stage completion 
 |---|---|---|
 | 1. V6 spatial training and honest benchmark | Three CPU GitHub Actions experiments are in progress on isolated branches. Each rebuilds/audits its own source corpus. | All runs must finish; inspect artifacts; compare V5 and V6 on byte-identical independent scenes; publish PSNR/SSIM and detail-bucket diagnostics. |
 | 2. Vision Core improvement | V6 x2 network is trainable. Detail diagnostics measure edge and high-frequency errors and split scenes into detail tertiles. | Use actual completed-run diagnostics to justify architecture/loss changes; re-train and show non-regressing independent quality. No improvement is presumed. |
-| 3. Reference Renderer and video data | This branch adds a deterministic CPU 2.5D reference renderer. It emits source-isolated temporal sequences, backward-flow/confidence/guide tensors and FrameGen-ready train/val/test frame folders. | Generate larger scene families; validate motion vectors against renderer ground truth; add a real game/3D renderer capture path. Synthetic output is only pipeline data, not photorealistic or path-traced evidence. |
+| 3. Reference Renderer and video data | This branch now contains both the original deterministic 2.5D procedural renderer and a 3D CPU direct-light renderer. The 3D renderer ray-intersects moving/static spheres and a textured floor, performs stochastic area-light sampling, and emits source-isolated Temporal pairs, FrameGen sequences, and noisy/clean HDR RTX tiles with aligned depth/normals/albedo/motion metadata. Its audit test passed in CI run 50652540691. | Generate a substantially larger variety of 3D meshes/materials/camera/light layouts; validate vector flow against exact per-pixel reprojection (the current moving-sphere flow is approximate); add a real game/3D renderer capture path. The current CPU renderer is single-bounce direct-light, not multi-bounce path tracing and not a production game renderer. |
 | 4. Temporal Core | This branch adds a V6 temporal adapter using PULSEV6SpatialNet as its spatial backbone and the existing audited Astra history-warping core. It adds a V6-specific trainer and independent test evaluator. | Run a meaningful multi-epoch sequence corpus experiment; evaluate on held-out source sequences; test camera cuts, occlusions, motion-confidence failures and long sequences. The one-epoch CPU test is only a smoke test. |
 | 5. Neural RTX Core | Existing guide-conditioned HDR denoiser, 10-channel ABI, Blender Cycles paired-render generator, dataset auditor and trainer are reused as the research RTX track. | Produce a substantial rights-audited real Blender Cycles paired noisy/clean render dataset; train; evaluate on source-disjoint test scenes; export/sign; test in an integrated Vulkan renderer. The synthetic fixture only verifies the pipeline and cannot count as production training data. A procedural RGB dataset is not a substitute. |
 | 6. Motion Engine | Existing motion-compensated FrameGen v2 and source-isolated triplet trainer are reused. The new reference renderer now creates testable frame sequences and a whole-source train/val/test split. A CPU PyTorch runtime executes all four tracks in a single controlled flow after manifest/capability planning. | Train on diverse licensed sequences; demonstrate improvements over linear blend on independent moving regions; quantify latency, disocclusion artefacts and frame-pacing cost. Current one-epoch fixture metrics show a substantial regression against linear blending, so the candidate must not be accepted. |
@@ -21,7 +21,9 @@ This document is the acceptance checklist for the user's eight-stage completion 
 
 - pulse_v6_temporal_model.py: V6 spatial backbone injected into the existing temporal reconstruction core.
 - train_pulse_v6_temporal.py and evaluate_pulse_v6_temporal.py: V6-specific training and independent test entry points.
-- pulse_v6_reference_renderer.py: reproducible synthetic scenes and source-isolated sequences; no downloaded media, paid compute or large assets.
+- pulse_v6_reference_renderer.py: reproducible synthetic 2.5D scenes and source-isolated sequences; no downloaded media or paid compute.
+- pulse_v6_reference_renderer_3d.py: CPU 3D sphere/floor ray renderer with stochastic single-bounce direct light. It emits three aligned outputs: Temporal motion/G-buffer samples, Motion Engine frame sequences, and 10-channel Neural RTX noisy/clean linear-radiance tiles.
+- test_pulse_v6_reference_renderer_3d.py: validates all three dataset audits, train/validation/test source isolation, frame triplets, non-identical noisy/clean HDR supervision and flow/guide tensor shapes.
 - pulse_v6_pipeline.py: capability-gated orchestration plan for RTX denoising, spatial SR, temporal SR and frame generation. It reports skipped tracks and safe fallback reasons.
 - pulse_v6_runtime.py: an experimental CPU PyTorch dispatcher that runs available V6 tracks after manifest and capability checks; it refuses a non-CPU plan rather than falsely reporting mobile acceleration.
 - pulse_v6_runtime.py: an experimental CPU PyTorch dispatcher that executes the available track modules after manifest and capability checks; it refuses non-CPU plans rather than pretending to perform mobile accelerator inference.
@@ -42,3 +44,14 @@ This document is the acceptance checklist for the user's eight-stage completion 
 ## Completion rule
 
 The project remains in development until all eight stages have their required evidence. If a candidate fails PSNR/SSIM/detail, motion-region quality, latency, memory, renderer or device checks, it is not promoted merely to reach a release milestone.
+
+## New 3D reference data pipeline — CI verified
+
+- Renderer: `payload/part4/v6/pulse_v6_reference_renderer_3d.py`.
+- Audit tests: `payload/part4/v6/test_pulse_v6_reference_renderer_3d.py`.
+- Renderer commit: `7b330b66c8c96e66feca23b8ac35c09bfc6e3a2b`.
+- Test commit: `d036f46fcb56b36ea1e992116a22a44262a641df`.
+- CI run: [50652540691](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50652540691) — success, all 27 workflow steps completed.
+- The smoke fixture produced 51 Temporal samples, 18 FrameGen frames in each split, 1 RTX tile in each split, and verified zero source-group leakage.
+- The renderer uses simple ray/sphere intersections, a textured floor and stochastic area-light samples for single-bounce direct illumination. It is not a multi-bounce path tracer; its flow for the moving sphere is approximate and must be validated against exact reprojection before training for high-fidelity motion.
+- A larger dataset-generation workflow and meaningful multi-epoch track training are still required. The smoke fixture does not establish model quality.
