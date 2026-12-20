@@ -232,6 +232,106 @@ def audit_lucid_ingestion(data_root: Path) -> dict[str, Any] | None:
         "extension_added_images": extension_images,
     }
 
+
+def audit_uhd_iqa_manifest(data_root: Path) -> dict[str, Any] | None:
+    """Verify source IDs, CC0 rights, byte hashes and source-level split isolation."""
+    manifest_path = data_root / "uhd_iqa_manifest.json"
+    if not manifest_path.is_file():
+        return None
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Cannot read UHD-IQA source manifest: {error}") from error
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise RuntimeError("Unsupported UHD-IQA source manifest schema.")
+    if payload.get("dataset_id") != "UHD-IQA" or str(payload.get("license", "")).upper() != "CC0-1.0":
+        raise RuntimeError("UHD-IQA dataset identity or CC0-1.0 licence record is missing.")
+    if payload.get("train_source_split") != "train":
+        raise RuntimeError("UHD-IQA training data must use the official train split.")
+    if set(payload.get("validation_source_splits", [])) != {"validation", "test"}:
+        raise RuntimeError("UHD-IQA validation data must use only official validation/test splits.")
+    if not isinstance(payload.get("archive"), dict) or not payload["archive"].get("range_requests_supported"):
+        raise RuntimeError("UHD-IQA remote archive provenance is incomplete.")
+
+    training = payload.get("training_samples")
+    validation = payload.get("validation_samples")
+    train_count = payload.get("train_images")
+    validation_count = payload.get("validation_scenes")
+    if not isinstance(training, list) or not isinstance(validation, list):
+        raise RuntimeError("UHD-IQA source manifest must contain training_samples and validation_samples.")
+    if len(training) != train_count or len(validation) != validation_count:
+        raise RuntimeError("UHD-IQA source manifest counts do not match its sample records.")
+    if train_count < 1 or validation_count < 1:
+        raise RuntimeError("UHD-IQA training and validation splits must be non-empty.")
+
+    def validate_ids(items: list[dict[str, Any]], label: str, expected_splits: set[str]) -> set[str]:
+        ids: set[str] = set()
+        files: set[str] = set()
+        for item in items:
+            if not isinstance(item, dict):
+                raise RuntimeError(f"UHD-IQA {label} sample record must be an object.")
+            source_id = item.get("source_id")
+            file_name = item.get("file")
+            split = item.get("source_split")
+            if not isinstance(source_id, str) or not source_id.strip():
+                raise RuntimeError(f"UHD-IQA {label} source ID is missing.")
+            if source_id in ids:
+                raise RuntimeError(f"UHD-IQA {label} contains a duplicate source ID: {source_id}")
+            if not isinstance(file_name, str) or Path(file_name).name != file_name:
+                raise RuntimeError(f"UHD-IQA {label} contains an unsafe image path.")
+            if file_name in files:
+                raise RuntimeError(f"UHD-IQA {label} contains a duplicate output filename.")
+            if split not in expected_splits:
+                raise RuntimeError(f"UHD-IQA {label} source {source_id} has invalid split {split!r}.")
+            ids.add(source_id)
+            files.add(file_name)
+        return ids
+
+    train_ids = validate_ids(training, "training", {"train"})
+    validation_ids = validate_ids(validation, "validation", {"validation", "test"})
+    if train_ids & validation_ids:
+        raise RuntimeError("UHD-IQA source-level train/validation leakage was detected.")
+    excluded = payload.get("previous_lucid_validation", {})
+    if not isinstance(excluded, dict) or int(excluded.get("unique_source_ids_excluded", 0)) < 100:
+        raise RuntimeError("The previous LUCID validation source IDs were not reliably excluded.")
+
+    for item in training:
+        path = data_root / "train" / item["file"]
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != item.get("sha256"):
+            raise RuntimeError(f"UHD-IQA training image hash mismatch: {item['file']}")
+        with Image.open(path) as image:
+            if image.size != (256, 256):
+                raise RuntimeError(f"UHD-IQA training crop is not 256x256: {item['file']}")
+
+    for item in validation:
+        hr_path = data_root / "val" / item["file"]
+        lr_name = item.get("lr_file")
+        if not isinstance(lr_name, str) or Path(lr_name).name != lr_name:
+            raise RuntimeError("UHD-IQA validation LR filename is invalid.")
+        lr_path = data_root / "benchmark" / "x2" / lr_name
+        if not hr_path.is_file() or hashlib.sha256(hr_path.read_bytes()).hexdigest() != item.get("hr_sha256"):
+            raise RuntimeError(f"UHD-IQA validation HR hash mismatch: {item['file']}")
+        if not lr_path.is_file() or hashlib.sha256(lr_path.read_bytes()).hexdigest() != item.get("lr_sha256"):
+            raise RuntimeError(f"UHD-IQA validation LR hash mismatch: {lr_name}")
+        with Image.open(hr_path) as hr, Image.open(lr_path) as lr:
+            if hr.size != (512, 512) or lr.size != (256, 256):
+                raise RuntimeError(f"UHD-IQA benchmark pair {item['file']} has unexpected dimensions.")
+    if len({item["file"] for item in validation}) != validation_count:
+        raise RuntimeError("UHD-IQA validation scene filenames are not unique.")
+
+    return {
+        "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        "train_source_photos": train_count,
+        "validation_source_photos": validation_count,
+        "train_source_overlap": 0,
+        "validation_source_splits": payload["validation_source_splits"],
+        "previous_lucid_validation_scenes_excluded": excluded["unique_source_ids_excluded"],
+        "license": "CC0-1.0",
+        "archive_range_requests_supported": True,
+        "archive_etag": payload["archive"].get("etag"),
+    }
+
+
 def audit_dataset(data_root: Path, provenance: str) -> dict[str, Any]:
     if len(provenance.strip()) < 12:
         raise RuntimeError("Dataset provenance must describe source and training/distribution rights.")
@@ -269,6 +369,9 @@ def audit_dataset(data_root: Path, provenance: str) -> dict[str, Any]:
     lucid = audit_lucid_ingestion(data_root)
     if lucid is not None:
         report["lucid_ingestion"] = lucid
+    uhd_iqa = audit_uhd_iqa_manifest(data_root)
+    if uhd_iqa is not None:
+        report["uhd_iqa"] = uhd_iqa
     return report
 
 

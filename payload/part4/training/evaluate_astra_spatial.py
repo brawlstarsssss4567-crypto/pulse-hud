@@ -63,8 +63,9 @@ def evaluate(
         else checkpoint.parent / "training_metrics.json"
     )
     training_metrics = load_training_metrics(metrics_path)
-    if training_metrics.get("dataset_provenance") != provenance.strip():
-        raise ValueError("Benchmark provenance must match the training provenance exactly.")
+    training_data_provenance = str(training_metrics.get("dataset_provenance", "")).strip()
+    if len(training_data_provenance) < 12:
+        raise ValueError("V5 training metrics do not identify their source data provenance.")
 
     pairs = pair_files(Path(hr_dir), Path(lr_dir))
     if max_images:
@@ -135,6 +136,7 @@ def evaluate(
         "model_architecture_version": 5,
         "checkpoint_sha256": sha256_file(checkpoint),
         "dataset_provenance": provenance.strip(),
+        "training_dataset_provenance": training_data_provenance,
         "benchmark_pairs_sha256": benchmark_pairs_sha256,
         "device": str(device),
         "scale_factor": 2,

@@ -71,6 +71,34 @@ class V6TrainingSmokeTests(unittest.TestCase):
             self.assertEqual(metrics["epochs"], 1)
             self.assertEqual(metrics["train_images_used"], 2)
 
+
+    def test_warm_start_loads_only_model_weights_on_new_audited_data(self):
+        with tempfile.TemporaryDirectory(prefix="pulse-v6-warmstart-") as directory:
+            root = Path(directory) / "dataset"
+            output = Path(directory) / "artifacts"
+            initial_path = Path(directory) / "initial.pt"
+            (root / "train").mkdir(parents=True)
+            (root / "val").mkdir(parents=True)
+            rng = np.random.default_rng(42)
+            for split in ("train", "val"):
+                pixels = rng.integers(0, 256, size=(128, 128, 3), dtype=np.uint8)
+                Image.fromarray(pixels, mode="RGB").save(root / split / "sample.png")
+            initial = PULSEV6SpatialNet(channels=8, depth=1, heads=2, window_size=4)
+            torch.save(initial.state_dict(), initial_path)
+            metrics = run_training(
+                root, output, epochs=1, batch_size=1, learning_rate=1e-4,
+                num_workers=0, device_name="cpu", max_train_images=1,
+                max_validation_images=1, seed=12,
+                dataset_provenance="Synthetic warm-start test fixtures only; not production data.",
+                replay_fraction=0.0, warmup_epochs=1, gradient_checkpointing=False,
+                model_config={"channels": 8, "depth": 1, "heads": 2, "window_size": 4},
+                initialize_from=initial_path, validation_interval=2,
+            )
+            self.assertTrue(metrics["warm_started"])
+            self.assertEqual(metrics["validation_interval"], 2)
+            self.assertEqual(metrics["epochs"], 1)
+            self.assertEqual(metrics["initial_weights_sha256"], __import__("hashlib").sha256(initial_path.read_bytes()).hexdigest())
+
     def test_v5_v6_comparison_rejects_different_test_pairs(self):
         base = {
             "benchmark_pairs_sha256": "a" * 64,
