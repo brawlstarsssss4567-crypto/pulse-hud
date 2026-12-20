@@ -58,19 +58,27 @@ public final class PulseGraphicsRuntimeCapabilityReport {
             "NNAPI availability does not prove that inference executes on a dedicated NPU.");
         addProvider(providers, androidCapabilities, "xnnpackProviderAvailable",
             "XNNPACK", "not_claimed", null);
+        JSONObject nativeCompute = nativeProbe.optJSONObject("computeShader");
+        boolean computeReadbackVerified = nativeCompute != null
+            && nativeCompute.optBoolean("readbackVerified", false);
         if (nativeProbe.optBoolean("computeQueueVerified", false)) {
             boolean commandSubmitted = nativeProbe.optBoolean("commandSubmissionVerified", false);
             JSObject vulkanProvider = new JSObject();
             vulkanProvider.put("name", "VULKAN_COMPUTE");
             vulkanProvider.put("detected", true);
             vulkanProvider.put("sessionSmokeTested", false);
-            vulkanProvider.put("source", commandSubmitted
-                ? "VULKAN_COMMAND_SUBMISSION" : "VULKAN_PHYSICAL_DEVICE_QUERY");
+            vulkanProvider.put("source", computeReadbackVerified
+                ? "VULKAN_COMPUTE_SHADER"
+                : (commandSubmitted ? "VULKAN_COMMAND_SUBMISSION" : "VULKAN_PHYSICAL_DEVICE_QUERY"));
             vulkanProvider.put("acceleratorGuarantee", "not_claimed");
             JSONArray limitations = new JSONArray();
-            limitations.put(commandSubmitted
-                ? "An empty command buffer was submitted and its fence completed. No compute shader, model inference or renderer integration has been tested."
-                : "A compute-capable queue family was found, but logical-device command submission has not been verified.");
+            if (computeReadbackVerified) {
+                limitations.put("A deterministic 256-element vector-add shader completed and matched CPU readback. This is a compute smoke test, not DLSS/RTX inference or renderer integration.");
+            } else if (commandSubmitted) {
+                limitations.put("A Vulkan command submission completed, but the compute shader readback was not verified. No model inference or renderer integration has been tested.");
+            } else {
+                limitations.put("A compute-capable queue family was found, but command submission has not been verified.");
+            }
             vulkanProvider.put("limitations", limitations);
             providers.put(vulkanProvider);
         }
@@ -89,6 +97,15 @@ public final class PulseGraphicsRuntimeCapabilityReport {
         vulkan.put("computeQueueVerified", nativeProbe.optBoolean("computeQueueVerified", false));
         vulkan.put("commandSubmissionVerified",
             nativeProbe.optBoolean("commandSubmissionVerified", false));
+        vulkan.put("computeShaderStatus", nativeCompute == null
+            ? "not_run" : nativeCompute.optString("status", "not_run"));
+        vulkan.put("computeDispatchCompleted", nativeCompute != null
+            && nativeCompute.optBoolean("dispatchCompleted", false));
+        vulkan.put("computeReadbackVerified", computeReadbackVerified);
+        vulkan.put("computeElementsValidated", nativeCompute == null
+            ? 0 : nativeCompute.optInt("elementsValidated", 0));
+        vulkan.put("computeReason", nativeCompute == null
+            ? "COMPUTE_SHADER_NOT_RUN" : nativeCompute.optString("reason", "COMPUTE_SHADER_REASON_UNAVAILABLE"));
         if (nativeProbe.has("reason")) {
             vulkan.put("reason", nativeProbe.optString("reason"));
         }
