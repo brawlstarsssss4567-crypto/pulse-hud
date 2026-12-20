@@ -5,6 +5,8 @@ import math
 import re
 from typing import Any
 
+from db_metrics import analyze_psnr_gain
+
 MIN_BENCHMARK_IMAGES = 100
 MIN_GAIN_DB = 0.05
 MIN_ABSOLUTE_PSNR_DB = 35.0
@@ -137,10 +139,12 @@ def assess_quality_gate(
 
     gain = pulse - baseline
     ssim_gain = pulse_ssim - baseline_ssim
+    db_gain_analysis = analyze_psnr_gain(pulse, baseline)
 
     result = {
         "images": images,
         "gain_db": gain,
+        "db_gain_analysis": db_gain_analysis,
         "absolute_psnr_db": pulse,
         "minimum_absolute_psnr_db": MIN_ABSOLUTE_PSNR_DB,
         "ssim_gain": ssim_gain,
