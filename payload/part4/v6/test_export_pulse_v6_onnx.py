@@ -24,6 +24,7 @@ class V6ExportEvidenceTests(unittest.TestCase):
         training = {
             "architecture": ARCHITECTURE,
             "model_architecture_version": 6,
+            "architecture_config": {"channels": 48, "depth": 4, "heads": 4, "window_size": 8},
             "warm_started": True,
             "dataset_provenance": "Phips LUCID CC0-1.0 audited historical photo union",
             "dataset_audit_sha256": "a" * 64,
@@ -130,6 +131,7 @@ class V6ExportEvidenceTests(unittest.TestCase):
     def test_export_is_blocked_on_source_leakage(self):
         training, audit, source, benchmark, comparison, lpips = self.evidence()
         audit["lucid_source_split"]["train_source_overlap"] = 1
+        training["dataset_audit_sha256"] = canonical_json_sha256(audit)
         with self.assertRaisesRegex(ValueError, "leakage"):
             validate_v6_export_evidence(
                 training, audit, source, benchmark, comparison, lpips, "b" * 64,
