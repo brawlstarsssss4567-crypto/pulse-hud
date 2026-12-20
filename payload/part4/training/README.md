@@ -1,12 +1,13 @@
 # PULSE Reconstruction training
 
-This directory contains reproducible training pipelines for PULSE x2 RGB reconstruction model v4 and PULSE RTX Neural Denoiser v2. PULSE x2 provides the single-image reconstruction stage; FrameGen adds learned motion-compensated frame synthesis. The RTX denoiser is a separate guide-conditioned HDR reconstruction model, not a complete hardware ray-tracing implementation.
+This directory contains the PULSE x2 RGB reconstruction model v4 training pipeline, the PULSE DLSS v5 Astra adaptive training engine, an experimental Astra temporal-reconstruction branch, PULSE FrameGen, and PULSE RTX Neural Denoiser v2. The single-frame Android x2 inference ABI remains unchanged; the temporal branch is research-only until trained sequence data and runtime integration are available. The RTX denoiser is a separate guide-conditioned HDR reconstruction model, not a complete hardware ray-tracing implementation.
 
 ## PULSE DLSS v5 Astra training engine
 
 The new opt-in `--astra` training engine adds a deterministic foundation/refinement/consolidation curriculum, phase-controlled hard-example replay, and a disk-backed SQLite hard-example sampler for large indexed corpora. The model architecture and Android x2 inference ABI intentionally remain unchanged; this is a training-engine upgrade, not a new pretrained checkpoint or a claim of NVIDIA DLSS parity.
 
 - [PULSE DLSS v5 Astra architecture and operating contract](PULSE_DLSS_V5_ASTRA.md)
+- Experimental temporal model: `astra_temporal_model.py` (current/previous LR frames, backward motion, confidence and depth/normal/albedo guides; no production weights or runtime integration yet).
 - Enable it with `--astra` on `train_pulse_sr.py`.
 - With `--index-db`, Astra writes a bounded difficulty database beside the model artifacts. Keep that SQLite file with the resumable checkpoint.
 - Benchmark-only runs remain benchmark-only. Mixed degradations are staged only when `--degradation-profile mixed` is requested.
