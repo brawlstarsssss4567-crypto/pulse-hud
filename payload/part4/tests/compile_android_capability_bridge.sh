@@ -23,14 +23,38 @@ import org.json.JSONObject;
 
 /** Minimal compile-time facade matching Capacitor's JSON-backed JSObject behavior. */
 public class JSObject extends JSONObject {
-    @Override
-    public JSObject put(String name, Object value) {
+    private JSObject putUnchecked(String name, Object value) {
         try {
             super.put(name, value);
         } catch (JSONException error) {
             throw new IllegalStateException(error);
         }
         return this;
+    }
+
+    @Override
+    public JSObject put(String name, Object value) {
+        return putUnchecked(name, value);
+    }
+
+    @Override
+    public JSObject put(String name, boolean value) {
+        return putUnchecked(name, value);
+    }
+
+    @Override
+    public JSObject put(String name, int value) {
+        return putUnchecked(name, value);
+    }
+
+    @Override
+    public JSObject put(String name, long value) {
+        return putUnchecked(name, value);
+    }
+
+    @Override
+    public JSObject put(String name, double value) {
+        return putUnchecked(name, value);
     }
 }
 JAVA
