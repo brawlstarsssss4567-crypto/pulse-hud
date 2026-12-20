@@ -65,6 +65,7 @@ jobs:
           python -m py_compile payload/part4/training/frame_interpolation_model.py
           python -m py_compile payload/part4/training/neural_denoiser.py
           python -m py_compile payload/part4/v6/export_pulse_v6_tracks.py
+          python -m py_compile payload/part4/v6/pulse_v6_reference_renderer_3d.py
       - name: Validate versioned contracts and V6 architecture
         working-directory: payload/part4/v6
         env:
@@ -78,6 +79,12 @@ jobs:
         env:
           PYTHONPATH: .:../training
         run: python -m unittest -v test_pulse_v6_temporal_and_renderer
+
+      - name: Render audited 3D direct-light datasets for Temporal, Motion and RTX
+        working-directory: payload/part4/v6
+        env:
+          PYTHONPATH: .:../training
+        run: python -m unittest -v test_pulse_v6_reference_renderer_3d
       - name: Verify V6 RTX training and independent test path
         working-directory: payload/part4/v6
         env:
