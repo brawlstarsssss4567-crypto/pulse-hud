@@ -247,7 +247,9 @@ def main() -> None:
         "trainingDataLicenseAudit": training.get("train_license_counts", {}),
         "validationDataLicenseAudit": audit.get("validation_license_counts", training.get("validation_license_counts", {})),
         "trainingSourceSplitVerified": training.get("source_group_split_verified", False),
-        "trainingCorpusFingerprint": training.get("index_fingerprint", ""),
+        "trainingCorpusFingerprint": training.get(
+            "source_group_split_manifest_sha256", training.get("index_fingerprint", "")
+        ),
         "trainingIndexedTilesUsed": training.get("train_index_tiles_used", training.get("train_images_used", 0)),
         "trainingOriginalSourceGroupsUsed": training.get("train_source_images_used"),
         "sourceGroupSplitManifestSha256": training.get("source_group_split_manifest_sha256", ""),
