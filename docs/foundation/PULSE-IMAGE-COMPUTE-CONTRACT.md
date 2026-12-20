@@ -74,9 +74,17 @@ The exact access masks, pipeline stages, image subresource ranges and old/new la
 
 ## 6. Build, reporting and verification
 
-CMake compiles the image GLSL source to SPIR-V using the Android NDK `glslc`, validates the SPIR-V magic/length and generates a dedicated SPIR-V C++ header. The JNI probe embeds that header, creates the storage-image pipeline, dispatches the kernel, reads the result back and runs the byte-for-byte CPU comparison. The runtime capability report exposes status, reason, dispatch/readback flags, validated pixel count, allocation sizes and host/CPU durations.
+CMake compiles the image GLSL source to SPIR-V using the Android NDK `glslc`, validates the SPIR-V magic/length and generates a dedicated SPIR-V C++ header. The JNI probe embeds that header, creates the storage-image pipeline, dispatches the kernel, reads the result back and runs the byte-for-byte CPU comparison. The runtime capability report exposes status, reason, dispatch/readback flags, validated pixel count, allocation sizes, host/CPU durations and GPU timestamp evidence.
 
 CI independently compiles and runs `pulse_image_reference_test.cpp` with a host C++ compiler, compiles the JNI image runner and shader for `arm64-v8a`, `armeabi-v7a` and `x86_64`, compiles the Android Java report bridge and validates the report invariants. This verifies build integration and CPU reference behavior, but it does not prove that the image kernel has executed on a physical Android GPU.
+
+### GPU timestamp query contract
+
+The native image runner optionally creates a two-entry VK_QUERY_TYPE_TIMESTAMP query pool when the selected queue reports nonzero timestampValidBits, the physical-device timestampComputeAndGraphics limit is true, the timestamp period is positive, and all required query entry points are available. It resets the pool and records two vkCmdWriteTimestamp commands at VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, immediately before and after the image dispatch. After the fence signals, it reads 64-bit results and computes the modulo delta using the queue family's valid-bit mask. The delta is multiplied by timestampPeriod to obtain nanoseconds.
+
+The query is strictly optional: unsupported timestamp capabilities, missing entry points or query-pool failures do not block the image compute/readback path. The report distinguishes not_available, unsupported, pending, measured, below_resolution and failed; a positive gpuTimestampDurationNs is permitted only for a valid measurement. timestampValidBits, timestampPeriodNs and a diagnostic reason are included in the report. The query duration is a GPU timestamp interval around this tiny test dispatch, not application frame time, model-inference latency or a representative DLSS/RTX performance result.
+
+The existing hostSubmitToFenceDurationNs remains a CPU wall-clock measurement that includes submission and waiting. It must not be relabeled as GPU execution time. CI checks the query wiring and compiles the native code, but only physical-device execution can validate timestamp behavior and numerical results for a particular driver/GPU.
 
 ## 7. Explicit non-goals
 
@@ -87,4 +95,4 @@ This is not:
 - a texture sampler, renderer integration or frame pipeline;
 - a performance, bandwidth, power or thermal benchmark.
 
-The next gate is physical-device validation on representative Android GPU families: verify real storage-image allocation and shader dispatch, byte-for-byte readback, failure/fallback behavior, then measure GPU execution with timestamp queries plus sustained memory, power and thermal impact. The current host submit-to-fence duration is not a GPU timestamp. Only after those checks should PULSE begin image-oriented reconstruction/denoising kernels.
+The next gate is physical-device validation on representative Android GPU families: verify real storage-image allocation and shader dispatch, byte-for-byte readback, timestamp-query availability and measured GPU duration, failure/fallback behavior, then sustained memory, power and thermal impact. The 16×16 transform is only a hardware/runtime smoke task. Only after those checks should PULSE begin image-oriented reconstruction/denoising kernels.
