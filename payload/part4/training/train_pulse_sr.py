@@ -530,10 +530,10 @@ def main() -> None:
     if not args.amp and args.amp_dtype != "auto":
         parser.error("--amp-dtype requires --amp.")
     try:
-        amp_dtype, amp_dtype_name = resolve_amp_precision(
-            device,
-            args.amp_dtype if use_amp else "auto",
-        )
+        if use_amp:
+            amp_dtype, amp_dtype_name = resolve_amp_precision(device, args.amp_dtype)
+        else:
+            amp_dtype, amp_dtype_name = torch.float32, "fp32"
     except ValueError as error:
         parser.error(str(error))
     scaler_enabled = use_amp and amp_dtype is torch.float16
