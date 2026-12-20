@@ -335,7 +335,7 @@ test('Part 4 installs an independent signed RTX Neural Android runtime and bridg
   assert.ok(runtime.includes('PINNED_RTX_MODEL_PUBLIC_KEY_SHA256'));
   assert.ok(runtime.includes('runDenoiseTileInto'));
   assert.ok(runtime.includes('PulseRtxDenoiserContract.isValidManifest'));
-  assert.ok(runtime.includes('productionEligible', ''));
+  assert.ok(runtime.includes('productionEligible', false));
   assert.ok(contract.includes('RESEARCH_QUALITY_PASS'));
   assert.ok(contract.includes('trainingTiles >= 1_000_000L'));
   assert.ok(contract.includes('independentTestScenes >= 100'));
