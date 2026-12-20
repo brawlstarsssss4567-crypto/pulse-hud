@@ -137,6 +137,10 @@ jobs:
           grep -q "VK_ACCESS_HOST_READ_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "local_size_x = 64" payload/part4/vulkan/pulse_vector_add.comp
           grep -q "VULKAN_COMPUTE_SHADER" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
+          grep -q "hostSubmitToFenceDurationNs" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
+          grep -q "cpuReferenceValidationDurationNs" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
+          grep -q "computeReadbackVerified" scripts/validate_pulse_foundation.py
+          grep -q "computeBufferBytes" scripts/validate_pulse_foundation.py
           grep -q "commandSubmissionVerified" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "VULKAN_COMMAND_SUBMISSION" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
           grep -q "PulseGraphicsCapabilityProbe" payload/part4/apply-part4.mjs
