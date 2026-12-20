@@ -836,8 +836,8 @@ def main() -> None:
             if in_memory_tile_tracking else None
         )
         epoch_started = time.perf_counter()
-        train_total = 0.0
-        mse_total = 0.0
+        train_total = torch.zeros((), dtype=torch.float64, device=device)
+        mse_total = torch.zeros((), dtype=torch.float64, device=device)
         samples_seen = 0
         # Avoid synchronizing CUDA to CPU for every micro-batch. Keep only a
         # small detached score window on the current device and flush in chunks.
@@ -902,8 +902,8 @@ def main() -> None:
                     )
                     astra_score_indices.clear()
                     astra_score_errors.clear()
-            train_total += float(loss.detach().item()) * batch_samples
-            mse_total += float(mse.detach().item()) * batch_samples
+            train_total += loss.detach().double() * batch_samples
+            mse_total += mse.detach().double() * batch_samples
             samples_seen += batch_samples
             if step % args.log_every_steps == 0:
                 print(
@@ -912,8 +912,8 @@ def main() -> None:
                             "epoch": epoch,
                             "step": step,
                             "steps_per_epoch": len(train_loader),
-                            "loss": train_total / max(1, samples_seen),
-                            "mse": mse_total / max(1, samples_seen),
+                            "loss": float((train_total / max(1, samples_seen)).item()),
+                            "mse": float((mse_total / max(1, samples_seen)).item()),
                             "learning_rate": optimizer.param_groups[0]["lr"],
                             "samples_per_second": samples_seen / max(time.perf_counter() - epoch_started, 1e-9),
                         }
@@ -965,8 +965,8 @@ def main() -> None:
 
         row = {
             "epoch": epoch,
-            "train_loss": train_total / max(1, samples_seen),
-            "train_mse": mse_total / max(1, samples_seen),
+            "train_loss": float((train_total / max(1, samples_seen)).item()),
+            "train_mse": float((mse_total / max(1, samples_seen)).item()),
             "raw_validation_l1": raw_val_l1,
             "raw_validation_psnr_db": raw_val_psnr,
             "ema_validation_l1": ema_val_l1,
