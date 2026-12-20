@@ -15,7 +15,7 @@ When the loader exists, the probe:
 6. inspects Ray Query, acceleration-structure, deferred-host-operations and buffer-device-address extension support on that selected device;
 7. on Vulkan 1.2+ devices, queries the corresponding feature structures and marks `features_verified` only when all required feature bits are true.
 
-The probe does not request a surface, create a swapchain, create a logical device, submit a command buffer, build an acceleration structure, dispatch a shader, run ONNX inference or alter another application's renderer.
+The probe does not request a surface, create a swapchain, build an acceleration structure, dispatch a compute shader, run ONNX inference or alter another application's renderer. The empty command buffer intentionally contains no work; its fence only proves that a logical device and queue accepted and completed one minimal submission.
 
 ## Report states
 
@@ -24,8 +24,8 @@ The probe does not request a surface, create a swapchain, create a logical devic
 - `loader_available`: loader found, but instance creation did not succeed.
 - `instance_created`: instance exists, but physical-device query entry points or enumeration did not complete.
 - `physical_device_queried`: physical devices were enumerated; no compute-capable queue family was found.
-- `compute_queue_verified`: one selected physical device exposed a compute-capable queue family. This does not prove a logical queue can be created or submitted to.
-- `command_submitted`: reserved for a later command-buffer submission smoke test; the current probe does not emit it.
+- `compute_queue_verified`: one selected physical device exposed a compute-capable queue family, but logical-device submission was unavailable or failed.
+- `command_submitted`: logical device and queue were created, an empty primary command buffer was submitted, and its fence signaled within the one-second limit. This still does not prove a shader can execute.
 
 Ray-tracing state is independent:
 - `unavailable`: the selected compute device does not expose the required RT extension set.
@@ -35,9 +35,11 @@ Ray-tracing state is independent:
 
 A positive RT feature report is not evidence that an acceleration structure has been built or that a ray-query shader has run.
 
+If the one-second fence wait times out or returns a device error after successful submission, the native probe quarantines the Vulkan device/instance/loader context rather than destroying resources that may still be in use. The typed reason records this state; the small probe context is left for process teardown.
+
 ## Build locally
 
-The Android Gradle project receives this directory as `app/src/main/cpp` from the generated `scripts/install-native.mjs` installer. The app enables this target through Gradle `externalNativeBuild`.
+The Android Gradle project receives this directory as `app/src/main/cpp` from the generated `scripts/install-native.mjs` installer. The app enables this target through Gradle `externalNativeBuild`. The bridge runs the probe on a dedicated worker thread so device discovery and fence waiting do not block the Android UI thread.
 
 For a standalone NDK compile:
 
