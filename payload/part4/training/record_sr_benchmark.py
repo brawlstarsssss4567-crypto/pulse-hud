@@ -43,6 +43,7 @@ def record_benchmark(
         "checkpoint_sha256": checkpoint_hash,
         "absolute_psnr_db": gate["absolute_psnr_db"],
         "gain_over_bicubic_db": gate["gain_db"],
+        "db_gain_analysis": gate["db_gain_analysis"],
         "ssim_gain": gate["ssim_gain"],
         "p10_image_gain_db": gate["p10_image_gain_db"],
         "p10_image_ssim_gain": gate["p10_image_ssim_gain"],
