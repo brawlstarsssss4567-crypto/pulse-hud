@@ -77,3 +77,16 @@ The RTX trainer keeps **PSNR** (pure mean-squared error) as its default objectiv
 The selected loss profile and gradient weight are written into checkpoints, training metrics, and the experiment ledger. Resume rejects a changed loss configuration instead of silently mixing two optimization objectives in one run. The profile is experimental; it must be compared on the same independent scenes and must not be assumed to improve PSNR or image quality.
 
 The shared Evolution Gate requires a unique, non-empty scene ID for every independent test scene and verifies that the ID count exactly matches the reported scene count. Repeated scene IDs can no longer inflate benchmark coverage.
+
+## NVIDIA/CUDA training execution path
+
+The SR trainer now applies a hardware-gated CUDA execution profile without changing the model ABI or the PSNR objective:
+
+- Keep the 48-channel feature width, which is aligned for FP16 Tensor Core and TF32-friendly convolution dimensions.
+- Use channels-last tensors, cuDNN algorithm benchmarking, TF32-enabled FP32 math, pinned host batches, non-blocking host-to-device copies, persistent DataLoader workers and bounded prefetch when CUDA is active.
+- Use `torch.autocast` with automatic BF16 selection when the device reports BF16 support, otherwise FP16. FP16 uses GradScaler; BF16 does not. CPU and non-AMP runs remain FP32.
+- Prefer fused AdamW on CUDA, fall back to foreach AdamW, then the portable standard implementation.
+- Synchronize once at the end of each CUDA training epoch so reported samples/second includes queued GPU work; do not synchronize every iteration.
+- Record AMP dtype, optimizer implementation, channels-last, TF32/cuDNN state, worker count, prefetch factor and epoch throughput in training metrics and checkpoints. Resume rejects an AMP mode/dtype change when that configuration was recorded.
+
+These are throughput and memory-efficiency optimizations, not PSNR optimizations. Keep benchmark degradation, image range, loss, source split and independent evaluator fixed when comparing runs. Profile with Nsight Systems/PyTorch Profiler before adding a GPU-resident decoder such as NVIDIA DALI; DALI can reduce CPU image-decode bottlenecks but adds dependency and device-memory cost. TensorRT is an inference engine, not a training accelerator, so it belongs after a checkpoint passes quality validation.
