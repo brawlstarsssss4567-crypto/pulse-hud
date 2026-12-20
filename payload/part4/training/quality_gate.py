@@ -13,6 +13,39 @@ MIN_TRAIN_IMAGES = 1_000_000
 MIN_P10_IMAGE_GAIN_DB = -0.50
 MIN_P10_IMAGE_SSIM_GAIN = -0.02
 MAX_SIGNIFICANT_PSNR_REGRESSION_FRACTION = 0.25
+ALLOWED_STREAMING_LICENSES = {
+    "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "PUBLIC-DOMAIN", "OWNED"
+}
+
+
+def validate_training_source_contract(training: dict[str, Any]) -> str:
+    """Accept legacy LUCID tiles or the audited SQLite corpus, never arbitrary untracked files."""
+    sample_unit = training.get("train_sample_unit")
+    provenance = training.get("dataset_provenance")
+    if not isinstance(provenance, str) or len(provenance.strip()) < 12:
+        raise ValueError("Training provenance must identify the source and rights.")
+    if sample_unit == "LUCID_TILE":
+        if "Phips/lucid-cc0-v2" not in provenance or "CC0-1.0" not in provenance:
+            raise ValueError("Training provenance must identify the CC0 LUCID training dataset.")
+        return "lucid"
+    if sample_unit != "SOURCE_IMAGE_RANDOM_PATCH":
+        raise ValueError("Training sample unit must be LUCID_TILE or audited SOURCE_IMAGE_RANDOM_PATCH.")
+    if training.get("streaming_index_schema") != 1:
+        raise ValueError("Streaming training requires a supported SQLite index schema.")
+    fingerprint = training.get("index_fingerprint")
+    if not isinstance(fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
+        raise ValueError("Streaming training requires a valid SQLite corpus fingerprint.")
+    if training.get("source_group_split_verified") is not True:
+        raise ValueError("Streaming source IDs must be verified as split-exclusive.")
+    license_counts = training.get("train_license_counts")
+    if not isinstance(license_counts, dict) or not license_counts:
+        raise ValueError("Streaming training requires an audited training license summary.")
+    for license_name, count in license_counts.items():
+        if license_name not in ALLOWED_STREAMING_LICENSES:
+            raise ValueError(f"Unapproved streaming training license: {license_name!r}.")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            raise ValueError("Streaming license counts must be positive integers.")
+    return "streaming"
 
 
 def assess_quality_gate(
@@ -42,31 +75,25 @@ def assess_quality_gate(
     ):
         raise ValueError("Benchmark provenance must identify the CC0 LUCID held-out dataset.")
 
-    train_provenance = training.get("dataset_provenance")
-    if (
-        not isinstance(train_provenance, str)
-        or "Phips/lucid-cc0-v2" not in train_provenance
-        or "CC0-1.0" not in train_provenance
-    ):
-        raise ValueError("Training provenance must identify the CC0 LUCID training dataset.")
-
-    if training.get("train_sample_unit") != "LUCID_TILE":
-        raise ValueError("Training sample unit must be LUCID_TILE; arbitrary files are not eligible.")
+    training_source_type = validate_training_source_contract(training)
 
     audit_hash = training.get("dataset_audit_sha256")
     if not isinstance(audit_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", audit_hash):
         raise ValueError("A valid dataset audit SHA-256 is required.")
 
-    train_unique = training.get("train_images_audited")
+    train_unique = training.get("train_source_images_used", training.get("train_images_audited"))
+    train_corpus_images = training.get("train_images_audited")
     train_files = training.get("train_images_used")
     epochs = training.get("epochs")
     validation_unique = training.get("validation_images_audited")
     if (
         not isinstance(train_unique, int)
+        or not isinstance(train_corpus_images, int)
         or not isinstance(train_files, int)
         or not isinstance(epochs, int)
         or not isinstance(validation_unique, int)
         or train_unique < 0
+        or train_corpus_images < train_unique
         or train_files < 0
         or epochs < 0
         or validation_unique < 0
@@ -114,7 +141,10 @@ def assess_quality_gate(
         "minimum_p10_image_ssim_gain": MIN_P10_IMAGE_SSIM_GAIN,
         "maximum_significant_psnr_regression_fraction": MAX_SIGNIFICANT_PSNR_REGRESSION_FRACTION,
         "train_images": train_unique,
+        "train_corpus_images_audited": train_corpus_images,
         "train_files": train_files,
+        "training_sample_unit": training.get("train_sample_unit"),
+        "training_source_type": training_source_type,
         "epochs": epochs,
         "minimum_train_images": MIN_TRAIN_IMAGES,
         "minimum_train_epochs": 20,
