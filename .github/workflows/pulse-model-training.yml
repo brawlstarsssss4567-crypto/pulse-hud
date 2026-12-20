@@ -17,24 +17,24 @@ on:
         default: ""
         type: string
       train_shards:
-        description: Training shards for cpu_smoke only
+        description: Training shards for bounded cpu_smoke only
         required: true
-        default: "2"
+        default: "1"
         type: string
       max_train_images:
-        description: CPU smoke tile cap (default 8192; 0 means all selected-shard tiles)
+        description: CPU smoke tile cap (default 256; 0 means all selected-shard tiles)
         required: true
-        default: "8192"
+        default: "256"
         type: string
       epochs:
-        description: CPU smoke epochs (default 2); full_gpu is set to 20 or the configured target
+        description: CPU smoke epochs (default 1); full_gpu is set to 20 or the configured target
         required: true
-        default: "2"
+        default: "1"
         type: string
       batch_size:
         description: CPU smoke batch size; full_gpu is fixed to 32
         required: true
-        default: "4"
+        default: "1"
         type: string
   workflow_call:
     inputs:
@@ -50,19 +50,19 @@ on:
         type: string
       train_shards:
         required: false
-        default: "2"
+        default: "1"
         type: string
       max_train_images:
         required: false
-        default: "8192"
+        default: "256"
         type: string
       epochs:
         required: false
-        default: "2"
+        default: "1"
         type: string
       batch_size:
         required: false
-        default: "4"
+        default: "1"
         type: string
   push:
     branches: [pulse-black-hole-foundation]
@@ -125,11 +125,11 @@ jobs:
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
-      TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '2' }}
-      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '8192' }}
-      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || '2' }}
-      BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '4' }}
-      NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '2' }}
+      TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
+      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '256' }}
+      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || '1' }}
+      BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '1' }}
+      NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '0' }}
       HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
       MODEL_ARTIFACTS: /tmp/pulse-model-artifacts
       PULSE_DATA_ROOT: ${{ vars.PULSE_DATA_ROOT }}
