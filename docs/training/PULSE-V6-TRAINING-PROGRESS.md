@@ -201,3 +201,33 @@ V6 scored higher PSNR on 507 of 512 scenes and lower on 5. This is the first mea
 
 - Completion CI: [run 50651556853](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556853) — success.
 - It includes the release gate, Android-native V6 manifest contract, ONNX export/ORT parity test, LPIPS contract tests and the combined research-track smoke checks.
+
+## Roadmap continuation — 2026-12-20 16:45 UTC
+
+### Vision Core detail diagnostics
+- Source frozen model: 40-epoch V6 run 50629517470, artifact 17375484319.
+- Diagnostic workflow: https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651763446
+- Exact 512 held-out CC0 source photos were reconstructed from their pinned Hugging Face revision. All shard hashes, all HR/LR image hashes, unique source IDs and zero train/validation source overlap were verified.
+- Current step at last check: paired V5/V6 detail-aware evaluation. No new detail-bucket numbers have been produced yet.
+- This diagnostic uses the frozen checkpoint; it does not change model weights or retrain.
+
+### Android multi-track runtime
+- Latest full integration CI: https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651930149 — SUCCESS.
+- It compiles the Java V6 multi-track session manager against Android/Capacitor/ONNX API stubs, executes the V6 ABI/release contract tests, validates the Capacitor patch syntax and passes the model, Temporal, RTX, Motion and ONNX parity tests.
+- This is not an Android Gradle APK build and not a physical-device test.
+- The V6 models exported so far are explicitly EXPERIMENTAL_UNSIGNED; the native manager refuses to load them until signed manifests, real independent quality evidence, provider/device validation and renderer integration exist.
+
+### 3D CPU direct-light reference renderer
+- Added payload/part4/v6/pulse_v6_reference_renderer_3d.py and test_pulse_v6_reference_renderer_3d.py.
+- Renderer commit: 7b330b66c8c96e66feca23b8ac35c09bfc6e3a2b.
+- Test commit: d036f46fcb56b36ea1e992116a22a44262a641df.
+- It ray-intersects simple 3D spheres and a textured floor, performs stochastic area-light direct lighting, and emits consistent temporal motion/depth/normals/albedo guides, FrameGen sequences, and noisy/clean HDR RTX tiles.
+- The renderer is single-bounce direct-light, not a multi-bounce path tracer or production/game renderer.
+- The code has been committed; its new dedicated audit test has not yet been added to the CI workflow, so no passing test claim is made for this newest renderer.
+- Latest integration workflow run 50652338390 is still running the existing suite; the new 3D audit test is the next CI wiring step after that run finishes.
+
+### Current spatial training runs (latest checked)
+- 50632653152: 4,734-image historical union, still in 40-epoch training.
+- 50638720418: 6,782-image expanded historical + HC512 dataset, still in 20-epoch training.
+- 50629517470: completed successfully; 2,048-image / 512-scene benchmark gave V6 +0.674810 dB PSNR and +0.012192 mean SSIM over V5, with V6 PSNR higher on 507/512 scenes.
+- No changes were made to main. No production release is declared.
