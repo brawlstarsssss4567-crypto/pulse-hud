@@ -129,7 +129,7 @@ def prepare_lucid_source_split(
     if not shards:
         raise RuntimeError("Pinned LUCID-HC512 revision contains no shard-*.tar files.")
 
-    target_candidates = train_images + validation_scenes + max(128, (train_images + validation_scenes) // 5)
+    target_candidates = train_images + validation_scenes
     candidate_records: dict[str, dict[str, Any]] = {}
     shard_records: list[dict[str, Any]] = []
     skipped_previous = 0
@@ -206,6 +206,17 @@ def prepare_lucid_source_split(
                     "new_source_photos": shard_new,
                 })
                 _release_hub_file(archive_path, cache_dir)
+            print(
+                json.dumps({
+                    "event": "lucid_hc512_shard_processed",
+                    "shard": shard_name,
+                    "new_source_photos_this_shard": shard_new,
+                    "unique_new_source_photos_total": len(candidate_records),
+                    "required_total": train_images + validation_scenes,
+                    "shards_processed": len(shard_records),
+                }),
+                flush=True,
+            )
 
             if len(candidate_records) >= target_candidates:
                 break

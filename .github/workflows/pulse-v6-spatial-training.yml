@@ -156,7 +156,7 @@ jobs:
             --seed 20261220 \
             --cache-dir "$HF_CACHE_DIR" \
             --previous-manifest /tmp/pulse-v6-previous/pulse-v6-dataset/lucid_ingestion.json \
-            --max-shards 12
+            --max-shards 24
           cp "$DATASET_ROOT/lucid_source_split.json" "$ARTIFACT_ROOT/lucid_source_split.json"
           cp "$DATASET_ROOT/ATTRIBUTION.txt" "$ARTIFACT_ROOT/ATTRIBUTION.txt"
 

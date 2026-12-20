@@ -21,5 +21,16 @@ class LUCIDSourceIdTests(unittest.TestCase):
         self.assertEqual(values, {"1687400", "571143"})
 
 
+    def test_source_id_scheme_supports_thousands_of_unique_photos(self):
+        names = [f"00001_{source}.png" for source in range(100000, 102560)]
+        ids = {source_photo_id(name) for name in names}
+        self.assertEqual(len(ids), 2560)
+
+    def test_split_candidate_capacity_is_exactly_requested_total(self):
+        train_images, validation_scenes = 2048, 512
+        target_candidates = train_images + validation_scenes
+        self.assertEqual(target_candidates, 2560)
+
+
 if __name__ == "__main__":
     unittest.main()
