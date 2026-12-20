@@ -171,6 +171,36 @@ test("continuous Hugging Face pipeline publishes every batch and continues witho
   assert.equal(queued, 0);
 });
 
+test("continuous Hugging Face pipeline fills the configured batch across several TAR shards", async () => {
+  const loader = makeContinuousLoader([
+    [makeHfSample(11)],
+    [makeHfSample(12), makeHfSample(13)]
+  ]);
+  let queued = 0, commits = 0, publishedSizes = [];
+  const result = await runContinuousHuggingFaceIntake({
+    loader,
+    batchSize: 3,
+    addFiles: async files => { queued += files.length; return files.length; },
+    publishBatch: async () => {
+      publishedSizes.push(queued);
+      const imageCount = queued;
+      queued = 0;
+      commits++;
+      return { success: true, imageCount };
+    },
+    prepareSample: async sample => ({ name: sample.name, pulseSource: {
+      provider: "huggingface", dataset: loader.dataset, revision: loader.revision
+    } }),
+    waitImpl: async () => {},
+    intervalMs: 0
+  });
+  assert.equal(result.exhausted, true);
+  assert.equal(result.imagesPublished, 3);
+  assert.equal(result.batchesPublished, 1);
+  assert.equal(commits, 1);
+  assert.deepEqual(publishedSizes, [3]);
+});
+
 test("continuous Hugging Face pipeline honors Stop after the current GitHub commit", async () => {
   const controller = new AbortController();
   const loader = makeContinuousLoader([[makeHfSample(7)], [makeHfSample(8)]]);
