@@ -222,7 +222,8 @@
             "computeBufferBytes",
             "hostSubmitToFenceDurationNs",
             "cpuReferenceValidationDurationNs",
-            "imageComputeFormat"
+            "imageComputeFormat",
+            "imageCompute"
           ],
           "properties": {
             "featureDeclaration": {
@@ -334,6 +335,106 @@
                 },
                 "transferDestinationSupported": {
                   "type": "boolean"
+                }
+              }
+            },
+            "imageCompute": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "shaderId",
+                "status",
+                "reason",
+                "dispatchCompleted",
+                "readbackVerified",
+                "width",
+                "height",
+                "pixelsValidated",
+                "mismatchX",
+                "mismatchY",
+                "mismatchChannel",
+                "stagingBufferBytes",
+                "inputImageAllocationBytes",
+                "outputImageAllocationBytes",
+                "hostSubmitToFenceDurationNs",
+                "cpuReferenceValidationDurationNs"
+              ],
+              "properties": {
+                "shaderId": {
+                  "const": "PULSE_IMAGE_TRANSFORM_COMPUTE_SHADER_V1"
+                },
+                "status": {
+                  "enum": [
+                    "not_run",
+                    "unsupported",
+                    "pipeline_ready",
+                    "dispatch_completed",
+                    "readback_verified",
+                    "readback_mismatch",
+                    "failed"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "dispatchCompleted": {
+                  "type": "boolean"
+                },
+                "readbackVerified": {
+                  "type": "boolean"
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 16
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 16
+                },
+                "pixelsValidated": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 256
+                },
+                "mismatchX": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15
+                },
+                "mismatchY": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15
+                },
+                "mismatchChannel": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                "stagingBufferBytes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2048
+                },
+                "inputImageAllocationBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "outputImageAllocationBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "hostSubmitToFenceDurationNs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "cpuReferenceValidationDurationNs": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               }
             }
