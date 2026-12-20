@@ -90,7 +90,7 @@ class AdaptiveReceptiveField(nn.Module):
                 nn.Conv2d(channels, channels, 1),
                 nn.LeakyReLU(0.1, inplace=False),
             )
-            for dilation in (1, 2, 4)
+            for dilation in (1, 2, 3)
         )
         hidden = max(4, channels // 8)
         self.selector = nn.Sequential(
@@ -101,14 +101,18 @@ class AdaptiveReceptiveField(nn.Module):
         )
         nn.init.zeros_(self.selector[-1].weight)
         nn.init.zeros_(self.selector[-1].bias)
-        self.fusion = nn.Conv2d(channels, channels, 1)
+        self.fusion = nn.Conv2d(channels * len(self.branches), channels, 1)
 
     def forward(self, value: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        weights = torch.softmax(self.selector(value), dim=1)
-        mixed = torch.zeros_like(value)
-        for index, branch in enumerate(self.branches):
-            mixed = mixed + branch(value) * weights[:, index:index + 1]
-        return value + 0.2 * self.fusion(mixed), weights
+        # A zero-initialized selector produces unit weights, preserving the
+        # pretrained V4 concatenation/fusion path at warm-start time.
+        weights = torch.softmax(self.selector(value), dim=1) * len(self.branches)
+        weighted_branches = [
+            branch(value) * weights[:, index:index + 1]
+            for index, branch in enumerate(self.branches)
+        ]
+        mixed = self.fusion(torch.cat(weighted_branches, dim=1))
+        return value + 0.2 * mixed, weights
 
 
 class AstraCrossScaleContext(nn.Module):
@@ -165,7 +169,7 @@ class PULSEAstraSpatialReconstructionNet(nn.Module):
         self,
         channels: int = 48,
         groups: int = 4,
-        blocks_per_group: int = 2,
+        blocks_per_group: int = 3,
         growth_channels: int = 24,
     ) -> None:
         super().__init__()
@@ -179,6 +183,7 @@ class PULSEAstraSpatialReconstructionNet(nn.Module):
         }
         self.frequency = FixedFrequencyStem()
         self.stem = nn.Conv2d(12, channels, 3, padding=1)
+        self.shallow = nn.Conv2d(channels, channels, 3, padding=1)
         self.groups = nn.ModuleList(
             nn.Sequential(
                 *(AstraResidualDenseBlock(channels, growth_channels) for _ in range(blocks_per_group)),
@@ -194,11 +199,8 @@ class PULSEAstraSpatialReconstructionNet(nn.Module):
             nn.PixelShuffle(2),
             nn.LeakyReLU(0.1, inplace=False),
         )
-        self.refine = nn.Sequential(
-            nn.Conv2d(channels, channels, 3, padding=1),
-            nn.LeakyReLU(0.1, inplace=False),
-            nn.Conv2d(channels, channels, 3, padding=1),
-        )
+        # Keep the pretrained V4 refinement operator directly transferable.
+        self.refine = nn.Conv2d(channels, channels, 3, padding=1)
         self.output = nn.Conv2d(channels, 3, 3, padding=1)
         self.gradient_checkpointing = False
         nn.init.zeros_(self.output.weight)
@@ -223,6 +225,7 @@ class PULSEAstraSpatialReconstructionNet(nn.Module):
             self.stem(self.frequency(low_resolution)),
             negative_slope=0.1,
         )
+        shallow = F.leaky_relu(self.shallow(shallow), negative_slope=0.1)
         features = shallow
         snapshots = []
         for group in self.groups:
