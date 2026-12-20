@@ -48,7 +48,7 @@ It is not the historical-union run and should not be confused with the primary m
 - Branch: `pulse-v6-expanded-hc512-4096`
 - Commit: `a9207b4ce685bfd000fa39497bd5b30ae53b7601`
 - Workflow: <https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50638720418>
-- Status at 2026-12-20 14:40 UTC: **queued** (no training epoch has started yet).
+- Latest status: **in progress** — compile and architecture/data/training tests are running; image shard download has not started yet.
 - Recipe: 20 epochs, batch size 5, free GitHub Actions CPU runner, warm-start from the verified V6 baseline checkpoint.
 - Dataset plan: 2,686 verified historical source photos + 4,096 new 512×512 HC512 source photos = **6,782 training photos**; 512 independent validation scenes.
 - New source: [Phips/lucid-cc0-v2-hc-512](https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc-512), whose dataset card declares CC0-1.0. The whole archive is not added to Git; the workflow streams only enough immutable-revision shards to assemble the requested unique source-photo set.

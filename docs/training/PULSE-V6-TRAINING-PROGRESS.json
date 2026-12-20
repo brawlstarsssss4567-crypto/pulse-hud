@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T14:40:00Z",
+  "checked_at_utc": "2026-12-20T14:40:53.352Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -139,8 +139,8 @@
     "commit": "a9207b4ce685bfd000fa39497bd5b30ae53b7601",
     "workflow_run_id": 50638720418,
     "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50638720418",
-    "status": "queued",
-    "job_id": null,
+    "status": "in_progress",
+    "job_id": 156253770954,
     "epochs_planned": 20,
     "batch_size": 5,
     "device": "CPU GitHub Actions runner",
@@ -161,6 +161,9 @@
       "v6_report": "v6-spatial/historical_union_512_benchmark_metrics.json",
       "path_mismatch_corrected": true
     },
-    "experiment_role": "larger-CC0-HC512-data experiment; separate branch and run from the 40-epoch 2048-photo baseline; no merge to main"
+    "experiment_role": "larger-CC0-HC512-data experiment; separate branch and run from the 40-epoch 2048-photo baseline; no merge to main",
+    "current_step": "Compile and run all V6 architecture, data and training tests",
+    "steps_completed": 5,
+    "total_steps": 19
   }
 }
