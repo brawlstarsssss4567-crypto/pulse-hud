@@ -320,13 +320,13 @@ async function publish() {
         platform: state.platform,
         browser: browserName(info.userAgent)
       },
-      onProgress: (done, total, label, details = {}) => {
+      onProgress: (done, steps, label, details = {}) => {
         const transferred = Number(details.bytesUploaded) || 0;
-        const total = Number(details.totalBytes) || state.totalBytes;
-        setProgress(done, total, "Отправлено: " + formatBytes(transferred) + " / " + formatBytes(total));
+        const totalBytes = Number(details.totalBytes) || state.totalBytes;
+        setProgress(transferred, totalBytes, "Отправлено: " + formatBytes(transferred) + " / " + formatBytes(totalBytes));
         setStatus("publishStatus",
           "GitHub получает изображения: " + formatBytes(transferred) + " из " +
-          formatBytes(total) + " · " + done + " / " + total + " шагов.");
+          formatBytes(totalBytes) + " · " + done + " / " + steps + " шагов.");
       }
     });
     setProgress(1, 1, "Загрузка завершена");
