@@ -20,6 +20,9 @@ public final class PulseModelManifestContractTest {
             PulseModelManifestContract.V4_ARCHITECTURE, 4), "v4 architecture identity");
         check(PulseModelManifestContract.isSupportedArchitecture(
             PulseModelManifestContract.V5_ARCHITECTURE, 5), "v5 architecture identity");
+        check(PulseModelManifestContract.isSupportedArchitecture(
+            PulseModelManifestContract.V5_ARCHITECTURE,
+            PulseModelManifestContract.V5_CURRENT_SCHEMA_VERSION), "astra schema6 architecture identity");
         check(!PulseModelManifestContract.isSupportedArchitecture(
             PulseModelManifestContract.V5_ARCHITECTURE, 4), "reject v5 name with v4 version");
         check(!PulseModelManifestContract.isSupportedArchitecture(
