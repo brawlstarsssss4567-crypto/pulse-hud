@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pulse-v6-roadmap-validation-\${{ github.ref }}
+  group: pulse-v6-roadmap-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
