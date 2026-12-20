@@ -183,6 +183,12 @@ jobs:
           grep -q "VK_IMAGE_USAGE_STORAGE_BIT" payload/part4/vulkan/pulse_vulkan_image_compute.cpp
           grep -q "cmdDispatch(commandBuffer, 2, 2, 1)" payload/part4/vulkan/pulse_vulkan_image_compute.cpp
           grep -q "pulseValidateImageTransformReference" payload/part4/vulkan/pulse_vulkan_image_compute.cpp
+          grep -q "vkCreateQueryPool" payload/part4/vulkan/pulse_vulkan_image_compute.cpp
+          grep -q "vkCmdWriteTimestamp" payload/part4/vulkan/pulse_vulkan_image_compute.cpp
+          grep -q "vkGetQueryPoolResults" payload/part4/vulkan/pulse_vulkan_image_compute.cpp
+          grep -q "gpuTimestampDurationNs" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "timestampValidBits" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "gpuTimestampStatus" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
           grep -q "imageComputeFormat" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
           grep -q 'vulkan.put("imageCompute", imageCompute)' payload/part4/PulseGraphicsRuntimeCapabilityReport.java
           grep -q "imageCompute" scripts/validate_pulse_foundation.py
