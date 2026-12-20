@@ -100,6 +100,17 @@ class AstraTemporalModelTests(unittest.TestCase):
         self.assertIsNotNone(model.temporal_refine[-1].weight.grad)
         self.assertTrue(torch.isfinite(model.temporal_refine[-1].weight.grad).all())
 
+    def test_gradient_checkpointing_keeps_temporal_path_trainable(self):
+        model = self.make_model().train()
+        model.set_gradient_checkpointing(True)
+        current, previous, flow, confidence, guides = self.make_inputs()
+        prediction = model(current, previous, flow, confidence, guides)
+        prediction.square().mean().backward()
+        self.assertTrue(model.gradient_checkpointing)
+        self.assertIsNotNone(model.temporal_refine[-1].weight.grad)
+        self.assertTrue(torch.isfinite(model.temporal_refine[-1].weight.grad).all())
+        self.assertIsNotNone(model.spatial_model.output.weight.grad)
+
     def test_invalid_spatial_backbone_output_shape_is_rejected(self):
         class InvalidSpatialBackbone(torch.nn.Module):
             def forward(self, value):
