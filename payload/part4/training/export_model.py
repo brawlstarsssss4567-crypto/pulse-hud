@@ -33,8 +33,25 @@ def main()->None:
         )
     provenance=str(training.get("dataset_provenance","")).strip()
     if len(provenance)<12: p.error("training metadata must include documented dataset provenance")
-    if training.get("train_sample_unit") != "LUCID_TILE":
-        p.error("PULSE Android package requires audited LUCID_TILE training samples.")
+    streaming_contract = audit.get("streaming_index_schema") == 1
+    if streaming_contract:
+        from quality_gate import ALLOWED_STREAMING_LICENSES
+        if training.get("train_sample_unit") != "SOURCE_IMAGE_RANDOM_PATCH":
+            p.error("SQLite corpus training requires SOURCE_IMAGE_RANDOM_PATCH sample metadata.")
+        if training.get("streaming_index_schema") != 1 or training.get("index_fingerprint") != audit.get("index_fingerprint"):
+            p.error("Streaming index fingerprint/schema does not match the dataset audit.")
+        if audit.get("source_group_split_verified") is not True or audit.get("source_group_overlap") != 0:
+            p.error("Streaming source groups are not verified as split-exclusive.")
+        for label in ("train_license_counts", "validation_license_counts"):
+            counts = audit.get(label)
+            if not isinstance(counts, dict) or not counts or not set(counts).issubset(ALLOWED_STREAMING_LICENSES):
+                p.error(f"Streaming {label} is missing or contains an unapproved license.")
+        if training.get("train_license_counts") != audit.get("train_license_counts"):
+            p.error("Training license summary does not match the audited SQLite corpus.")
+        if training.get("source_group_split_verified") is not True:
+            p.error("Training metrics do not confirm source-group split verification.")
+    elif training.get("train_sample_unit") != "LUCID_TILE":
+        p.error("PULSE Android package requires audited LUCID_TILE or verified SQLite source-image training.")
     audit_name=training.get("dataset_audit")
     if audit_name != "dataset_audit.json": p.error("training metadata references an unexpected dataset audit path")
     audit_path=a.metrics.parent/audit_name
@@ -43,20 +60,36 @@ def main()->None:
     if audit_hash != training.get("dataset_audit_sha256"): p.error("dataset audit report hash mismatch")
     audit=json.loads(audit_path.read_text(encoding="utf-8"))
     lucid=audit.get("lucid_ingestion",{})
-    if lucid.get("train_sample_unit") != "LUCID_TILE" or lucid.get("train_license") != "cc0-1.0":
-        p.error("audited training samples are not licensed LUCID tiles")
-    if (lucid.get("validation_license") != "cc0-1.0"
-            or lucid.get("upstream_source_disjoint_status") != "UPSTREAM_DATASET_CARD_ASSERTION"
-            or lucid.get("source_disjoint_independently_verified") is not False):
-        p.error("LUCID validation provenance does not match the reviewed audit contract")
+    if streaming_contract:
+        source_images_used = training.get("train_source_images_used")
+        training_tiles_used = training.get("train_images_used")
+        patches_per_image = training.get("patches_per_image")
+        if (not isinstance(source_images_used, int) or source_images_used < 1
+                or not isinstance(training_tiles_used, int) or training_tiles_used < 1
+                or not isinstance(patches_per_image, int) or patches_per_image < 1
+                or training_tiles_used != source_images_used * patches_per_image):
+            p.error("Streaming source-image and virtual-tile counts are inconsistent.")
+        if source_images_used > audit.get("train_images", 0):
+            p.error("Training used more unique source images than the audited SQLite corpus contains.")
+        if audit.get("validation_images") != training.get("validation_images_audited"):
+            p.error("Unique audited validation count does not match training metrics")
+        if training.get("validation_images_used", 0) > audit.get("validation_images", 0):
+            p.error("Validation loader used more images than the audited SQLite corpus contains.")
+    else:
+        if lucid.get("train_sample_unit") != "LUCID_TILE" or lucid.get("train_license") != "cc0-1.0":
+            p.error("audited training samples are not licensed LUCID tiles")
+        if (lucid.get("validation_license") != "cc0-1.0"
+                or lucid.get("upstream_source_disjoint_status") != "UPSTREAM_DATASET_CARD_ASSERTION"
+                or lucid.get("source_disjoint_independently_verified") is not False):
+            p.error("LUCID validation provenance does not match the reviewed audit contract")
+        if audit.get("lucid_ingestion", {}).get("train_samples") != training.get("train_images_used"):
+            p.error("training file count does not match the LUCID ingestion manifest")
+        if audit.get("validation_images") != training.get("validation_images_audited"):
+            p.error("unique audited validation count does not match training metrics")
+        if audit.get("lucid_ingestion", {}).get("validation_samples") != training.get("validation_images_used"):
+            p.error("validation file count does not match the LUCID ingestion manifest")
     if audit.get("train_images") != training.get("train_images_audited"):
-        p.error("unique audited train tile count does not match training metrics")
-    if audit.get("lucid_ingestion", {}).get("train_samples") != training.get("train_images_used"):
-        p.error("training file count does not match the LUCID ingestion manifest")
-    if audit.get("validation_images") != training.get("validation_images_audited"):
-        p.error("unique audited validation count does not match training metrics")
-    if audit.get("lucid_ingestion", {}).get("validation_samples") != training.get("validation_images_used"):
-        p.error("validation file count does not match the LUCID ingestion manifest")
+        p.error("unique audited train source count does not match training metrics")
     checkpoint_hash=sha256_file(a.checkpoint)
     try: gate=assess_quality_gate(benchmark,checkpoint_hash,training)
     except (TypeError,ValueError) as error: p.error(str(error))
@@ -78,8 +111,11 @@ def main()->None:
       "fileName":"model.onnx","modelBytes":model_path.stat().st_size,"maxTensorBytes":3*128*128*4,
       "inputWidth":64,"inputHeight":64,"inputChannels":3,"outputWidth":128,"outputHeight":128,
       "precision":"fp32","scaleFactor":2,"sha256":sha256_file(model_path),
-      "datasetProvenance":provenance,"trainingImagesUsed":training["train_images_audited"],
+      "datasetProvenance":provenance,"trainingImagesUsed":gate["train_images"],
       "trainingFilesUsed":training["train_images_used"],"trainingSampleUnit":training["train_sample_unit"],
+      "trainingDataLicenseAudit":training.get("train_license_counts",{}),
+      "trainingSourceSplitVerified":training.get("source_group_split_verified",False),
+      "trainingCorpusFingerprint":training.get("index_fingerprint",""),
       "datasetAuditSha256":training["dataset_audit_sha256"],"trainingEpochs":training["epochs"],
       "validationPsnrDb":training["best_validation_psnr_db"],
       "validationMetricType":"SYNTHETIC_BICUBIC_PATCH_VALIDATION",
