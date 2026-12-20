@@ -223,8 +223,7 @@ V6 scored higher PSNR on 507 of 512 scenes and lower on 5. This is the first mea
 - Test commit: d036f46fcb56b36ea1e992116a22a44262a641df.
 - It ray-intersects simple 3D spheres and a textured floor, performs stochastic area-light direct lighting, and emits consistent temporal motion/depth/normals/albedo guides, FrameGen sequences, and noisy/clean HDR RTX tiles.
 - The renderer is single-bounce direct-light, not a multi-bounce path tracer or production/game renderer.
-- The code has been committed; its new dedicated audit test has not yet been added to the CI workflow, so no passing test claim is made for this newest renderer.
-- Latest integration workflow run 50652338390 is still running the existing suite; the new 3D audit test is the next CI wiring step after that run finishes.
+- The dedicated 3D audit test is connected to the main integration CI and passed in runs 50652540691 and 50653220568. The later cross-track source identity audit also passed in the full 3-track data generation workflow 50652902004.
 
 ### Current spatial training runs (latest checked)
 - 50632653152: 4,734-image historical union, still in 40-epoch training.
@@ -259,3 +258,36 @@ V6 has better LPIPS on all 512 crops (512/512), alongside its previously verifie
 ## Production blockers remain
 
 The project remains **BETA / NOT PRODUCTION READY**. The first V6 model now outperforms V5 on PSNR, SSIM and the documented LPIPS crop metric, and the Android app compiles with the V6 runtime sources. Still outstanding: reach the 35 dB absolute PSNR floor; finish the 4,734-photo, 6,782-photo and detail-aware challenger runs; compare latency and peak memory; train/evaluate Temporal, Neural RTX and Motion on independent real datasets; integrate real renderer buffers; test on physical Android devices; and sign the model package and release APK with the owner-controlled key.
+
+## Latest continuation — 2026-12-20 17:20 UTC
+
+### V6 spatial benchmark and LPIPS evidence
+- The completed 40-epoch/2,048-photo V6 experiment remains the first verified research-quality win over V5 on the exact same 512 held-out CC0 source photos:
+  - PSNR: V5 26.301218 dB, V6 26.976028 dB, delta +0.674810 dB.
+  - mean SSIM: V5 0.877276, V6 0.889468, delta +0.012192.
+  - V6 PSNR higher on 507/512 scenes.
+  - CPU runtime about 447.14 ms per scene; not a mobile/GPU measurement.
+- LPIPS also completed successfully (run 50651556691, artifact 17376548514): V5 0.202844, V6 0.130321, delta −0.072522; V6 better on all 512 deterministic central crops. This is a crop-based AlexNet LPIPS result, not a full-frame perceptual evaluation.
+- Detail-aware diagnosis of the exact 512 scenes: low +0.6147 dB, medium +0.6840 dB, high +0.6837 dB. Only 5 scenes regressed in PSNR and 8 in SSIM; worst PSNR case scene_0248 at −0.5879 dB.
+- Detail-aware hard-example replay now changes only train-image sampling priority: MSE + 0.05 × Sobel-edge-L1 + 0.05 × high-frequency-L1. The optimized reconstruction loss remains MSE. Tests confirm zero replay weights preserve the old MSE order, and only training batches are used.
+
+### 3D data and first multi-track experiment
+- 3D data generation run 50652902004, artifact 17376563888 (pulse-v6-3d-reference-50652902004), 52.5 MB. It contains 24 source scenes (8 per split), 432 frame PNGs, 408 temporal samples and 24 noisy/clean HDR RTX tiles. Cross-track source IDs match, and there is zero train/validation/test source leakage.
+- First 2-epoch CPU research training run 50653611213, artifact 17376948669 (pulse-v6-3d-track-training-50653611213):
+  - Temporal: 35.009614 dB vs spatial fallback 35.009587 dB, gain only +0.000027 dB; temporal history is not yet helping meaningfully.
+  - Neural RTX: 41.564602 dB vs noisy 41.564045 dB, gain +0.000557 dB; no meaningful denoising improvement yet.
+  - Motion: 30.846214 dB vs linear blend 30.537239 dB, gain +0.308975 dB; motion-region gain +0.342130 dB; mean SSIM gain +0.006058; no test triplets regressed in this tiny synthetic test.
+  - These are small synthetic single-bounce direct-light CPU research signals, not production quality.
+- The weak Temporal result exposed that the first 3-track run used a random small Spatial backbone. The current workflow now requires the frozen pretrained V6 Spatial best.pt from run 50629517470, strict state-dict matching, SHA-256 recording, and a frozen Spatial warm-up phase. The new warm-started Temporal run is 50654345679 and is in the Temporal training step after both artifacts and the source-isolated dataset audit succeeded.
+- The full integration CI for the new Temporal warm-start test completed successfully in run 50654349589.
+
+### Spatial runs still in progress at last check
+- 50632653152: 4,734 unique photos (2,686 historical + 2,048 new), 40 epochs, CPU — still training.
+- 50638720418: 6,782 unique photos (2,686 historical + 4,096 new HC512), 20 epochs, CPU — still training.
+- No final artifacts for these two runs were available at the last status check.
+
+### Android and release state
+- Android debug APK is buildable (run 50651556660, artifact 17376741730, SHA-256 7f33476df42ca06b7f7926aa014e7a8c3dc0842c77b8cef88bc0cef76a7bf10b) and includes ONNX Runtime native ABIs arm64-v8a, armeabi-v7a, x86 and x86_64.
+- This remains an internal unsigned-model debug APK. No signed V6 model is bundled and no physical Android device run has been completed.
+- The native V6 multi-track manager compiles against API stubs and its Java tensor/release contracts pass. This is not a full Android SDK/device validation.
+- main remains unchanged; no production release has been created.
