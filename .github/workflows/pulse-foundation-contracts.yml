@@ -1,0 +1,38 @@
+name: PULSE Foundation Contract Validation
+
+on:
+  push:
+    branches: [pulse-nextgen-foundation]
+    paths:
+      - "schemas/foundation/**"
+      - "examples/foundation/**"
+      - "scripts/validate_pulse_foundation.py"
+      - ".github/workflows/pulse-foundation-contracts.yml"
+  pull_request:
+    branches: [pulse-nextgen-foundation]
+    paths:
+      - "schemas/foundation/**"
+      - "examples/foundation/**"
+      - "scripts/validate_pulse_foundation.py"
+      - ".github/workflows/pulse-foundation-contracts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-foundation-contracts:
+    name: Validate schemas, fixtures and rejection cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout foundation branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install JSON Schema validator
+        run: python -m pip install --disable-pip-version-check "jsonschema>=4.23,<5"
+      - name: Validate foundation contracts
+        run: python scripts/validate_pulse_foundation.py

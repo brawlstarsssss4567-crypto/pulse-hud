@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Validate PULSE foundation schemas, examples, and rejection behavior."""
+from __future__ import annotations
+
+import copy
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from jsonschema import Draft202012Validator, FormatChecker
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA_DIR = ROOT / "schemas" / "foundation"
+EXAMPLE_DIR = ROOT / "examples" / "foundation"
+
+BINDINGS = {
+    "frame-envelope.temporal-sr.example.json": "frame-envelope.schema.json",
+    "model-manifest.research.example.json": "model-manifest.schema.json",
+    "dataset-manifest.example.json": "dataset-manifest.schema.json",
+    "experiment-record.planned.example.json": "experiment-record.schema.json",
+    "quality-report.not-run.example.json": "quality-report.schema.json",
+}
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Cannot read valid JSON from {path}: {error}") from error
+    if not isinstance(value, dict):
+        raise RuntimeError(f"Expected a JSON object in {path}")
+    return value
+
+
+def validate_instance(validator: Draft202012Validator, instance: dict[str, Any], label: str) -> None:
+    errors = sorted(
+        validator.iter_errors(instance),
+        key=lambda error: (list(error.absolute_path), error.message),
+    )
+    if errors:
+        details = "\n".join(
+            f"  - {label} at {'/'.join(map(str, error.absolute_path)) or '$'}: {error.message}"
+            for error in errors
+        )
+        raise RuntimeError(details)
+
+
+def expect_rejection(validator: Draft202012Validator, instance: dict[str, Any], label: str) -> None:
+    if validator.is_valid(instance):
+        raise RuntimeError(f"Negative fixture was unexpectedly accepted: {label}")
+
+
+def main() -> int:
+    validators: dict[str, Draft202012Validator] = {}
+    for schema_path in sorted(SCHEMA_DIR.glob("*.schema.json")):
+        schema = read_json(schema_path)
+        Draft202012Validator.check_schema(schema)
+        validators[schema_path.name] = Draft202012Validator(
+            schema, format_checker=FormatChecker()
+        )
+
+    if set(BINDINGS.values()) != set(validators):
+        missing = sorted(set(BINDINGS.values()) - set(validators))
+        unused = sorted(set(validators) - set(BINDINGS.values()))
+        if missing or unused:
+            raise RuntimeError(f"Schema/example binding mismatch; missing={missing}, unused={unused}")
+
+    examples: dict[str, dict[str, Any]] = {}
+    for example_name, schema_name in sorted(BINDINGS.items()):
+        instance = read_json(EXAMPLE_DIR / example_name)
+        if instance.get("exampleOnly") is not True:
+            raise RuntimeError(f"{example_name} must be explicitly marked exampleOnly=true")
+        validate_instance(validators[schema_name], instance, example_name)
+        examples[schema_name] = instance
+
+    # Cross-field invariants that JSON Schema cannot conveniently express.
+    frame = examples["frame-envelope.schema.json"]
+    for plane_name in ("color", "depth", "normals", "motionVectors", "reactiveMask"):
+        plane = frame.get(plane_name)
+        if plane and (plane["width"], plane["height"]) != (frame["width"], frame["height"]):
+            raise RuntimeError(f"Frame plane {plane_name} does not match the frame extent")
+    if frame["history"]["valid"]:
+        previous_id = frame["history"]["previousFrameId"]
+        if previous_id is None or previous_id >= frame["frameId"]:
+            raise RuntimeError("Valid temporal history must refer to an earlier frame")
+
+    # Important rejection tests: malformed semantics and unsigned production models must fail.
+    bad_frame = copy.deepcopy(frame)
+    bad_frame["motionVectors"]["direction"] = "guess-the-direction"
+    expect_rejection(validators["frame-envelope.schema.json"], bad_frame, "unknown motion direction")
+
+    bad_model = copy.deepcopy(examples["model-manifest.schema.json"])
+    bad_model["packageStage"] = "production"
+    bad_model.pop("signature", None)
+    expect_rejection(validators["model-manifest.schema.json"], bad_model, "unsigned production model")
+
+    bad_dataset = copy.deepcopy(examples["dataset-manifest.schema.json"])
+    bad_dataset["deduplication"]["reportSha256"] = "not-a-sha256"
+    expect_rejection(validators["dataset-manifest.schema.json"], bad_dataset, "invalid audit hash")
+
+    bad_experiment = copy.deepcopy(examples["experiment-record.schema.json"])
+    bad_experiment["seed"] = -1
+    expect_rejection(validators["experiment-record.schema.json"], bad_experiment, "negative random seed")
+
+    print(
+        f"PULSE foundation contract validation passed: "
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 4 rejection tests."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except RuntimeError as error:
+        print(str(error), file=sys.stderr)
+        raise SystemExit(1)

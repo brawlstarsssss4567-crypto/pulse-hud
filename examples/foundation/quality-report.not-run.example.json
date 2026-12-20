@@ -1,0 +1,22 @@
+{
+  "exampleOnly": true,
+  "schemaVersion": "1.0",
+  "benchmarkId": "example-not-run",
+  "task": "super_resolution",
+  "modelId": "pulse-sr-example",
+  "modelVersion": "0.0.0",
+  "datasetId": "example-only-dataset",
+  "splitManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "evaluatorVersion": "not-run",
+  "protocolVersion": "not-run",
+  "gate": "NOT_RUN",
+  "metrics": {},
+  "sceneStatistics": {
+    "scenesEvaluated": 0,
+    "regressionFraction": 0
+  },
+  "evidence": [],
+  "limitations": [
+    "Illustrative schema fixture; no model was evaluated."
+  ]
+}

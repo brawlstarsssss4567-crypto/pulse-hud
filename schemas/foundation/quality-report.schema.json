@@ -198,6 +198,10 @@
       "items": {
         "type": "string"
       }
+    },
+    "exampleOnly": {
+      "const": true,
+      "description": "Present only in illustrative fixtures; omit from production reports."
     }
   }
 }
