@@ -10,6 +10,7 @@ on:
       - "payload/part4/PulseModelManifestContract*.java"
       - "payload/part4/PulseV6Track*.java"
       - "payload/part4/PulseV6MultiTrackInferenceRuntime.java"
+      - "payload/part4/tests/**"
       - "payload/part4/apply-part4.mjs"
       - "payload/part4/PulseGraphicsInferenceRuntime.java"
       - ".github/workflows/pulse-v6-roadmap-validation.yml"
@@ -20,6 +21,11 @@ on:
     paths:
       - "payload/part4/v6/**"
       - "payload/part4/training/**"
+      - "payload/part4/PulseModelManifestContract*.java"
+      - "payload/part4/PulseV6Track*.java"
+      - "payload/part4/PulseV6MultiTrackInferenceRuntime.java"
+      - "payload/part4/tests/**"
+      - "payload/part4/apply-part4.mjs"
       - ".github/workflows/pulse-v6-roadmap-validation.yml"
       - "docs/PULSE-V6-ROADMAP-IMPLEMENTATION.md"
   workflow_dispatch:
@@ -96,6 +102,7 @@ jobs:
             payload/part4/PulseV6TrackContractTest.java
           java -cp /tmp/pulse-v6-java-contract ru.pulse.hud.PulseModelManifestContractTest
           java -cp /tmp/pulse-v6-java-contract ru.pulse.hud.PulseV6TrackContractTest
+          bash payload/part4/tests/compile_v6_android_runtime_stubs.sh
           node --check payload/part4/apply-part4.mjs
 
       - name: Verify the shared RTX denoiser and motion engine research models
