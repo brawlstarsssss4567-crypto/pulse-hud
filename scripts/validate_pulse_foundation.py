@@ -20,6 +20,7 @@ BINDINGS = {
     "dataset-manifest.example.json": "dataset-manifest.schema.json",
     "experiment-record.planned.example.json": "experiment-record.schema.json",
     "quality-report.not-run.example.json": "quality-report.schema.json",
+    "runtime-capability-report.example.json": "runtime-capability-report.schema.json",
 }
 
 
@@ -49,6 +50,73 @@ def validate_instance(validator: Draft202012Validator, instance: dict[str, Any],
 def expect_rejection(validator: Draft202012Validator, instance: dict[str, Any], label: str) -> None:
     if validator.is_valid(instance):
         raise RuntimeError(f"Negative fixture was unexpectedly accepted: {label}")
+
+
+
+def validate_runtime_capability_report(report: dict[str, Any]) -> None:
+    """Reject capability claims that exceed the evidence captured by the probe."""
+    runtime = report["runtime"]
+    inference_status = runtime["inferenceRuntime"]["status"]
+    providers = report["providers"]
+    provider_names = [provider["name"] for provider in providers]
+    if len(provider_names) != len(set(provider_names)):
+        raise RuntimeError("Runtime capability report contains duplicate provider names")
+
+    smoke_tested = False
+    for provider in providers:
+        if provider["sessionSmokeTested"]:
+            smoke_tested = True
+            if not provider["detected"]:
+                raise RuntimeError(
+                    f"Provider {provider['name']} passed a session test but was not detected"
+                )
+            if inference_status != "session_smoke_tested":
+                raise RuntimeError(
+                    "A provider session passed but inferenceRuntime.status is below session_smoke_tested"
+                )
+        if provider["acceleratorGuarantee"] in {"npu_verified", "gpu_verified"}:
+            if not provider.get("acceleratorEvidence"):
+                raise RuntimeError(
+                    f"Provider {provider['name']} claims verified acceleration without evidence"
+                )
+
+    if inference_status == "session_smoke_tested" and not smoke_tested:
+        raise RuntimeError(
+            "inferenceRuntime.status claims a session smoke test but no provider records one"
+        )
+
+    vulkan = report["graphics"]["vulkan"]
+    probe_order = {
+        "not_run": 0,
+        "loader_available": 1,
+        "instance_created": 2,
+        "physical_device_queried": 3,
+        "compute_queue_verified": 4,
+        "command_submitted": 5,
+        "unsupported": -1,
+    }
+    probe_stage = vulkan["probeStatus"]
+    if probe_order[probe_stage] >= probe_order["physical_device_queried"]:
+        if not vulkan.get("apiVersion"):
+            raise RuntimeError("A Vulkan physical-device probe requires a recorded API version")
+    if probe_stage in {"compute_queue_verified", "command_submitted"} and not vulkan["computeQueueVerified"]:
+        raise RuntimeError("Vulkan compute readiness requires a verified compute queue")
+    if probe_stage not in {"compute_queue_verified", "command_submitted"} and vulkan["computeQueueVerified"]:
+        raise RuntimeError("computeQueueVerified cannot be true before the queue probe succeeds")
+
+    ray = report["graphics"]["rayTracing"]
+    if ray["status"] in {"features_verified", "build_smoke_tested"}:
+        if not all(
+            ray[key] for key in ("bufferDeviceAddress", "accelerationStructure", "rayQuery")
+        ):
+            raise RuntimeError("Verified ray tracing requires all declared prerequisite features")
+        api_version = vulkan.get("apiVersion")
+        if not api_version or tuple(map(int, api_version.split(".")[:2])) < (1, 2):
+            raise RuntimeError("Verified ray tracing requires a recorded Vulkan 1.2+ API version")
+
+    privacy = report["privacy"]
+    if privacy["framePixelsUploaded"] and not privacy["uploadConsentRecorded"]:
+        raise RuntimeError("Frame pixels cannot be uploaded without recorded user consent")
 
 
 def main() -> int:
@@ -85,6 +153,9 @@ def main() -> int:
         if previous_id is None or previous_id >= frame["frameId"]:
             raise RuntimeError("Valid temporal history must refer to an earlier frame")
 
+    runtime_report = examples["runtime-capability-report.schema.json"]
+    validate_runtime_capability_report(runtime_report)
+
     # Important rejection tests: malformed semantics and unsigned production models must fail.
     bad_frame = copy.deepcopy(frame)
     bad_frame["motionVectors"]["direction"] = "guess-the-direction"
@@ -103,9 +174,53 @@ def main() -> int:
     bad_experiment["seed"] = -1
     expect_rejection(validators["experiment-record.schema.json"], bad_experiment, "negative random seed")
 
+    bad_provider_report = copy.deepcopy(runtime_report)
+    bad_provider_report["providers"][0]["sessionSmokeTested"] = True
+    try:
+        validate_runtime_capability_report(bad_provider_report)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: unverified provider session")
+
+    bad_vulkan_report = copy.deepcopy(runtime_report)
+    bad_vulkan_report["graphics"]["vulkan"]["probeStatus"] = "compute_queue_verified"
+    bad_vulkan_report["graphics"]["vulkan"]["computeQueueVerified"] = False
+    try:
+        validate_runtime_capability_report(bad_vulkan_report)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: unverified Vulkan queue")
+
+    bad_ray_report = copy.deepcopy(runtime_report)
+    bad_ray_report["graphics"]["rayTracing"]["status"] = "features_verified"
+    bad_ray_report["graphics"]["rayTracing"]["bufferDeviceAddress"] = True
+    bad_ray_report["graphics"]["rayTracing"]["accelerationStructure"] = True
+    bad_ray_report["graphics"]["rayTracing"]["rayQuery"] = True
+    try:
+        validate_runtime_capability_report(bad_ray_report)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: unverified ray tracing")
+
+    bad_privacy_report = copy.deepcopy(runtime_report)
+    bad_privacy_report["privacy"]["framePixelsUploaded"] = True
+    try:
+        validate_instance(
+            validators["runtime-capability-report.schema.json"],
+            bad_privacy_report,
+            "frame upload without consent",
+        )
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: upload without consent")
+
     print(
         f"PULSE foundation contract validation passed: "
-        f"{len(validators)} schemas, {len(BINDINGS)} examples, 4 rejection tests."
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 8 rejection tests."
     )
     return 0
 
