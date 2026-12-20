@@ -56,6 +56,19 @@ class AstraTemporalModelTests(unittest.TestCase):
             actual = model(current, previous, flow, confidence, guides)
         torch.testing.assert_close(actual, expected, rtol=0.0, atol=0.0)
 
+    def test_motion_confidence_scales_temporal_contribution(self):
+        model = self.make_model().eval()
+        current, previous, flow, _, guides = self.make_inputs()
+        zero = torch.zeros(1, 1, *current.shape[-2:])
+        full = torch.ones_like(zero)
+        with torch.no_grad():
+            model.temporal_refine[-1].bias.fill_(0.25)
+            spatial = model.spatial_model(current)
+            blocked = model(current, previous, flow, zero, guides)
+            enabled = model(current, previous, flow, full, guides)
+        torch.testing.assert_close(blocked, spatial, rtol=0.0, atol=0.0)
+        self.assertGreater((enabled - spatial).abs().max().item(), 0.0)
+
     def test_temporal_path_returns_bounded_x2_output(self):
         model = self.make_model().eval()
         current, previous, flow, confidence, guides = self.make_inputs()
