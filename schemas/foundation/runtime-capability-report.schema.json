@@ -218,7 +218,10 @@
             "computeDispatchCompleted",
             "computeReadbackVerified",
             "computeElementsValidated",
-            "computeReason"
+            "computeReason",
+            "computeBufferBytes",
+            "hostSubmitToFenceDurationNs",
+            "cpuReferenceValidationDurationNs"
           ],
           "properties": {
             "featureDeclaration": {
@@ -283,6 +286,18 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256
+            },
+            "computeBufferBytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "hostSubmitToFenceDurationNs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cpuReferenceValidationDurationNs": {
+              "type": "integer",
+              "minimum": 0
             }
           }
         },
