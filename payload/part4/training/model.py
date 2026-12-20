@@ -1,4 +1,4 @@
-"""PULSE x2 v3: multi-scale residual-dense reconstruction network."""
+"""PULSE x2 v4: frequency-conditioned, scale-pyramid residual reconstruction."""
 from __future__ import annotations
 
 import torch
@@ -6,7 +6,35 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
-MODEL_ARCHITECTURE_VERSION = 3
+MODEL_ARCHITECTURE_VERSION = 4
+
+
+class FixedFrequencyFeatures(nn.Module):
+    """Expose stable edge and Laplacian cues without changing the RGB input ABI."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        sobel_x = torch.tensor(
+            [[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]],
+            dtype=torch.float32,
+        ) / 8.0
+        sobel_y = sobel_x.t().contiguous()
+        laplacian = torch.tensor(
+            [[0.0, 1.0, 0.0], [1.0, -4.0, 1.0], [0.0, 1.0, 0.0]],
+            dtype=torch.float32,
+        ) / 4.0
+        kernels = torch.stack((sobel_x, sobel_y, laplacian), dim=0).unsqueeze(1)
+        # One X/Y/Laplacian triplet for each RGB input channel.
+        self.register_buffer("kernels", kernels.repeat(3, 1, 1, 1), persistent=False)
+
+    def forward(self, rgb: torch.Tensor) -> torch.Tensor:
+        if rgb.ndim != 4 or rgb.shape[1] != 3:
+            raise ValueError("Expected NCHW RGB input.")
+        if rgb.shape[-2] < 1 or rgb.shape[-1] < 1:
+            raise ValueError("Input image dimensions must be positive.")
+        padded = F.pad(rgb, (1, 1, 1, 1), mode="replicate")
+        edges = F.conv2d(padded, self.kernels.to(dtype=rgb.dtype), groups=3)
+        return torch.cat((rgb, edges), dim=1)
 
 
 class ResidualDenseBlock(nn.Module):
@@ -62,12 +90,88 @@ class MultiScaleContextBlock(nn.Module):
         return value + 0.2 * self.fusion(multi_scale)
 
 
-class PULSEReconstructionNet(nn.Module):
-    """NCHW RGB x2 model with dense feature reuse and multi-scale context.
+class ChannelAttention(nn.Module):
+    """Identity-initialized channel recalibration using global image context."""
 
-    The output keeps the same mobile ABI as v2: one RGB 64x64 tile in and one
-    RGB 128x128 tile out. A zero-initialized residual head preserves the exact
-    bicubic baseline at initialization, while the trunk learns corrections.
+    def __init__(self, channels: int, reduction: int = 8) -> None:
+        super().__init__()
+        if channels < 8 or reduction < 1:
+            raise ValueError("channels must be >= 8 and reduction must be positive")
+        hidden = max(4, channels // reduction)
+        self.pool = nn.AdaptiveAvgPool2d(1)
+        self.reduce = nn.Conv2d(channels, hidden, 1)
+        self.activation = nn.LeakyReLU(negative_slope=0.1, inplace=False)
+        self.expand = nn.Conv2d(hidden, channels, 1)
+        # 2 * sigmoid(0) == 1: a fresh v4 starts as an identity gate.
+        nn.init.zeros_(self.expand.weight)
+        nn.init.zeros_(self.expand.bias)
+
+    def forward(self, value: torch.Tensor) -> torch.Tensor:
+        logits = self.expand(self.activation(self.reduce(self.pool(value))))
+        return value * (2.0 * torch.sigmoid(logits))
+
+
+class PyramidContextBlock(nn.Module):
+    """Fuse local detail with half-, quarter- and whole-image context."""
+
+    def __init__(self, channels: int = 48) -> None:
+        super().__init__()
+        if channels < 8:
+            raise ValueError("channels must be >= 8")
+        self.local = MultiScaleContextBlock(channels)
+        self.half_scale = nn.Sequential(
+            nn.Conv2d(channels, channels, 3, padding=1, groups=channels),
+            nn.Conv2d(channels, channels, 1),
+            nn.LeakyReLU(negative_slope=0.1, inplace=False),
+        )
+        self.quarter_scale = nn.Sequential(
+            nn.Conv2d(channels, channels, 3, padding=1, groups=channels),
+            nn.Conv2d(channels, channels, 1),
+            nn.LeakyReLU(negative_slope=0.1, inplace=False),
+        )
+        self.global_projection = nn.Conv2d(channels, channels, 1)
+        self.fusion = nn.Conv2d(channels * 4, channels, 1)
+        self.attention = ChannelAttention(channels)
+
+    @staticmethod
+    def _pooled_context(
+        value: torch.Tensor,
+        divisor: int,
+        projection: nn.Module,
+    ) -> torch.Tensor:
+        height, width = value.shape[-2:]
+        pooled_size = (
+            max(1, (height + divisor - 1) // divisor),
+            max(1, (width + divisor - 1) // divisor),
+        )
+        projected = projection(F.adaptive_avg_pool2d(value, pooled_size))
+        return F.interpolate(
+            projected,
+            size=(height, width),
+            mode="bilinear",
+            align_corners=False,
+        )
+
+    def forward(self, value: torch.Tensor) -> torch.Tensor:
+        height, width = value.shape[-2:]
+        local = self.local(value)
+        half = self._pooled_context(value, 2, self.half_scale)
+        quarter = self._pooled_context(value, 4, self.quarter_scale)
+        global_context = self.global_projection(
+            F.adaptive_avg_pool2d(value, output_size=1)
+        ).expand(-1, -1, height, width)
+        fused = self.fusion(torch.cat((local, half, quarter, global_context), dim=1))
+        return self.attention(value + 0.1 * fused)
+
+
+class PULSEReconstructionNet(nn.Module):
+    """Frequency-conditioned x2 reconstruction with hierarchical context.
+
+    The external mobile ABI remains NCHW RGB 64x64 input to RGB 128x128 output.
+    Internally, fixed Sobel/Laplacian features provide explicit detail cues;
+    residual-dense blocks learn local texture and a half/quarter/global pyramid
+    restores broader context. The zero-initialized residual head keeps exact
+    bicubic identity at initialization, so v4 cannot inject random detail.
     """
 
     def __init__(
@@ -84,13 +188,14 @@ class PULSEReconstructionNet(nn.Module):
         if growth_channels < 4:
             raise ValueError("growth_channels must be >= 4")
 
-        self.stem = nn.Conv2d(3, channels, 3, padding=1)
+        self.frequency_features = FixedFrequencyFeatures()
+        self.stem = nn.Conv2d(12, channels, 3, padding=1)
         self.shallow = nn.Conv2d(channels, channels, 3, padding=1)
         self.body = nn.ModuleList(
             ResidualDenseBlock(channels, growth_channels) for _ in range(blocks)
         )
         self.feature_fusion = nn.Conv2d(channels * 4, channels, 1)
-        self.context = MultiScaleContextBlock(channels)
+        self.context = PyramidContextBlock(channels)
         self.body_tail = nn.Conv2d(channels, channels, 3, padding=1)
         self.upsample = nn.Sequential(
             nn.Conv2d(channels, channels * 4, 3, padding=1),
@@ -121,7 +226,8 @@ class PULSEReconstructionNet(nn.Module):
             align_corners=False,
         )
 
-        features = F.leaky_relu(self.stem(low_resolution), negative_slope=0.1)
+        frequency_input = self.frequency_features(low_resolution)
+        features = F.leaky_relu(self.stem(frequency_input), negative_slope=0.1)
         shallow_features = F.leaky_relu(self.shallow(features), negative_slope=0.1)
 
         # Four progressively deeper feature snapshots are fused globally.

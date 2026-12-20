@@ -10,7 +10,10 @@ except ImportError:
 if torch is not None:
     from model import (
         MODEL_ARCHITECTURE_VERSION,
+        ChannelAttention,
+        FixedFrequencyFeatures,
         MultiScaleContextBlock,
+        PyramidContextBlock,
         PULSEReconstructionNet,
         ResidualDenseBlock,
     )
@@ -18,16 +21,46 @@ if torch is not None:
 
 @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
 class PULSEReconstructionModelTests(unittest.TestCase):
-    def test_v3_architecture_uses_dense_blocks_multiscale_context_and_subpixel_upsampling(self):
+    def test_v4_architecture_uses_frequency_cues_dense_blocks_pyramid_and_pixelshuffle(self):
         model = PULSEReconstructionNet()
-        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 3)
+        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 4)
         self.assertEqual(len(model.body), 12)
         self.assertTrue(all(isinstance(block, ResidualDenseBlock) for block in model.body))
-        self.assertIsInstance(model.context, MultiScaleContextBlock)
-        self.assertEqual(len(model.context.branches), 3)
+        self.assertIsInstance(model.frequency_features, FixedFrequencyFeatures)
+        self.assertEqual(model.stem.in_channels, 12)
+        self.assertIsInstance(model.context, PyramidContextBlock)
+        self.assertIsInstance(model.context.local, MultiScaleContextBlock)
+        self.assertEqual(len(model.context.local.branches), 3)
+        self.assertIsInstance(model.context.attention, ChannelAttention)
         self.assertEqual(model.feature_fusion.in_channels, 48 * 4)
         self.assertIsInstance(model.upsample[1], torch.nn.PixelShuffle)
         self.assertLess(sum(parameter.numel() for parameter in model.parameters()), 1_500_000)
+
+
+    def test_fixed_frequency_features_preserve_rgb_and_emit_edge_channels(self):
+        extractor = FixedFrequencyFeatures()
+        rgb = torch.zeros(1, 3, 17, 19)
+        rgb[:, :, 8:, :] = 1.0
+        features = extractor(rgb)
+        self.assertEqual(tuple(features.shape), (1, 12, 17, 19))
+        torch.testing.assert_close(features[:, :3], rgb)
+        self.assertGreater(float(features[:, 3:].abs().max()), 0.0)
+
+    def test_channel_attention_is_identity_initialized(self):
+        attention = ChannelAttention(16).eval()
+        value = torch.rand(2, 16, 11, 13)
+        with torch.no_grad():
+            actual = attention(value)
+        torch.testing.assert_close(actual, value, rtol=0.0, atol=1e-7)
+
+    def test_pyramid_context_handles_odd_spatial_dimensions_and_backpropagates(self):
+        context = PyramidContextBlock(16).train()
+        value = torch.rand(2, 16, 17, 19, requires_grad=True)
+        actual = context(value)
+        self.assertEqual(tuple(actual.shape), tuple(value.shape))
+        actual.square().mean().backward()
+        self.assertIsNotNone(context.half_scale[0].weight.grad)
+        self.assertIsNotNone(context.quarter_scale[0].weight.grad)
 
     def test_rejects_invalid_architecture_dimensions(self):
         with self.assertRaisesRegex(ValueError, "channels"):
