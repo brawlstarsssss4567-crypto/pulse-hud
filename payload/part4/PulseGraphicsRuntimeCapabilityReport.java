@@ -49,6 +49,7 @@ public final class PulseGraphicsRuntimeCapabilityReport {
         runtime.put("inferenceRuntime", inference);
         report.put("runtime", runtime);
 
+        JSONObject nativeProbe = PulseGraphicsVulkanProbe.read();
         JSONArray providers = new JSONArray();
         addProvider(providers, androidCapabilities, "cpuProviderAvailable",
             "CPU", "not_claimed", null);
@@ -81,7 +82,6 @@ public final class PulseGraphicsRuntimeCapabilityReport {
         // physical devices and queue families. An unbuilt/unsupported probe remains explicit.
         vulkan.put("featureDeclaration",
             androidCapabilities.optBoolean("vulkanFeatureDeclared", false));
-        JSONObject nativeProbe = PulseGraphicsVulkanProbe.read();
         vulkan.put("probeStatus", nativeProbe.optString("probeStatus", "not_run"));
         vulkan.put("apiVersion", nativeProbe.isNull("apiVersion")
             ? JSONObject.NULL : nativeProbe.optString("apiVersion"));
