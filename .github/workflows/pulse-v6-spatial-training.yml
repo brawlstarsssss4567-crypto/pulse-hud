@@ -1,0 +1,194 @@
+name: PULSE DLSS V6 Astra — spatial model training and V5 comparison
+
+on:
+  workflow_dispatch:
+    inputs:
+      train_shards:
+        description: Number of pinned LUCID CC0 training shards
+        required: true
+        default: "5"
+        type: string
+      max_train_images:
+        description: Maximum training tiles (0 means all selected-shard tiles)
+        required: true
+        default: "256"
+        type: string
+      epochs:
+        description: CPU training epochs (1–10)
+        required: true
+        default: "10"
+        type: string
+  push:
+    branches:
+      - pulse-dlss-v6-foundation
+    paths:
+      - "payload/part4/v6/pulse_v6_spatial_model.py"
+      - "payload/part4/v6/train_pulse_v6_spatial.py"
+      - "payload/part4/v6/evaluate_pulse_v6.py"
+      - "payload/part4/v6/compare_pulse_v5_v6.py"
+      - "payload/part4/v6/test_pulse_v6_training.py"
+      - ".github/workflows/pulse-v6-spatial-training.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pulse-v6-spatial-training-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train-spatial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      TRAIN_SHARDS: \${{ inputs.train_shards || '5' }}
+      MAX_TRAIN_IMAGES: \${{ inputs.max_train_images || '256' }}
+      EPOCHS: \${{ inputs.epochs || '10' }}
+      DATASET_ROOT: /tmp/pulse-v6-dataset
+      ARTIFACT_ROOT: /tmp/pulse-v6-artifacts
+      HF_CACHE_DIR: /tmp/pulse-v6-hf-cache
+      DATA_PROVENANCE: "Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
+    steps:
+      - name: Checkout V6 foundation
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU PyTorch and project dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+
+      - name: Validate bounded CPU training configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TRAIN_SHARDS" =~ ^[1-9][0-9]*$ ]] && [ "$TRAIN_SHARDS" -le 10 ]
+          [[ "$MAX_TRAIN_IMAGES" =~ ^[0-9]+$ ]]
+          [[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] && [ "$EPOCHS" -le 10 ]
+          echo "V6 CPU run: shards=$TRAIN_SHARDS images=$MAX_TRAIN_IMAGES epochs=$EPOCHS"
+
+      - name: Compile V6 code and run contract/model/trainer tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile payload/part4/v6/*.py
+          python -m unittest discover -s payload/part4/v6 -p 'test_*.py' -v
+          python -m json.tool payload/part4/v6/contracts.schema.json > /dev/null
+          python -m json.tool payload/part4/v6/architecture-manifest.json > /dev/null
+
+      - name: Download immutable V5 Astra reference checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-graphics-x2-50622947786
+          path: /tmp/pulse-v5-reference
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: \${{ github.repository }}
+          run-id: 50622947786
+
+      - name: Verify the V5 reference package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s /tmp/pulse-v5-reference/astra-v5-spatial/best.pt
+          test -s /tmp/pulse-v5-reference/astra-v5-spatial/training_metrics.json
+          test -s /tmp/pulse-v5-reference/astra-v5-spatial/paired_benchmark_metrics.json
+          python - <<'PY'
+          import json, pathlib
+          root = pathlib.Path("/tmp/pulse-v5-reference/astra-v5-spatial")
+          metrics = json.loads((root / "training_metrics.json").read_text())
+          report = json.loads((root / "paired_benchmark_metrics.json").read_text())
+          if metrics.get("model_architecture_version") != 5:
+              raise SystemExit("Reference artifact is not the expected V5 spatial checkpoint.")
+          if report.get("images_evaluated") != 136:
+              raise SystemExit("V5 reference report does not cover the expected 136 scenes.")
+          print("Pinned V5 reference:", report["pulse_global_psnr_db"], "dB PSNR;",
+                report["pulse_mean_ssim"], "SSIM")
+          PY
+
+      - name: Prepare pinned CC0 training data and independent x2 validation pairs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HF_CACHE_DIR" "$ARTIFACT_ROOT"
+          python payload/part4/training/prepare_lucid_dataset.py \
+            --output "$DATASET_ROOT" \
+            --train-shards "$TRAIN_SHARDS" \
+            --max-train-images "$MAX_TRAIN_IMAGES" \
+            --train-crop-size 128 \
+            --cache-dir "$HF_CACHE_DIR"
+
+      - name: Train PULSE DLSS V6 Astra spatial model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/train_pulse_v6_spatial.py \
+            --data "$DATASET_ROOT" \
+            --output "$ARTIFACT_ROOT/v6-spatial" \
+            --epochs "$EPOCHS" \
+            --batch-size 1 \
+            --learning-rate 0.00015 \
+            --num-workers 0 \
+            --device cpu \
+            --max-train-images "$MAX_TRAIN_IMAGES" \
+            --max-validation-images 0 \
+            --channels 48 \
+            --depth 4 \
+            --heads 4 \
+            --window-size 8 \
+            --dataset-provenance "$DATA_PROVENANCE"
+
+      - name: Re-evaluate the pinned V5 checkpoint on the exact current scene pairs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/evaluate_astra_spatial.py \
+            --checkpoint /tmp/pulse-v5-reference/astra-v5-spatial/best.pt \
+            --training-metrics /tmp/pulse-v5-reference/astra-v5-spatial/training_metrics.json \
+            --hr-dir "$DATASET_ROOT/val" \
+            --lr-dir "$DATASET_ROOT/benchmark/x2" \
+            --dataset-provenance "$DATA_PROVENANCE" \
+            --device cpu \
+            --output "$ARTIFACT_ROOT/v5-reference-on-v6-scenes.json"
+
+      - name: Evaluate V6 spatial model on independent paired scenes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/evaluate_pulse_v6.py \
+            --checkpoint "$ARTIFACT_ROOT/v6-spatial/best.pt" \
+            --training-metrics "$ARTIFACT_ROOT/v6-spatial/training_metrics.json" \
+            --hr-dir "$DATASET_ROOT/val" \
+            --lr-dir "$DATASET_ROOT/benchmark/x2" \
+            --dataset-provenance "$DATA_PROVENANCE" \
+            --device cpu \
+            --output "$ARTIFACT_ROOT/v6-spatial/paired_benchmark_metrics.json"
+
+      - name: Compare V6 with V5 using identical scene fingerprints
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/compare_pulse_v5_v6.py \
+            --v5-report "$ARTIFACT_ROOT/v5-reference-on-v6-scenes.json" \
+            --v6-report "$ARTIFACT_ROOT/v6-spatial/paired_benchmark_metrics.json" \
+            --output "$ARTIFACT_ROOT/v6-vs-v5-comparison.json"
+
+      - name: Upload V6 training weights and independent benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-v6-spatial-\${{ github.run_id }}
+          path: |
+            /tmp/pulse-v6-artifacts/
+            /tmp/pulse-v6-dataset/lucid_ingestion.json
+          if-no-files-found: warn
+          retention-days: 30

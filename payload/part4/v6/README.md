@@ -1,28 +1,25 @@
-# PULSE DLSS V6 Astra — Foundation Scaffold
+# PULSE DLSS V6 Astra — Foundation and First Trainable Track
 
-This directory contains the first implementation layer for V6. It is deliberately separate from V5.
+## Implemented foundation
+- Modular system specification and machine-readable 17-module dependency graph.
+- Versioned runtime/frame contracts, model package schema, TypeScript bridge interfaces and CPU CI checks.
+- Safe provider selection, memory/thermal admission, temporal-history reset, training-split and benchmark promotion rules.
 
-## Included
-- `contracts.py`: runtime capability, frame input, model manifest, safe execution plan, temporal history, training resume and candidate-promotion contracts.
-- `test_contracts.py`: standard-library unit tests for the safety and compatibility rules.
-- `architecture-manifest.json`: machine-readable module graph, dependencies, tracks, runtime policy and promotion thresholds.
-- `contracts.schema.json`: JSON Schema for signed model-package metadata.
-- `module-manifest.example.json`: non-deployable example manifest; hashes and signature are placeholders.
-- `interfaces.d.ts`: TypeScript contracts for the app/renderer bridge.
-- `migration-plan.md`: incremental migration and evidence gates.
+## V6 Vision Core — first trainable implementation
+- \`pulse_v6_spatial_model.py\`: phase-aware polyphase stem, learned relative-position window attention, gated spatial mixer, multi-scale pyramid and dual residual reconstruction head.
+- \`train_pulse_v6_spatial.py\`: audited LUCID data input, train-only hard-example replay, EMA selection, resumable checkpoints and CPU/CUDA-compatible execution.
+- \`evaluate_pulse_v6.py\`: exact paired x2 PSNR/SSIM evaluation.
+- \`compare_pulse_v5_v6.py\`: V5/V6 comparison that rejects different ordered image pairs or content fingerprints.
+- \`test_pulse_v6_training.py\`: model shape, odd-size, gradient, training-smoke and comparator tests.
 
-## Run locally
-```bash
-python -m unittest discover -s payload/part4/v6 -p "test_*.py" -v
-python -m json.tool payload/part4/v6/contracts.schema.json > /dev/null
-python -m json.tool payload/part4/v6/module-manifest.example.json > /dev/null
-```
+## Start the first V6 training run
+The dedicated GitHub Actions workflow uses free CPU runners, a bounded CC0 dataset sample and the pinned V5 checkpoint reference:
+- default five LUCID training shards, up to 256 training tiles and ten epochs;
+- all paired held-out validation scenes;
+- V5 is re-evaluated on exactly the same HR/LR scene pairs as V6;
+- the trained V6 checkpoint, metrics and comparison report are uploaded as one workflow artifact.
 
-No extra Python dependencies are required. The CI workflow runs only CPU contract tests and JSON parsing.
+No paid GPU runner, full 158 GB LUCID download or user laptop is required.
 
-## Package and validation
-
-This directory is a Python package so the complete contract and architecture-graph test suite can be discovered consistently by CI.
-
-## Important status
-This is architecture and contract work, not an already-trained V6 network. There are no V6 weights or claimed image-quality/FPS gains in this directory. The sample manifest is intentionally unsigned and cannot be loaded as a production model.
+## Honest scope
+The first training run trains **Vision Core / spatial x2 only**. Temporal Core, RTX Neural and Motion Engine remain separate tracks because they require source-isolated videos, aligned depth/motion/normal/albedo buffers, or paired noisy/clean HDR render data. They are not represented as trained by the spatial run. V6 is not ready for deployment until model quality, latency, memory, mobile runtime, renderer integration and device checks pass.
