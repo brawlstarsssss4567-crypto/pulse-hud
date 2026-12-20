@@ -246,7 +246,8 @@ jobs:
           assert audit["train_scenes"] >= 100
           assert audit["validation_scenes"] >= 20
           assert audit["test_scenes"] >= 100
-          assert set(audit["guide_inputs"]) >= {"noisy_radiance", "depth", "view_normals", "albedo"}
+          expected_guides = ["noisy_color.rgb", "linear_depth.r", "view_normals.xyz", "diffuse_albedo.rgb"]
+          assert manifest.get("guide_order") == expected_guides
           assert manifest.get("dataset_kind") == "procedural_cycles_research"
           print(json.dumps({
               "dataset_kind": manifest.get("dataset_kind"),
