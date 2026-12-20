@@ -8,6 +8,8 @@ on:
       - "payload/part4/training/audit_temporal_rtx_readiness.py"
       - "payload/part4/training/ASTRA_TEMPORAL_DATASET.md"
       - "payload/part4/training/RTX_NEURAL_DENOISER_DATASET.md"
+      - "payload/part4/training/test_prepare_astra_temporal_video.py"
+      - ".github/workflows/pulse-temporal-rtx-data-validation.yml"
   workflow_dispatch:
 
 permissions:
