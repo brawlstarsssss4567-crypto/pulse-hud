@@ -80,7 +80,7 @@ class V6LpipsContractTests(unittest.TestCase):
             v5_training, v6_training, v5_report, v6_report, comparison,
             "b" * 64, "c" * 64, "a" * 64, 512,
         )
-        with self.assertRaisesRegex(ValueError, "V5 benchmark"):
+        with self.assertRaisesRegex(ValueError, "V5 report"):
             validate_reference_reports(
                 v5_training, v6_training, {**v5_report, "checkpoint_sha256": "d" * 64},
                 v6_report, comparison, "b" * 64, "c" * 64, "a" * 64, 512,
