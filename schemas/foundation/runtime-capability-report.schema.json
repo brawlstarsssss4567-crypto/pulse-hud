@@ -236,6 +236,15 @@
             },
             "computeQueueVerified": {
               "type": "boolean"
+            },
+            "deviceCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
             }
           }
         },
