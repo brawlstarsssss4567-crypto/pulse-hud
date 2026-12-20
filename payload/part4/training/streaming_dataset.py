@@ -60,6 +60,7 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
         "source_group_validation": "source IDs are enforced as split-exclusive during index creation",
         "streaming_index_schema": SCHEMA_VERSION,
         "index_fingerprint": meta.get("index_fingerprint", ""),
+        "parent_index_fingerprint": meta.get("parent_index_fingerprint", ""),
         "train_sample_unit": "source_image_random_patch",
     }
 
