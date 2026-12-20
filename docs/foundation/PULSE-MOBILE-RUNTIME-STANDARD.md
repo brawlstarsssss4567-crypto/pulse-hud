@@ -48,7 +48,7 @@ Never infer a feature from the Android API level alone. Query the actual physica
 
 The Part 4 Android bridge includes an optional JNI probe built with Android NDK r27c. See [the Vulkan compute implementation notes](../../payload/part4/vulkan/README.md), [the compute execution contract](PULSE-COMPUTE-EXECUTION-CONTRACT.md) and [ADR-0001](ADR-0001-NATIVE-VULKAN-PROBE.md). It dynamically loads the system Vulkan loader so the library can still be packaged on the legacy Android API 22 baseline without a hard link to `libvulkan.so`. On API 24+ devices where the loader is present, it creates a Vulkan instance, enumerates physical devices and selects one with a compute-capable queue.
 
-The native build compiles a minimal GLSL vector-add kernel with the NDK's `glslc`, validates the SPIR-V module and embeds it into the shared library. When invoked on a compatible device, the probe creates a storage buffer and compute pipeline, dispatches four 64-thread workgroups, synchronizes host/GPU access, waits on a fence and compares all 256 output elements against the CPU reference. The report marks `computeReadbackVerified` only after every element matches exactly.
+The native build compiles a minimal GLSL vector-add kernel with the NDK's `glslc`, validates the SPIR-V module and embeds it into the shared library. When invoked on a compatible device, the probe creates a storage buffer and compute pipeline, dispatches four 64-thread workgroups, synchronizes host/GPU access, waits on a fence and compares all 256 output elements against the CPU reference. The report marks `computeReadbackVerified` only after every element matches exactly. It also records the logical buffer size, host-observed submit-to-fence duration and CPU parity-check duration; these are not hardware GPU timestamp queries.
 
 Ray-query evidence is intentionally stricter:
 - extension names for ray query, acceleration structures, deferred host operations and buffer device address are checked independently;
@@ -56,7 +56,7 @@ Ray-query evidence is intentionally stricter:
 - `features_verified` is emitted only when buffer device address, acceleration structures and ray query feature bits all report true;
 - extension presence alone remains `extensions_present`.
 
-This smoke test proves only that one small integer compute shader can execute and pass CPU readback on the tested device. It is not proof of image processing, tensor operators, DLSS/RTX inference, rendering, presentation, performance, power or thermal behavior. CI currently compiles the JNI library and shader for three Android ABIs and compiles the Java bridge; physical-device execution remains a separate release gate. Older devices or failed loaders keep a typed unavailable/not-run state; the host renderer remains unaffected.
+This smoke test proves only that one small integer compute shader can execute and pass CPU readback on the tested device. Its submit-to-fence duration includes host/driver overhead and is not pure GPU kernel time. It is not proof of image processing, tensor operators, DLSS/RTX inference, rendering, presentation, performance, power or thermal behavior. CI currently compiles the JNI library and shader for three Android ABIs and compiles the Java bridge; physical-device execution remains a separate release gate. Older devices or failed loaders keep a typed unavailable/not-run state; the host renderer remains unaffected.
 
 ## 4. Provider capability matrix
 
