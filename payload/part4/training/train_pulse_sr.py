@@ -1139,6 +1139,8 @@ def main() -> None:
         "dataset_provenance": args.dataset_provenance.strip(),
         "dataset_audit": "dataset_audit.json",
         "dataset_audit_sha256": audit_hash,
+        "train_content_sha256": audit.get("train_content_sha256"),
+        "validation_content_sha256": audit.get("validation_content_sha256"),
         "train_images_audited": audit["train_images"],
         "validation_images_audited": audit["validation_images"],
         "train_images_used": len(train_data),
