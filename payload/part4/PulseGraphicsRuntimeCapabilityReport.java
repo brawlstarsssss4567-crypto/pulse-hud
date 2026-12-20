@@ -104,6 +104,12 @@ public final class PulseGraphicsRuntimeCapabilityReport {
         vulkan.put("computeReadbackVerified", computeReadbackVerified);
         vulkan.put("computeElementsValidated", nativeCompute == null
             ? 0 : nativeCompute.optInt("elementsValidated", 0));
+        vulkan.put("computeBufferBytes", nativeCompute == null
+            ? 0 : nativeCompute.optLong("bufferBytes", 0));
+        vulkan.put("hostSubmitToFenceDurationNs", nativeCompute == null
+            ? 0 : nativeCompute.optLong("hostSubmitToFenceDurationNs", 0));
+        vulkan.put("cpuReferenceValidationDurationNs", nativeCompute == null
+            ? 0 : nativeCompute.optLong("cpuReferenceValidationDurationNs", 0));
         vulkan.put("computeReason", nativeCompute == null
             ? "COMPUTE_SHADER_NOT_RUN" : nativeCompute.optString("reason", "COMPUTE_SHADER_REASON_UNAVAILABLE"));
         if (nativeProbe.has("reason")) {
