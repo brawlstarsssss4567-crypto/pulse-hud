@@ -1,6 +1,7 @@
 #include <vulkan/vulkan.h>
 #include "pulse_vector_add_spv.h"
 #include "pulse_vulkan_compute.h"
+#include "pulse_vulkan_image_compute.h"
 #include <jni.h>
 
 #include <dlfcn.h>
@@ -19,6 +20,7 @@ struct ProbeResult {
     bool computeQueueVerified = false;
     bool commandSubmissionVerified = false;
     PulseComputeExecutionResult compute;
+    PulseImageComputeResult imageCompute;
     std::string imageFormatStatus = "not_probed";
     bool imageFormatQueried = false;
     bool imageStorageSupported = false;
@@ -66,6 +68,23 @@ std::string toJson(const ProbeResult& result) {
         << "\"storageImageSupported\":" << (result.imageStorageSupported ? "true" : "false") << ","
         << "\"transferSourceSupported\":" << (result.imageTransferSourceSupported ? "true" : "false") << ","
         << "\"transferDestinationSupported\":" << (result.imageTransferDestinationSupported ? "true" : "false")
+        << "},\"imageCompute\":{"
+        << "\"shaderId\":\"PULSE_IMAGE_TRANSFORM_COMPUTE_SHADER_V1\","
+        << "\"status\":\"" << result.imageCompute.status << "\","
+        << "\"reason\":\"" << result.imageCompute.reason << "\","
+        << "\"dispatchCompleted\":" << (result.imageCompute.dispatchCompleted ? "true" : "false") << ","
+        << "\"readbackVerified\":" << (result.imageCompute.readbackVerified ? "true" : "false") << ","
+        << "\"width\":" << result.imageCompute.width << ","
+        << "\"height\":" << result.imageCompute.height << ","
+        << "\"pixelsValidated\":" << result.imageCompute.pixelsValidated << ","
+        << "\"mismatchX\":" << result.imageCompute.mismatchX << ","
+        << "\"mismatchY\":" << result.imageCompute.mismatchY << ","
+        << "\"mismatchChannel\":" << result.imageCompute.mismatchChannel << ","
+        << "\"stagingBufferBytes\":" << result.imageCompute.stagingBufferBytes << ","
+        << "\"inputImageAllocationBytes\":" << result.imageCompute.inputImageAllocationBytes << ","
+        << "\"outputImageAllocationBytes\":" << result.imageCompute.outputImageAllocationBytes << ","
+        << "\"hostSubmitToFenceDurationNs\":" << result.imageCompute.hostSubmitToFenceDurationNs << ","
+        << "\"cpuReferenceValidationDurationNs\":" << result.imageCompute.cpuReferenceValidationDurationNs
         << "},\"rayTracing\":{"
         << "\"status\":\"" << result.rayStatus << "\","
         << "\"bufferDeviceAddress\":" << (result.bufferDeviceAddress ? "true" : "false") << ","
@@ -295,6 +314,18 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
             result.reason = "VULKAN_COMPUTE_SHADER_COMMAND_SUBMITTED";
         } else if (result.compute.status != "not_run") {
             result.reason = result.compute.reason;
+        }
+
+        if (result.imageFormatStatus == "supported" && !quarantineNativeContext) {
+            pulseRunImageTransformComputeSmokeTest(
+                selectedComputeDevice, selectedQueueFamilyIndex, getProcAddress,
+                true, &result.imageCompute, &quarantineNativeContext);
+        } else if (result.imageFormatStatus != "not_probed") {
+            result.imageCompute.status = "unsupported";
+            result.imageCompute.reason = "RGBA8_OPTIMAL_STORAGE_AND_TRANSFER_FEATURES_NOT_VERIFIED";
+        } else if (quarantineNativeContext) {
+            result.imageCompute.status = "not_run";
+            result.imageCompute.reason = "SKIPPED_AFTER_NATIVE_CONTEXT_QUARANTINE";
         }
 
         uint32_t extensionCount = 0;
