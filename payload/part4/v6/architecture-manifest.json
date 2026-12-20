@@ -1,0 +1,317 @@
+{
+  "schema_version": "pulse.v6.architecture/1.0",
+  "foundation_stage": "phase_0_contract_scaffold",
+  "architecture_style": "modular_track_based_pipeline_with_shared_control_plane",
+  "invariants": [
+    "no_unverified_accelerator_dispatch",
+    "no_temporal_history_reuse_across_discontinuity",
+    "no_validation_or_test_data_in_training_or_active_learning",
+    "no_model_promotion_without_identical_independent_benchmark_evidence",
+    "no_inference_when_thermal_or_memory_policy_rejects_work",
+    "all_metrics_have_provenance_and_availability_state",
+    "no_arbitrary_third_party_game_injection"
+  ],
+  "tracks": [
+    {
+      "id": "spatial_sr",
+      "module": "vision_core",
+      "purpose": "single-frame spatial reconstruction",
+      "required_inputs": [
+        "color"
+      ]
+    },
+    {
+      "id": "temporal_sr",
+      "module": "temporal_core",
+      "purpose": "history-aware reconstruction",
+      "required_inputs": [
+        "color",
+        "depth",
+        "forward_motion",
+        "compatible_history"
+      ]
+    },
+    {
+      "id": "rtx_denoise",
+      "module": "neural_rtx_core",
+      "purpose": "HDR-aware guide-conditioned denoising",
+      "required_inputs": [
+        "noisy_radiance",
+        "depth",
+        "view_normals",
+        "albedo"
+      ]
+    },
+    {
+      "id": "frame_generation",
+      "module": "motion_engine",
+      "purpose": "motion-compensated presentation-frame synthesis",
+      "required_inputs": [
+        "current_frame",
+        "future_frame",
+        "forward_motion",
+        "backward_motion",
+        "depth",
+        "timestamps"
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "id": "frame_contract",
+      "layer": "data_plane",
+      "status": "contract_scaffold",
+      "depends_on": [],
+      "responsibilities": [
+        "versioned frame metadata",
+        "input presence validation",
+        "format and dimension limits"
+      ]
+    },
+    {
+      "id": "capability_registry",
+      "layer": "platform_control",
+      "status": "contract_scaffold",
+      "depends_on": [],
+      "responsibilities": [
+        "runtime-confirmed providers",
+        "Android API and Vulkan capabilities",
+        "thermal and memory snapshot"
+      ]
+    },
+    {
+      "id": "model_package_loader",
+      "layer": "trust_boundary",
+      "status": "architecture_only",
+      "depends_on": [],
+      "responsibilities": [
+        "manifest validation",
+        "digest verification",
+        "trusted signature verification",
+        "ABI compatibility"
+      ]
+    },
+    {
+      "id": "vision_core",
+      "layer": "model_tracks",
+      "status": "architecture_only",
+      "depends_on": [
+        "frame_contract"
+      ],
+      "responsibilities": [
+        "multi-scale feature extraction",
+        "spatial reconstruction",
+        "artifact control",
+        "bicubic fallback"
+      ]
+    },
+    {
+      "id": "temporal_core",
+      "layer": "model_tracks",
+      "status": "architecture_only",
+      "depends_on": [
+        "frame_contract"
+      ],
+      "responsibilities": [
+        "motion reprojection",
+        "history confidence",
+        "occlusion handling",
+        "camera-cut reset"
+      ]
+    },
+    {
+      "id": "neural_rtx_core",
+      "layer": "model_tracks",
+      "status": "architecture_only",
+      "depends_on": [
+        "frame_contract"
+      ],
+      "responsibilities": [
+        "guide-conditioned denoising",
+        "HDR radiance reconstruction",
+        "optional separate ray-query path"
+      ]
+    },
+    {
+      "id": "motion_engine",
+      "layer": "model_tracks",
+      "status": "architecture_only",
+      "depends_on": [
+        "frame_contract"
+      ],
+      "responsibilities": [
+        "bidirectional motion",
+        "disocclusion handling",
+        "frame pacing",
+        "latency accounting"
+      ]
+    },
+    {
+      "id": "adaptive_orchestrator",
+      "layer": "runtime_control",
+      "status": "contract_scaffold",
+      "depends_on": [
+        "frame_contract",
+        "capability_registry",
+        "model_package_loader",
+        "vision_core",
+        "temporal_core",
+        "neural_rtx_core",
+        "motion_engine"
+      ],
+      "responsibilities": [
+        "safe provider selection",
+        "working-set admission",
+        "thermal degradation",
+        "fallback reporting"
+      ]
+    },
+    {
+      "id": "android_runtime_bridge",
+      "layer": "platform_integration",
+      "status": "architecture_only",
+      "depends_on": [
+        "capability_registry",
+        "model_package_loader",
+        "adaptive_orchestrator"
+      ],
+      "responsibilities": [
+        "Kotlin lifecycle integration",
+        "NNAPI/XNNPACK/CPU provider reporting",
+        "narrow JNI boundary",
+        "permission-aware operation"
+      ]
+    },
+    {
+      "id": "renderer_adapters",
+      "layer": "renderer_integration",
+      "status": "architecture_only",
+      "depends_on": [
+        "frame_contract",
+        "adaptive_orchestrator"
+      ],
+      "responsibilities": [
+        "owned renderer resource registration",
+        "Vulkan synchronization",
+        "Unity adapter",
+        "Unreal adapter"
+      ]
+    },
+    {
+      "id": "dataset_provenance",
+      "layer": "training_control",
+      "status": "architecture_only",
+      "depends_on": [],
+      "responsibilities": [
+        "license and attribution",
+        "content hashes",
+        "scene source isolation",
+        "train/validation/test split audit"
+      ]
+    },
+    {
+      "id": "active_learning",
+      "layer": "training_control",
+      "status": "architecture_only",
+      "depends_on": [
+        "dataset_provenance"
+      ],
+      "responsibilities": [
+        "train-only uncertainty and difficulty ranking",
+        "novelty sampling",
+        "reproducible sampler state"
+      ]
+    },
+    {
+      "id": "track_trainers",
+      "layer": "training_control",
+      "status": "architecture_only",
+      "depends_on": [
+        "dataset_provenance",
+        "active_learning"
+      ],
+      "responsibilities": [
+        "four independent track trainers",
+        "checkpoint and optimizer resume",
+        "deterministic training recipes"
+      ]
+    },
+    {
+      "id": "quality_lab",
+      "layer": "evidence_control",
+      "status": "contract_scaffold",
+      "depends_on": [
+        "dataset_provenance",
+        "track_trainers"
+      ],
+      "responsibilities": [
+        "frozen independent benchmarks",
+        "PSNR/SSIM/LPIPS",
+        "latency and peak memory",
+        "scene-level regressions"
+      ]
+    },
+    {
+      "id": "experiment_ledger",
+      "layer": "evidence_control",
+      "status": "contract_scaffold",
+      "depends_on": [
+        "quality_lab"
+      ],
+      "responsibilities": [
+        "append-only experiment record",
+        "commit/model/dataset fingerprints",
+        "gate decisions"
+      ]
+    },
+    {
+      "id": "release_gate",
+      "layer": "release_control",
+      "status": "architecture_only",
+      "depends_on": [
+        "quality_lab",
+        "experiment_ledger",
+        "model_package_loader",
+        "android_runtime_bridge",
+        "renderer_adapters"
+      ],
+      "responsibilities": [
+        "research acceptance",
+        "production readiness",
+        "device validation",
+        "signed package approval"
+      ]
+    }
+  ],
+  "execution_policy": {
+    "provider_order_is_request_driven": true,
+    "valid_providers": [
+      "vulkan",
+      "nnapi",
+      "xnnpack",
+      "cpu"
+    ],
+    "nnapi_acceleration_is_not_guaranteed": true,
+    "ray_query_requires_runtime_vulkan_capability": true,
+    "critical_thermal_state": "reject_inference",
+    "severe_thermal_state": "reduced_quality_or_reject",
+    "working_set_must_fit_both_request_and_runtime_budget": true
+  },
+  "promotion_policy": {
+    "minimum_unique_independent_test_scenes": 100,
+    "minimum_psnr_gain_db": 0.05,
+    "allow_ssim_regression": false,
+    "allow_lpips_regression": false,
+    "maximum_latency_regression_ratio": 1.05,
+    "maximum_peak_memory_regression_ratio": 1.05,
+    "production_absolute_psnr_db": 35,
+    "research_acceptance_is_not_production_approval": true
+  },
+  "non_goals_of_phase_0": [
+    "trained_v6_weights",
+    "production_vulkan_dispatch",
+    "third_party_game_capture_or_injection",
+    "claimed_psnr_or_fps_gain",
+    "paid_or_background_training"
+  ]
+}

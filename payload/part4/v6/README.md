@@ -5,6 +5,7 @@ This directory contains the first implementation layer for V6. It is deliberatel
 ## Included
 - `contracts.py`: runtime capability, frame input, model manifest, safe execution plan, temporal history, training resume and candidate-promotion contracts.
 - `test_contracts.py`: standard-library unit tests for the safety and compatibility rules.
+- `architecture-manifest.json`: machine-readable module graph, dependencies, tracks, runtime policy and promotion thresholds.
 - `contracts.schema.json`: JSON Schema for signed model-package metadata.
 - `module-manifest.example.json`: non-deployable example manifest; hashes and signature are placeholders.
 - `interfaces.d.ts`: TypeScript contracts for the app/renderer bridge.

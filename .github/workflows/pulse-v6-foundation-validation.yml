@@ -35,7 +35,7 @@ jobs:
         run: python -m py_compile payload/part4/v6/contracts.py payload/part4/v6/test_contracts.py
       - name: Run CPU-only contract tests
         working-directory: payload/part4/v6
-        run: python -m unittest -v test_contracts
+        run: python -m unittest discover -s payload/part4/v6 -p "test_*.py" -v
       - name: Validate JSON files
         run: |
           python -m json.tool payload/part4/v6/contracts.schema.json > /dev/null
