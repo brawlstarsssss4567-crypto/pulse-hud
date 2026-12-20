@@ -54,3 +54,17 @@ Run the unit tests:
 The native ONNX Runtime package verifier now recognizes the V6 spatial architecture identifier and a V6-specific, source-photo training contract. It requires a verified source split, an audited dataset SHA-256, approved licences for train and validation, at least 1,000 training source photos, at least 512 independent validation scenes and at least 20 epochs. Its V6 quality gate additionally requires at least 512 independent benchmark scenes, PSNR >= 35 dB, PSNR gain >= 0.05 dB, no SSIM regression and no LPIPS regression.
 
 V4/V5 keep their legacy manifest requirements. The V6 path is not a waiver: it is a separate contract that matches the actual V6 source-photo dataset format. Java host tests verify the manifest contract and graphics policy. They do not replace physical Android, ONNX provider, thermal, memory or renderer testing.
+
+
+## V6 ONNX Android package path
+
+The V6-specific exporter is \`payload/part4/v6/export_pulse_v6_onnx.py\`. It exports the fixed 64×64 RGB input / 128×128 RGB output ABI as \`lr_rgb\` → \`sr_rgb\`, checks the ONNX graph, and requires ONNX Runtime CPU parity error <= 1e-4. It does not sign packages. Before writing a manifest it requires:
+
+- matching checkpoint and training-metrics hashes;
+- the exact canonical dataset-audit fingerprint and raw historical-union source-manifest hash;
+- CC0-1.0 provenance for historical, new HC512 and validation photos;
+- 6,782 audited unique training source photos, 512 independent validation scenes and completed epoch budget;
+- the exact same 512 paired HR/LR scenes for V5, V6 and LPIPS evidence;
+- V6 PSNR >=35 dB, at least +0.05 dB over bicubic and at least +0.05 dB over V5; SSIM and LPIPS must not regress against V5.
+
+The exporter test performs a small CPU ONNX round-trip as a contract test. It is not a production-device benchmark. The exported manifest remains unsigned until the owner-controlled signing key and pinned public-key digest are available.

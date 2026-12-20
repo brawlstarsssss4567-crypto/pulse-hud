@@ -265,7 +265,10 @@ public final class PulseGraphicsInferenceRuntime {
                 manifest.optDouble("benchmarkPulsePsnrDb", Double.NaN),
                 manifest.optDouble("benchmarkGainDb", Double.NaN),
                 manifest.optDouble("benchmarkSsimGain", Double.NaN),
-                manifest.optDouble("benchmarkLpipsDelta", Double.NaN)
+                manifest.optDouble("benchmarkLpipsDelta", Double.NaN),
+                manifest.optDouble("benchmarkV5PsnrDeltaDb", Double.NaN),
+                manifest.optDouble("benchmarkV5SsimDelta", Double.NaN),
+                manifest.optDouble("benchmarkV5LpipsDelta", Double.NaN)
             );
         }
         return manifest.optLong("trainingImagesUsed", 0L) >= 1_000_000L

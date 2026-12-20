@@ -78,7 +78,10 @@ public final class PulseModelManifestContract {
         double psnrDb,
         double psnrGainDb,
         double ssimGain,
-        double lpipsDelta
+        double lpipsDelta,
+        double psnrDeltaVsV5,
+        double ssimDeltaVsV5,
+        double lpipsDeltaVsV5
     ) {
         return trainingSourcePhotos >= 1_000L
             && validationSourcePhotos >= 512L
@@ -87,7 +90,10 @@ public final class PulseModelManifestContract {
             && Double.isFinite(psnrDb) && psnrDb >= 35.0
             && Double.isFinite(psnrGainDb) && psnrGainDb >= 0.05
             && Double.isFinite(ssimGain) && ssimGain >= 0.0
-            && Double.isFinite(lpipsDelta) && lpipsDelta <= 0.0;
+            && Double.isFinite(lpipsDelta) && lpipsDelta <= 0.0
+            && Double.isFinite(psnrDeltaVsV5) && psnrDeltaVsV5 >= 0.05
+            && Double.isFinite(ssimDeltaVsV5) && ssimDeltaVsV5 >= 0.0
+            && Double.isFinite(lpipsDeltaVsV5) && lpipsDeltaVsV5 <= 0.0;
     }
 
     private static boolean hasApprovedLicenses(Map<String, Long> counts) {

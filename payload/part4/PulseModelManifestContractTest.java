@@ -104,33 +104,42 @@ public final class PulseModelManifestContractTest {
         ), "reject unapproved V6 licence");
 
         check(PulseModelManifestContract.isValidV6MobileQualityGate(
-            6_782L, 512L, 20L, 512L, 35.2, 0.08, 0.001, -0.002
+            6_782L, 512L, 20L, 512L, 35.2, 0.08, 0.001, -0.002, 0.08, 0.001, -0.002
         ), "accept V6 production quality evidence");
         check(!PulseModelManifestContract.isValidV6MobileQualityGate(
-            6_782L, 511L, 20L, 512L, 35.2, 0.08, 0.001, -0.002
+            6_782L, 511L, 20L, 512L, 35.2, 0.08, 0.001, -0.002, 0.08, 0.001, -0.002
         ), "reject short V6 validation split");
         check(!PulseModelManifestContract.isValidV6MobileQualityGate(
-            6_782L, 512L, 19L, 512L, 35.2, 0.08, 0.001, -0.002
+            6_782L, 512L, 19L, 512L, 35.2, 0.08, 0.001, -0.002, 0.08, 0.001, -0.002
         ), "reject short V6 training");
         check(!PulseModelManifestContract.isValidV6MobileQualityGate(
-            6_782L, 512L, 20L, 511L, 35.2, 0.08, 0.001, -0.002
+            6_782L, 512L, 20L, 511L, 35.2, 0.08, 0.001, -0.002, 0.08, 0.001, -0.002
         ), "reject short V6 independent benchmark");
         check(!PulseModelManifestContract.isValidV6MobileQualityGate(
-            6_782L, 512L, 20L, 512L, 34.99, 0.08, 0.001, -0.002
+            6_782L, 512L, 20L, 512L, 34.99, 0.08, 0.001, -0.002, 0.08, 0.001, -0.002
         ), "reject V6 below production PSNR floor");
         check(!PulseModelManifestContract.isValidV6MobileQualityGate(
-            6_782L, 512L, 20L, 512L, 35.2, 0.049, 0.001, -0.002
+            6_782L, 512L, 20L, 512L, 35.2, 0.049, 0.001, -0.002, 0.08, 0.001, -0.002
         ), "reject V6 below minimum PSNR gain");
         check(!PulseModelManifestContract.isValidV6MobileQualityGate(
-            6_782L, 512L, 20L, 512L, 35.2, 0.08, -0.001, -0.002
+            6_782L, 512L, 20L, 512L, 35.2, 0.08, -0.001, -0.002, 0.08, 0.001, -0.002
         ), "reject V6 SSIM regression");
         check(!PulseModelManifestContract.isValidV6MobileQualityGate(
-            6_782L, 512L, 20L, 512L, 35.2, 0.08, 0.001, 0.001
+            6_782L, 512L, 20L, 512L, 35.2, 0.08, 0.001, 0.001, 0.08, 0.001, -0.002
         ), "reject V6 LPIPS regression");
         check(!PulseModelManifestContract.isValidV6MobileQualityGate(
-            6_782L, 512L, 20L, 512L, Double.NaN, 0.08, 0.001, -0.002
+            6_782L, 512L, 20L, 512L, Double.NaN, 0.08, 0.001, -0.002, 0.08, 0.001, -0.002
         ), "reject non-finite V6 metrics");
 
+        check(!PulseModelManifestContract.isValidV6MobileQualityGate(
+            6_782L, 512L, 20L, 512L, 35.2, 0.08, 0.001, -0.002, 0.049, 0.001, -0.002
+        ), "reject insufficient improvement over V5");
+        check(!PulseModelManifestContract.isValidV6MobileQualityGate(
+            6_782L, 512L, 20L, 512L, 35.2, 0.08, 0.001, -0.002, 0.08, -0.001, -0.002
+        ), "reject V5 SSIM regression");
+        check(!PulseModelManifestContract.isValidV6MobileQualityGate(
+            6_782L, 512L, 20L, 512L, 35.2, 0.08, 0.001, -0.002, 0.08, 0.001, 0.001
+        ), "reject V5 LPIPS regression");
         System.out.println("PulseModelManifestContractTest: PASS");
     }
 }
