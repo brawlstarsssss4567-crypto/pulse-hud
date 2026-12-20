@@ -26,7 +26,7 @@ class NeuralDenoiserModelTests(unittest.TestCase):
         guides = torch.rand(2, INPUT_CHANNELS, 64, 64)
         guides[:, :3] = noisy
         output = model(guides)
-        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 1)
+        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 2)
         self.assertEqual(INPUT_ABI, "PULSE_RTX_NEURAL_DENOISE_64X64_10CH")
         self.assertEqual(tuple(output.shape), (2, 3, 64, 64))
         self.assertTrue(torch.equal(output, noisy))
@@ -35,6 +35,13 @@ class NeuralDenoiserModelTests(unittest.TestCase):
         model = PULSENeuralDenoiser(base_channels=24)
         parameter_count = sum(parameter.numel() for parameter in model.parameters())
         self.assertLess(parameter_count, 2_000_000)
+
+    def test_guide_conditioning_and_multiscale_context_are_part_of_v2_graph(self):
+        model = PULSENeuralDenoiser()
+        self.assertIsInstance(model.guide_modulation, torch.nn.Module)
+        self.assertIsInstance(model.radiance_context, torch.nn.Module)
+        self.assertEqual(len(model.radiance_context.branches), 3)
+        self.assertEqual(model.guide_modulation.encoder[0].in_channels, 7)
 
     def test_residual_head_receives_gradient_and_can_change_output(self):
         model = PULSENeuralDenoiser()

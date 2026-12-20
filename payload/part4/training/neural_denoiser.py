@@ -1,11 +1,11 @@
-"""PULSE RTX Neural Denoiser v1: compact guide-conditioned HDR reconstruction."""
+"""PULSE RTX Neural Denoiser v2: multi-scale, G-buffer-conditioned HDR reconstruction."""
 from __future__ import annotations
 
 import torch
 from torch import nn
 from torch.nn import functional as F
 
-MODEL_ARCHITECTURE_VERSION = 1
+MODEL_ARCHITECTURE_VERSION = 2
 TILE_SIZE = 64
 INPUT_CHANNELS = 10
 INPUT_ABI = "PULSE_RTX_NEURAL_DENOISE_64X64_10CH"
@@ -25,6 +25,44 @@ class ResidualBlock(nn.Module):
     def forward(self, value: torch.Tensor) -> torch.Tensor:
         residual = self.conv2(self.activation(self.conv1(value)))
         return value + 0.2 * residual
+
+
+class GuideConditionedModulation(nn.Module):
+    """Use depth, normals and albedo to modulate radiance features."""
+
+    def __init__(self, guide_channels: int, feature_channels: int) -> None:
+        super().__init__()
+        self.encoder = nn.Sequential(
+            nn.Conv2d(guide_channels, feature_channels, 3, padding=1),
+            nn.LeakyReLU(0.1, inplace=False),
+            nn.Conv2d(feature_channels, feature_channels, 1),
+        )
+        self.gate = nn.Conv2d(feature_channels, feature_channels, 1)
+
+    def forward(self, features: torch.Tensor, guides: torch.Tensor) -> torch.Tensor:
+        encoded = self.encoder(guides)
+        modulation = 0.5 + torch.sigmoid(self.gate(encoded))
+        return features * modulation + 0.1 * encoded
+
+
+class MultiScaleRadianceContext(nn.Module):
+    """Depthwise multi-dilation context for broad and fine radiance structures."""
+
+    def __init__(self, channels: int) -> None:
+        super().__init__()
+        self.branches = nn.ModuleList(
+            nn.Conv2d(
+                channels, channels, 3, padding=dilation,
+                dilation=dilation, groups=channels,
+            )
+            for dilation in (1, 2, 4)
+        )
+        self.fusion = nn.Conv2d(channels * 3, channels, 1)
+        self.activation = nn.LeakyReLU(0.1, inplace=False)
+
+    def forward(self, value: torch.Tensor) -> torch.Tensor:
+        context = torch.cat([self.activation(branch(value)) for branch in self.branches], dim=1)
+        return value + 0.2 * self.fusion(context)
 
 
 class PULSENeuralDenoiser(nn.Module):
@@ -48,10 +86,12 @@ class PULSENeuralDenoiser(nn.Module):
 
         self.stem = nn.Conv2d(INPUT_CHANNELS, c1, 3, padding=1)
         self.encoder1 = nn.Sequential(ResidualBlock(c1), ResidualBlock(c1))
+        self.guide_modulation = GuideConditionedModulation(7, c1)
         self.down1 = nn.Conv2d(c1, c2, 3, stride=2, padding=1)
         self.encoder2 = nn.Sequential(ResidualBlock(c2), ResidualBlock(c2))
         self.down2 = nn.Conv2d(c2, c3, 3, stride=2, padding=1)
         self.bottleneck = nn.Sequential(ResidualBlock(c3), ResidualBlock(c3))
+        self.radiance_context = MultiScaleRadianceContext(c3)
 
         self.fuse2 = nn.Conv2d(c3 + c2, c2, 1)
         self.decoder2 = nn.Sequential(ResidualBlock(c2), ResidualBlock(c2))
@@ -72,8 +112,9 @@ class PULSENeuralDenoiser(nn.Module):
 
         noisy_rgb = guides[:, 0:3]
         level1 = self.encoder1(self.activation(self.stem(guides)))
+        level1 = self.guide_modulation(level1, guides[:, 3:10])
         level2 = self.encoder2(self.activation(self.down1(level1)))
-        latent = self.bottleneck(self.activation(self.down2(level2)))
+        latent = self.radiance_context(self.bottleneck(self.activation(self.down2(level2))))
 
         up2 = F.interpolate(latent, size=level2.shape[-2:], mode="bilinear", align_corners=False)
         decoded2 = self.decoder2(self.activation(self.fuse2(torch.cat((up2, level2), dim=1))))
