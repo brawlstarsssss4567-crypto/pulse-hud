@@ -7,6 +7,7 @@ from astra_benchmark import (
     TWENTY_X_PSNR_GAIN_DB,
     compare_v4_v5,
 )
+from astra_spatial_model import ASTRA_SPATIAL_ARCHITECTURE_VERSION
 
 
 class AstraBenchmarkTests(unittest.TestCase):
@@ -62,7 +63,7 @@ class AstraBenchmarkTests(unittest.TestCase):
                 v4_runtime=None, v5_runtime=None, v4_quality=None, v5_quality=None):
         return compare_v4_v5(
             v4_quality or self.make_quality(v4_psnr, model="PULSEReconstructionNet-x2", architecture_version=4),
-            v5_quality or self.make_quality(v5_psnr, model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=5),
+            v5_quality or self.make_quality(v5_psnr, model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=ASTRA_SPATIAL_ARCHITECTURE_VERSION),
             v4_runtime or self.make_training(v4_speed),
             v5_runtime or self.make_training(v5_speed),
         )
@@ -125,7 +126,7 @@ class AstraBenchmarkTests(unittest.TestCase):
         report_v4 = self.make_quality(30.0, names=("a.png", "b.png"))
         report_v5 = self.make_quality(
             31.0, names=("b.png", "a.png"),
-            model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=5,
+            model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=ASTRA_SPATIAL_ARCHITECTURE_VERSION,
         )
         with self.assertRaises(ValueError):
             self.compare(v4_quality=report_v4, v5_quality=report_v5)
@@ -133,7 +134,7 @@ class AstraBenchmarkTests(unittest.TestCase):
     def test_benchmark_pair_content_hash_must_match(self):
         report_v4 = self.make_quality(30.0)
         report_v5 = self.make_quality(
-            31.0, model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=5
+            31.0, model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=ASTRA_SPATIAL_ARCHITECTURE_VERSION
         )
         report_v5["benchmark_pairs_sha256"] = "d" * 64
         with self.assertRaisesRegex(ValueError, "byte-identical ordered"):
@@ -143,7 +144,7 @@ class AstraBenchmarkTests(unittest.TestCase):
         report_v4 = self.make_quality(30.0, provenance="Dataset revision A with CC0 licence")
         report_v5 = self.make_quality(
             31.0, provenance="Dataset revision B with CC0 licence",
-            model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=5,
+            model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=ASTRA_SPATIAL_ARCHITECTURE_VERSION,
         )
         with self.assertRaises(ValueError):
             self.compare(v4_quality=report_v4, v5_quality=report_v5)
