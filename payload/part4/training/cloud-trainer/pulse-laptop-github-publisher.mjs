@@ -276,7 +276,7 @@ export async function publishLaptopBatch({
     schema_version: 1,
     project: "PULSE: Black Hole",
     model_line: "PULSE DLSS v5 Astra",
-    dataset_kind: "laptop_local_training_images",
+    dataset_kind: "image_training_batch",
     training_track: "vision_sr",
     split: "train",
     created_at: now.toISOString(),
