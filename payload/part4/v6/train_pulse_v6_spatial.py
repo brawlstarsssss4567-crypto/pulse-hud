@@ -28,6 +28,14 @@ from pulse_v6_spatial_model import PULSEV6SpatialNet, PULSE_V6_SPATIAL_ARCHITECT
 from train_pulse_sr import HighResolutionPatches, choose_device, make_low_resolution
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _atomic_torch_save(payload: object, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
