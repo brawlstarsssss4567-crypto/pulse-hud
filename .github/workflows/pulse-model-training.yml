@@ -101,7 +101,8 @@ permissions:
 
 concurrency:
   group: pulse-model-training-${{ github.ref }}-${{ inputs.profile || 'cpu_smoke' }}
-  cancel-in-progress: false
+  # Prefer the newest branch commit; stale CPU smoke runs must not block current architecture validation.
+  cancel-in-progress: true
 
 jobs:
   train-and-evaluate:
