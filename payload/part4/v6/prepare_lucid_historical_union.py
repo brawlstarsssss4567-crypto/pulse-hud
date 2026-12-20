@@ -127,7 +127,7 @@ def _historical_tile_members(archive_path: Path, tile_limit: int):
     count = 0
     with tarfile.open(archive_path, "r:*") as archive:
         for member in archive:
-            if not member.isfile() or Path(member.name).suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+            if not member.isfile() or Path(member.name).suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
                 continue
             raw = archive.extractfile(member)
             if raw is None:
