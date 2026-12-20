@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T14:40:53.352Z",
+  "checked_at_utc": "2026-12-20T14:41:22.863Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -162,8 +162,8 @@
       "path_mismatch_corrected": true
     },
     "experiment_role": "larger-CC0-HC512-data experiment; separate branch and run from the 40-epoch 2048-photo baseline; no merge to main",
-    "current_step": "Compile and run all V6 architecture, data and training tests",
-    "steps_completed": 5,
+    "current_step": "Rebuild and merge verified historical photos with 4096 new HC512 photos",
+    "steps_completed": 9,
     "total_steps": 19
   }
 }
