@@ -3,7 +3,7 @@ name: PULSE Black Hole — Internal Five-Part Update Verification
 on:
   workflow_dispatch:
   push:
-    branches: [pulse-black-hole-foundation, pulse-nextgen-foundation]
+    branches: [pulse-black-hole-foundation]
     paths:
       - 'payload/**'
       - 'scripts/**'
