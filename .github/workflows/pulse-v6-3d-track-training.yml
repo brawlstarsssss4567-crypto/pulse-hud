@@ -23,6 +23,14 @@ on:
         description: "Reference dataset artifact name"
         required: true
         default: "pulse-v6-3d-reference-50652902004"
+      spatial_run_id:
+        description: "Completed V6 Spatial warm-start workflow run ID"
+        required: true
+        default: "50629517470"
+      spatial_artifact_name:
+        description: "Frozen V6 Spatial checkpoint artifact name"
+        required: true
+        default: "pulse-v6-uhdiqa-40e-50629517470"
       epochs:
         description: "CPU research epochs per model (not a production run)"
         required: true
@@ -68,6 +76,15 @@ jobs:
           repository: ${{ github.repository }}
           path: /tmp/pulse-v6-3d-reference
 
+      - name: Download frozen pretrained V6 Spatial checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.inputs.spatial_run_id || '50629517470' }}
+          name: ${{ github.event.inputs.spatial_artifact_name || 'pulse-v6-uhdiqa-40e-50629517470' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: /tmp/pulse-v6-spatial-source
+
       - name: Re-audit the immutable data before training
         run: python payload/part4/v6/audit_pulse_v6_reference_3d.py --data /tmp/pulse-v6-3d-reference
 
@@ -79,12 +96,13 @@ jobs:
           python payload/part4/v6/train_pulse_v6_temporal.py \
             --data /tmp/pulse-v6-3d-reference/temporal \
             --output /tmp/pulse-v6-3d-runs/temporal \
+            --spatial-checkpoint /tmp/pulse-v6-spatial-source/v6-spatial/best.pt \
             --epochs "$EPOCHS" --batch-size 2 --patch-size 64 \
             --learning-rate 0.0002 --device cpu \
-            --max-train-samples 64 --max-validation-samples 64 \
+            --max-train-samples 136 --max-validation-samples 136 \
             --seed 515 --no-gradient-checkpointing \
-            --spatial-channels 8 --spatial-depth 1 --spatial-heads 2 \
-            --spatial-window-size 4 --temporal-channels 8 --temporal-blocks 1
+            --spatial-channels 48 --spatial-depth 4 --spatial-heads 4 \
+            --spatial-window-size 8 --temporal-channels 48 --temporal-blocks 4
 
       - name: Evaluate V6 Temporal on untouched test source groups
         run: |
@@ -92,9 +110,9 @@ jobs:
             --data /tmp/pulse-v6-3d-reference/temporal \
             --checkpoint /tmp/pulse-v6-3d-runs/temporal/best.pt \
             --output /tmp/pulse-v6-3d-runs/temporal/independent_test.json \
-            --device cpu --patch-size 64 --batch-size 2 --max-samples 64 \
-            --spatial-channels 8 --spatial-depth 1 --spatial-heads 2 \
-            --spatial-window-size 4 --temporal-channels 8 --temporal-blocks 1
+            --device cpu --patch-size 64 --batch-size 2 --max-samples 136 \
+            --spatial-channels 48 --spatial-depth 4 --spatial-heads 4 \
+            --spatial-window-size 8 --temporal-channels 48 --temporal-blocks 4
 
       - name: Train Neural RTX on paired noisy/clean HDR train tiles
         env:
