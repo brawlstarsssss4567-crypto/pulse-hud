@@ -202,8 +202,6 @@ bool runVectorAddComputeSmokeTest(
 
     result->computeStatus = "failed";
     result->computeReason = "COMPUTE_TEST_NOT_INITIALIZED";
-    result->computeBufferBytes = kBufferBytes;
-
     auto createDevice = reinterpret_cast<PFN_vkCreateDevice>(
         getProcAddress(instance, "vkCreateDevice"));
     auto getDeviceProcAddr = reinterpret_cast<PFN_vkGetDeviceProcAddr>(
@@ -319,6 +317,7 @@ bool runVectorAddComputeSmokeTest(
         result->computeReason = "VK_COMPUTE_CREATE_STORAGE_BUFFER_FAILED";
         return false;
     }
+    result->computeBufferBytes = kBufferBytes;
 
     VkMemoryRequirements memoryRequirements{};
     functions.getBufferMemoryRequirements(
@@ -618,10 +617,6 @@ bool runVectorAddComputeSmokeTest(
     const auto hostSubmitStart = std::chrono::steady_clock::now();
     operationResult = functions.queueSubmit(queue, 1, &submitInfo, resources.fence);
     if (operationResult != VK_SUCCESS) {
-        const auto submitEnd = std::chrono::steady_clock::now();
-        result->hostSubmitToFenceDurationNs = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(
-                submitEnd - hostSubmitStart).count());
         result->computeReason = "VK_COMPUTE_QUEUE_SUBMIT_FAILED";
         return false;
     }
