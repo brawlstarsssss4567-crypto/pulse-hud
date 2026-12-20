@@ -156,7 +156,8 @@
               "VULKAN_PHYSICAL_DEVICE_QUERY",
               "VENDOR_API_QUERY",
               "REFERENCE_FIXTURE",
-              "VULKAN_COMMAND_SUBMISSION"
+              "VULKAN_COMMAND_SUBMISSION",
+              "VULKAN_COMPUTE_SHADER"
             ]
           },
           "acceleratorGuarantee": {
@@ -212,7 +213,12 @@
             "probeStatus",
             "apiVersion",
             "computeQueueVerified",
-            "commandSubmissionVerified"
+            "commandSubmissionVerified",
+            "computeShaderStatus",
+            "computeDispatchCompleted",
+            "computeReadbackVerified",
+            "computeElementsValidated",
+            "computeReason"
           ],
           "properties": {
             "featureDeclaration": {
@@ -250,6 +256,33 @@
             },
             "commandSubmissionVerified": {
               "type": "boolean"
+            },
+            "computeShaderStatus": {
+              "enum": [
+                "not_run",
+                "unsupported",
+                "pipeline_ready",
+                "dispatch_completed",
+                "readback_verified",
+                "readback_mismatch",
+                "failed"
+              ]
+            },
+            "computeDispatchCompleted": {
+              "type": "boolean"
+            },
+            "computeReadbackVerified": {
+              "type": "boolean"
+            },
+            "computeElementsValidated": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256
+            },
+            "computeReason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
             }
           }
         },
