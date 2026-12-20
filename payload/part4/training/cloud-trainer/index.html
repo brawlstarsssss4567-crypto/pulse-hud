@@ -2,10 +2,16 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://api.github.com" crossorigin>
+  <link rel="preconnect" href="https://huggingface.co" crossorigin>
+  <link rel="dns-prefetch" href="//cdn.jsdelivr.net">
+  <link rel="dns-prefetch" href="//api.github.com">
+  <link rel="dns-prefetch" href="//huggingface.co">
   <meta name="theme-color" content="#0b0d12">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com https://huggingface.co https://cdn.jsdelivr.net https://*.hf.co https://*.huggingface.co https://*.xethub.hf.co; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>PULSE Laptop Trainer</title>
+  <title>PULSE Cloud Trainer</title>
   <style>
     :root{color-scheme:dark;--bg:#0b0d12;--panel:#141923;--line:#293241;--text:#f2f4f7;--muted:#9ba7b7;--orange:#f07843;--orange2:#ffad76;--green:#57d49b;--red:#ff7979;--yellow:#f2c56f;--radius:20px}
     *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 82% -10%,rgba(240,120,67,.18),transparent 36%),var(--bg);color:var(--text);font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
@@ -22,7 +28,7 @@
     .field{margin-bottom:13px}.field:last-child{margin-bottom:0}.repo-box{padding:12px;border-radius:12px;background:#0d131b;border:1px solid #293443}.repo-name{font-size:12px;font-weight:800;overflow-wrap:anywhere}.repo-branch{font-size:11px;color:var(--muted);margin-top:5px}.target-path{font:11px/1.5 ui-monospace,Consolas,monospace;color:#ffc29f;overflow-wrap:anywhere}.privacy{font-size:11px;line-height:1.5;color:#aab6c5;background:#101721;border:1px solid #2a3544;border-radius:12px;padding:11px;margin-top:13px}.privacy strong{color:#e9edf3}
     .actions{display:grid;gap:9px;margin-top:14px}.status{font-size:12px;min-height:20px;color:var(--muted);margin-top:11px;overflow-wrap:anywhere}.status.good{color:var(--green)}.status.error{color:var(--red)}.status.warn{color:var(--yellow)}.progress-track{height:8px;background:#2a3543;border-radius:999px;overflow:hidden;margin-top:14px}.progress-bar{height:100%;width:0;background:linear-gradient(90deg,#e96835,#ffb17a);transition:width .18s}.progress-meta{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:10px;margin-top:6px}.result{border:1px solid rgba(87,212,155,.3);background:rgba(87,212,155,.07);border-radius:12px;padding:12px;margin-top:12px;font-size:12px}.result strong{color:#9ceac4}.result a{display:inline-block;margin-top:6px}.hidden{display:none!important}
     .hf-card{margin:0 0 16px}.hf-fields{display:grid;grid-template-columns:1.3fr 1fr 110px;gap:12px}.hf-fields .field{min-width:0;margin:0}.hf-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.hf-actions-auto{display:grid;grid-template-columns:1fr 250px}.hf-actions-auto button{width:100%}.hf-meta{font-size:11px;color:#aab6c5;margin-top:12px;overflow-wrap:anywhere}select{width:100%;min-height:46px;border:1px solid #354153;border-radius:12px;background:#0d121a;padding:10px 12px;color:var(--text)}.hf-card code{color:#ffc29f;font-family:ui-monospace,Consolas,monospace}@media(max-width:850px){.hf-fields{grid-template-columns:1fr 1fr}}@media(max-width:560px){.hf-fields{grid-template-columns:1fr}.hf-actions,.hf-actions-auto{display:grid;grid-template-columns:1fr}.hf-actions button{width:100%}}
-    footer{margin-top:22px;padding-top:16px;border-top:1px solid rgba(255,255,255,.07);color:#798697;font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.device-blocked{max-width:720px;margin:10vh auto;padding:24px;border:1px solid #563d36;border-radius:20px;background:#171c25;text-align:center}.device-blocked h2{font-size:23px;margin-bottom:10px}.device-blocked p{color:var(--muted)}
+    footer{margin-top:22px;padding-top:16px;border-top:1px solid rgba(255,255,255,.07);color:#798697;font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.device-notice{max-width:980px;margin:16px 0;padding:14px 16px;border:1px solid rgba(240,120,67,.3);border-radius:16px;background:rgba(240,120,67,.07)}.device-notice h2{font-size:15px;margin:0 0 4px}.device-notice p{font-size:12px;color:var(--muted);margin:0}.device-notice .eyebrow{margin-bottom:5px}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--orange2);outline-offset:3px}@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
     @media(max-width:850px){.workspace{grid-template-columns:1fr}.steps{grid-template-columns:1fr}.step{padding:9px 12px}}@media(max-width:560px){.shell{padding:16px 12px 30px}header{align-items:flex-start;flex-direction:column}.intro{padding:24px 0 18px}.card{padding:15px}.dropzone{padding:23px 12px}.picker-actions{display:grid}.picker-actions button{width:100%}.summary{gap:6px}.metric strong{font-size:17px}}
   </style>
 </head>
@@ -31,22 +37,22 @@
     <header>
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="13" stroke="white" stroke-width="2"/><ellipse cx="20" cy="20" rx="18" ry="7" stroke="white" stroke-width="1.5" opacity=".8"/><circle cx="20" cy="20" r="4" fill="white"/></svg></div>
-        <div><div class="brand-name">PULSE <span style="color:#ffad76">LAPTOP TRAINER</span></div><div class="brand-sub">PULSE: Black Hole · DLSS v5 Astra</div></div>
+        <div><div class="brand-name">PULSE <span style="color:#ffad76">CLOUD TRAINER</span></div><div class="brand-sub">PULSE: Black Hole · research data intake</div></div>
       </div>
       <div class="status-pill"><span class="dot" id="deviceDot"></span><span id="deviceBadge">ПРОВЕРКА УСТРОЙСТВА</span></div>
     </header>
 
-    <div id="deviceBlocked" class="device-blocked hidden">
-      <div class="eyebrow">DESKTOP SESSION REQUIRED</div>
-      <h2>Загрузка доступна только с ноутбука</h2>
-      <p>Открой эту страницу в настольном браузере на ноутбуке. Загрузка с телефонов и планшетов здесь отключена.</p>
-    </div>
+    <section id="deviceNotice" class="device-notice hidden" role="status" aria-live="polite">
+      <div class="eyebrow">ADAPTIVE DEVICE MODE</div>
+      <h2 id="deviceNoticeTitle">Компактный режим</h2>
+      <p id="deviceNoticeText">Сайт автоматически ограничивает размер партии, чтобы не перегружать память устройства.</p>
+    </section>
 
     <main id="appRoot">
       <section class="intro">
         <div class="eyebrow">LOCAL DATA → ONE SAFE COMMIT</div>
-        <h1>Собирай обучающие данные двумя способами.</h1>
-        <p>Автоматически получай изображения из совместимых датасетов Hugging Face или добавляй собственные файлы с ноутбука. Перед публикацией PULSE проверит изображения, SHA-256 и дубликаты.</p>
+        <h1>Собирай, проверяй и отправляй изображения для PULSE.</h1>
+        <p>Загружай изображения из Hugging Face или выбирай файлы на устройстве. PULSE проверит формат, разрешение, SHA-256 и дубликаты, затем опубликует весь набор одним атомарным коммитом.</p>
       </section>
 
       <div class="steps" aria-label="Этапы загрузки">
@@ -73,7 +79,7 @@
         <div class="hf-meta" id="hfMeta">Датасет ещё не подключён.</div>
         <div class="progress-track"><div class="progress-bar" id="hfProgressBar"></div></div>
         <div class="progress-meta"><span id="hfProgressText">Ожидание</span><span id="hfProgressPercent">0%</span></div>
-        <div class="status" id="hfStatus" aria-live="polite">Введи ID датасета и нажми «Подключить датасет».</div>
+        <div class="status" id="hfStatus" aria-live="polite">Введи ID датасета и GitHub token, затем запусти автоматический сбор.</div>
       </section>
 
       <div class="workspace">
@@ -90,7 +96,7 @@
               <button class="primary" id="pickFilesBtn" type="button">Выбрать изображения</button>
               <button class="secondary" id="pickFolderBtn" type="button">Выбрать папку целиком</button>
             </div>
-            <div class="limits"><span class="limit">PNG · JPG · WEBP · BMP</span><span class="limit">до 8 MiB / файл</span><span class="limit">до 32 файлов за раз</span></div>
+            <div class="limits"><span class="limit">PNG · JPG · WEBP · BMP</span><span class="limit" id="fileSizeLimitLabel">до 8 MiB / файл</span><span class="limit" id="fileCountLimitLabel">до 32 файлов за раз</span></div>
           </div>
           <input id="fileInput" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp" multiple hidden>
           <input id="folderInput" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp" webkitdirectory directory multiple hidden>
