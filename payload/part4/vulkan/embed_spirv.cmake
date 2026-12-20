@@ -1,5 +1,9 @@
-if(NOT DEFINED INPUT_SPV OR NOT DEFINED OUTPUT_HEADER)
-    message(FATAL_ERROR "INPUT_SPV and OUTPUT_HEADER are required")
+if(NOT DEFINED INPUT_SPV OR NOT DEFINED OUTPUT_HEADER
+    OR NOT DEFINED SYMBOL_PREFIX OR NOT DEFINED SHADER_ID)
+    message(FATAL_ERROR "INPUT_SPV, OUTPUT_HEADER, SYMBOL_PREFIX and SHADER_ID are required")
+endif()
+if(NOT SYMBOL_PREFIX MATCHES "^[A-Za-z][A-Za-z0-9_]*$")
+    message(FATAL_ERROR "SYMBOL_PREFIX must be a C++ identifier prefix")
 endif()
 
 file(READ "${INPUT_SPV}" SPIRV_HEX HEX)
@@ -22,7 +26,7 @@ get_filename_component(OUTPUT_DIR "${OUTPUT_HEADER}" DIRECTORY)
 file(MAKE_DIRECTORY "${OUTPUT_DIR}")
 file(WRITE "${OUTPUT_HEADER}"
     "#pragma once\n#include <cstddef>\n#include <cstdint>\n"
-    "static constexpr uint32_t kPulseVectorAddSpv[] = {\n")
+    "static constexpr uint32_t k${SYMBOL_PREFIX}Spv[] = {\n")
 
 foreach(WORD_INDEX RANGE 0 ${SPIRV_LAST_WORD})
     math(EXPR BYTE_OFFSET "${WORD_INDEX} * 8")
@@ -37,5 +41,5 @@ foreach(WORD_INDEX RANGE 0 ${SPIRV_LAST_WORD})
 endforeach()
 
 file(APPEND "${OUTPUT_HEADER}"
-    "};\nstatic constexpr size_t kPulseVectorAddSpvByteSize = sizeof(kPulseVectorAddSpv);\n"
-    "static constexpr const char kPulseVectorAddShaderId[] = \"PULSE_VECTOR_ADD_COMPUTE_SHADER_V1\";\n")
+    "};\nstatic constexpr size_t k${SYMBOL_PREFIX}SpvByteSize = sizeof(k${SYMBOL_PREFIX}Spv);\n"
+    "static constexpr const char k${SYMBOL_PREFIX}ShaderId[] = \"${SHADER_ID}\";\n")
