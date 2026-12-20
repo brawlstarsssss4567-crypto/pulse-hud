@@ -18,6 +18,7 @@ The opt-in `train_pulse_sr.py --astra` mode retains the v4-compatible spatial gr
 - [RTX Neural Denoiser capture, audit and dataset completion protocol](RTX_NEURAL_DENOISER_DATASET.md)
 - `prepare_astra_temporal_video.py` builds a rights-aware sequence manifest and backward optical-flow sidecars from each licensed source video; it does not fabricate renderer ground-truth motion vectors or G-buffer guides.
 - `audit_temporal_rtx_readiness.py` is the fail-closed combined dataset gate: 1M temporal training pairs, 1M RTX training tiles, 100 independent test source videos/scenes, and verified split integrity. A passing data gate is not a trained-model or Android production sign-off.
+- `test_prepare_astra_temporal_video.py` covers forward/backward flow confidence bounds, out-of-frame rejection, licence attestation and source-ID path-traversal protection; the dedicated GitHub Actions workflow runs these tests.
 - Experimental temporal model: `astra_temporal_model.py` (current/previous LR frames, backward motion, confidence and depth/normal/albedo guides; no production weights or runtime integration yet).
 - `train_astra_temporal.py` supports low-VRAM gradient accumulation and activation checkpointing; temporal training requires its separately audited sequence dataset and is not trained by the still-image CPU smoke workflow.
 - Enable it with `--astra` on `train_pulse_sr.py`.
