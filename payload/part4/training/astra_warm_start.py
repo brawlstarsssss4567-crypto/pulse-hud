@@ -138,14 +138,6 @@ def warm_start_v4_to_astra(
     groups = int(target_config.get("groups", 0))
     blocks_per_group = int(target_config.get("blocks_per_group", 0))
     target_block_count = groups * blocks_per_group
-    source_block_indices = sorted({
-        round(index * (len({
-            int(key.split(".")[1])
-            for key in source
-            if key.startswith("body.") and key.split(".")[1].isdigit()
-        }) - 1) / max(1, target_block_count - 1))
-        for index in range(target_block_count)
-    })
     source_block_count = len({
         int(key.split(".")[1])
         for key in source
