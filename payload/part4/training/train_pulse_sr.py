@@ -500,7 +500,9 @@ def main() -> None:
             args.data / "val", training=False, max_images=args.max_validation_images, already_audited=True
         )
     train_index_tiles_used = int(getattr(train_data, "image_count", len(train_data)))
-    train_source_images_used = int(getattr(train_data, "source_group_count", train_index_tiles_used))
+    train_source_images_used = (
+        int(train_data.source_group_count) if args.index_db else None
+    )
     training_tiles_per_epoch = len(train_data)
     pin_memory = device.type == "cuda"
     loader_options: dict[str, object] = {

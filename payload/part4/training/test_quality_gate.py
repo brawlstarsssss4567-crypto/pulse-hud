@@ -42,6 +42,12 @@ class QualityGateTests(unittest.TestCase):
         self.assertAlmostEqual(result["ssim_gain"], 0.01)
         self.assertEqual(result["train_images"], MIN_TRAIN_IMAGES)
 
+    def test_lucid_tile_count_is_not_reported_as_original_source_photo_count(self):
+        result = assess_quality_gate(self.metrics(), "a" * 64, self.training())
+        self.assertEqual(result["training_source_type"], "lucid")
+        self.assertEqual(result["train_images"], MIN_TRAIN_IMAGES)
+        self.assertIsNone(result["train_source_images"])
+
     def test_blocks_absolute_psnr_below_35_db_target(self):
         metrics = self.metrics()
         metrics["pulse_global_psnr_db"] = 34.999

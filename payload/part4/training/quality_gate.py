@@ -82,7 +82,11 @@ def assess_quality_gate(
     if not isinstance(audit_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", audit_hash):
         raise ValueError("A valid dataset audit SHA-256 is required.")
 
-    train_unique = training.get("train_source_images_used", training.get("train_images_audited"))
+    train_unique = (
+        training.get("train_source_images_used")
+        if training.get("train_sample_unit") == "SOURCE_IMAGE_RANDOM_PATCH"
+        else training.get("train_images_audited")
+    )
     train_corpus_images = training.get("train_images_audited")
     train_files = training.get("train_images_used")
     train_tiles = training.get("train_index_tiles_used", train_files)
@@ -147,6 +151,7 @@ def assess_quality_gate(
         "minimum_p10_image_ssim_gain": MIN_P10_IMAGE_SSIM_GAIN,
         "maximum_significant_psnr_regression_fraction": MAX_SIGNIFICANT_PSNR_REGRESSION_FRACTION,
         "train_images": train_unique,
+        "train_source_images": train_unique if training_source_type == "streaming" else None,
         "train_corpus_images_audited": train_corpus_images,
         "train_files": train_files,
         "training_tiles": train_tiles,
