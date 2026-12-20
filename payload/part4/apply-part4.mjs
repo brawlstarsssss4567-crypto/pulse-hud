@@ -23,7 +23,10 @@ const replaceOnce = (content, search, replacement, label) => {
   return content.slice(0, first) + replacement + content.slice(first + search.length);
 };
 
-for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseGraphicsRuntimeCapabilityReport.java']) {
+await write('native/android/vulkan/CMakeLists.txt', await readPayload('vulkan/CMakeLists.txt'));
+await write('native/android/vulkan/pulse_vulkan_probe.cpp', await readPayload('vulkan/pulse_vulkan_probe.cpp'));
+
+for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseGraphicsRuntimeCapabilityReport.java', 'PulseGraphicsVulkanProbe.java', 'PulseGraphicsVulkanProbe.java']) {
   await write('native/android/' + name, await readPayload(name));
 }
 
@@ -69,6 +72,34 @@ try {
 `;
 await write('scripts/install-native.mjs', installer);
 
+// PULSE Vulkan probe: copy the JNI source into the Android app and enable its CMake target.
+installer += String.raw`
+const __pulseVulkanSourceDir = 'native/android/vulkan';
+const __pulseVulkanTargetDir = 'android/app/src/main/cpp';
+await __pulseFs.mkdir(__pulseVulkanTargetDir, { recursive: true });
+await __pulseFs.cp(__pulseVulkanSourceDir, __pulseVulkanTargetDir, { recursive: true, force: true });
+
+const __pulseIsKotlinGradle = __pulseGradlePath.endsWith('.kts');
+if (!__pulseGradle.includes('src/main/cpp/CMakeLists.txt')) {
+  const __pulseAndroidOpen = 'android {';
+  const __pulseAndroidIndex = __pulseGradle.indexOf(__pulseAndroidOpen);
+  if (__pulseAndroidIndex < 0) throw new Error('PULSE Vulkan: Android Gradle block is missing.');
+  const __pulseNativeAndroidBlock = __pulseIsKotlinGradle
+    ? '\n    ndkVersion = "27.2.12479018"\n    externalNativeBuild {\n        cmake {\n            path = file("src/main/cpp/CMakeLists.txt")\n            version = "3.22.1"\n        }\n    }\n'
+    : '\n    ndkVersion "27.2.12479018"\n    externalNativeBuild {\n        cmake {\n            path file("src/main/cpp/CMakeLists.txt")\n            version "3.22.1"\n        }\n    }\n';
+  const __pulseAndroidInsertAt = __pulseAndroidIndex + __pulseAndroidOpen.length;
+  __pulseGradle = __pulseGradle.slice(0, __pulseAndroidInsertAt) + __pulseNativeAndroidBlock + __pulseGradle.slice(__pulseAndroidInsertAt);
+  const __pulseDefaultOpen = 'defaultConfig {';
+  const __pulseDefaultIndex = __pulseGradle.indexOf(__pulseDefaultOpen);
+  if (__pulseDefaultIndex < 0) throw new Error('PULSE Vulkan: Android defaultConfig block is missing.');
+  const __pulseNativeDefaultBlock = __pulseIsKotlinGradle
+    ? '\n        externalNativeBuild {\n            cmake {\n                cppFlags += "-std=c++17"\n            }\n        }\n'
+    : '\n        externalNativeBuild {\n            cmake {\n                cppFlags "-std=c++17"\n            }\n        }\n';
+  const __pulseDefaultInsertAt = __pulseDefaultIndex + __pulseDefaultOpen.length;
+  __pulseGradle = __pulseGradle.slice(0, __pulseDefaultInsertAt) + __pulseNativeDefaultBlock + __pulseGradle.slice(__pulseDefaultInsertAt);
+  await __pulseFs.writeFile(__pulseGradlePath, __pulseGradle, 'utf8');
+}
+`;
 try {
   await cp(path.join(sourceRoot, 'models'), path.join(root, 'native/android/assets/pulse-models'), {
     recursive: true, force: true
@@ -82,7 +113,8 @@ controls = replaceOnce(controls, 'let gamingModeDirty = false;',
   `let gamingModeDirty = false;
 if (typeof window !== 'undefined') {
   window.PulseGraphicsNative = Object.freeze({
-    getCapabilities: () => native.getGraphicsCapabilities(),\n    getCapabilityReport: () => native.getGraphicsCapabilityReport(),
+    getCapabilities: () => native.getGraphicsCapabilities(),
+    getCapabilityReport: () => native.getGraphicsCapabilityReport(),
     getState: () => native.getGraphicsState(),
     setMode: options => native.setGraphicsMode(options),
     getModelState: () => native.getGraphicsModelState(),
