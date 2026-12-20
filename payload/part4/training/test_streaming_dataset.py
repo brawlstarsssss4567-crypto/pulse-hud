@@ -87,7 +87,7 @@ class StreamingDatasetTests(unittest.TestCase):
             extra.write_text(json.dumps({
                 "split": "train", "path": "new.png", "source_id": "photo-new",
                 "source_url": "https://example.org/new", "license": "CC0-1.0"
-            }) + "\\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8")
             second = build_index(root, index, extra, append=True)
             self.assertEqual(second["train_images"], 3)
             self.assertEqual(second["parent_index_fingerprint"], first["index_fingerprint"])
