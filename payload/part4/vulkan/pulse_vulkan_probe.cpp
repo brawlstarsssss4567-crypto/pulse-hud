@@ -181,6 +181,7 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
     result.deviceCount = physicalDeviceCount;
     result.status = "physical_device_queried";
     result.reason = "PHYSICAL_DEVICE_QUERY_COMPLETED";
+    result.rayStatus = "unavailable";
 
     uint32_t bestDeviceVersion = VK_API_VERSION_1_0;
     for (VkPhysicalDevice device : devices) {
