@@ -6,6 +6,7 @@
 
 #include <dlfcn.h>
 #include <cstdint>
+#include <iomanip>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -87,7 +88,8 @@ std::string toJson(const ProbeResult& result) {
         << "\"cpuReferenceValidationDurationNs\":" << result.imageCompute.cpuReferenceValidationDurationNs << ","
         << "\"gpuTimestampStatus\":\"" << result.imageCompute.gpuTimestampStatus << "\","
         << "\"gpuTimestampReason\":\"" << result.imageCompute.gpuTimestampReason << "\","
-        << "\"gpuTimestampDurationNs\":" << result.imageCompute.gpuTimestampDurationNs << ","
+        << "\"gpuTimestampDurationNs\":" << std::setprecision(17)
+        << result.imageCompute.gpuTimestampDurationNs << ","
         << "\"timestampValidBits\":" << result.imageCompute.timestampValidBits << ","
         << "\"timestampPeriodNs\":" << result.imageCompute.timestampPeriodNs
         << "},\"rayTracing\":{"
