@@ -6,14 +6,17 @@ import java.util.Map;
 public final class PulseModelManifestContract {
     public static final String V4_ARCHITECTURE = "PULSEReconstructionNet-x2";
     public static final String V5_ARCHITECTURE = "PULSEAstraSpatialReconstructionNet-x2";
+    public static final String V6_ARCHITECTURE = "PULSEV6SpatialNet-x2";
     public static final String LUCID_TILE = "LUCID_TILE";
+    public static final String LUCID_SOURCE_PHOTO = "LUCID_SOURCE_PHOTO";
     public static final String SOURCE_IMAGE_RANDOM_PATCH = "SOURCE_IMAGE_RANDOM_PATCH";
 
     private PulseModelManifestContract() { }
 
     public static boolean isSupportedArchitecture(String architecture, int version) {
         return (V4_ARCHITECTURE.equals(architecture) && version == 4)
-            || (V5_ARCHITECTURE.equals(architecture) && version == 5);
+            || (V5_ARCHITECTURE.equals(architecture) && version == 5)
+            || (V6_ARCHITECTURE.equals(architecture) && version == 6);
     }
 
     public static boolean isValidTrainingContract(
@@ -28,9 +31,10 @@ public final class PulseModelManifestContract {
         // Preserve the established LUCID tile contract.
         if (LUCID_TILE.equals(sampleUnit)) return true;
 
-        // Random source-image patches are accepted only from a fully audited,
-        // immutable, split-exclusive SQLite corpus with rights for both splits.
-        if (!SOURCE_IMAGE_RANDOM_PATCH.equals(sampleUnit)
+        // V6 uses one audited CC0 source photo per training sample. The SQLite
+        // source-image path uses the same strict scale, split and rights checks.
+        if ((!SOURCE_IMAGE_RANDOM_PATCH.equals(sampleUnit)
+                && !LUCID_SOURCE_PHOTO.equals(sampleUnit))
             || !sourceSplitVerified
             || corpusFingerprint == null
             || !corpusFingerprint.matches("[a-fA-F0-9]{64}")
