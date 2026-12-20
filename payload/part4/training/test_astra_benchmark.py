@@ -10,7 +10,8 @@ from astra_benchmark import (
 
 
 class AstraBenchmarkTests(unittest.TestCase):
-    def make_quality(self, psnr: float, *, names=("scene-a.png", "scene-b.png"), provenance=None):
+    def make_quality(self, psnr: float, *, names=("scene-a.png", "scene-b.png"), provenance=None,
+                     model="PULSEReconstructionNet-x2", architecture_version=4):
         rows = [
             {
                 "image": name,
@@ -25,8 +26,8 @@ class AstraBenchmarkTests(unittest.TestCase):
         ]
         return {
             "schema_version": 1,
-            "model": "PULSEReconstructionNet-x2",
-            "model_architecture_version": 4,
+            "model": model,
+            "model_architecture_version": architecture_version,
             "checkpoint_sha256": "a" * 64,
             "dataset_provenance": provenance or "LUCID held-out CC0 benchmark revision 123",
             "scale_factor": 2,
@@ -57,8 +58,8 @@ class AstraBenchmarkTests(unittest.TestCase):
     def compare(self, v4_psnr=30.0, v5_psnr=30.1, v4_speed=50.0, v5_speed=55.0,
                 v4_runtime=None, v5_runtime=None, v4_quality=None, v5_quality=None):
         return compare_v4_v5(
-            v4_quality or self.make_quality(v4_psnr),
-            v5_quality or self.make_quality(v5_psnr),
+            v4_quality or self.make_quality(v4_psnr, model="PULSEReconstructionNet-x2", architecture_version=4),
+            v5_quality or self.make_quality(v5_psnr, model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=5),
             v4_runtime or self.make_training(v4_speed),
             v5_runtime or self.make_training(v5_speed),
         )
@@ -110,13 +111,19 @@ class AstraBenchmarkTests(unittest.TestCase):
 
     def test_benchmark_scene_order_must_match(self):
         report_v4 = self.make_quality(30.0, names=("a.png", "b.png"))
-        report_v5 = self.make_quality(31.0, names=("b.png", "a.png"))
+        report_v5 = self.make_quality(
+            31.0, names=("b.png", "a.png"),
+            model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=5,
+        )
         with self.assertRaises(ValueError):
             self.compare(v4_quality=report_v4, v5_quality=report_v5)
 
     def test_benchmark_provenance_must_match(self):
         report_v4 = self.make_quality(30.0, provenance="Dataset revision A with CC0 licence")
-        report_v5 = self.make_quality(31.0, provenance="Dataset revision B with CC0 licence")
+        report_v5 = self.make_quality(
+            31.0, provenance="Dataset revision B with CC0 licence",
+            model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=5,
+        )
         with self.assertRaises(ValueError):
             self.compare(v4_quality=report_v4, v5_quality=report_v5)
 

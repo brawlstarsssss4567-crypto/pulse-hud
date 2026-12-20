@@ -105,3 +105,24 @@ A 20x throughput result does not mean 20x better image quality, and a 20x MSE re
 ## Test coverage
 
 The new tests cover deterministic phase boundaries, benchmark-profile invariance, validation-only ranking, bounded hard-example storage, replay interleaving, checkpoint restoration, dataset fingerprint protection, and invalid metric rejection. The repository workflow compiles the training modules and runs the complete training test suite.
+
+
+## Standalone v5 spatial training
+
+The v5 spatial backbone now has its own trainer; it no longer depends on the v4 trainer to produce spatial weights. It uses the same audited still-image SR dataset and x2 degradation path, with the Astra curriculum, Active Learning, EMA, AMP, gradient accumulation, optional activation checkpointing, and SQLite hard-example replay for indexed large corpora.
+
+Start with an already prepared, audited dataset and a short CPU smoke run:
+
+\`\`\`powershell
+python .\payload\part4\training\train_astra_spatial.py --data "D:\PULSE\lucid-dataset" --output "D:\PULSE\astra-v5-artifacts" --epochs 2 --batch-size 1 --gradient-accumulation-steps 2 --num-workers 0 --device cpu --dataset-provenance "Exact reviewed dataset source and CC0 licence provenance."
+\`\`\`
+
+For a compatible CUDA PyTorch environment, add --device cuda --amp --amp-dtype auto. On a 4GB GPU, keep batch size small and use gradient accumulation and activation checkpointing. The default v5 model is channels=48, groups=4, blocks-per-group=2, growth-channels=24; these are architecture capacity settings, not evidence of quality gain.
+
+The resulting best.pt is a v5 spatial checkpoint. training_metrics.json records its architecture configuration, dataset audit hash, device, precision, effective batch and measured samples/second. Evaluate on paired held-out HR/LR data with:
+
+\`\`\`powershell
+python .\payload\part4\training\evaluate_astra_spatial.py --checkpoint "D:\PULSE\astra-v5-artifacts\best.pt" --hr-dir "D:\PULSE\lucid-dataset\val" --lr-dir "D:\PULSE\lucid-dataset\benchmark\x2" --dataset-provenance "Exact same held-out CC0 benchmark provenance as training metrics." --output "D:\PULSE\astra-v5-artifacts\lucid_val_metrics.json"
+\`\`\`
+
+Then compare the v4 and v5 reports with astra_benchmark.py. The comparator expects distinct v4/v5 architecture names but requires identical benchmark provenance, scene list, scale factor and Android inference ABI.
