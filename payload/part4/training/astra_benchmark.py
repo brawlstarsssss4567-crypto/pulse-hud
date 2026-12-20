@@ -73,6 +73,9 @@ def _validate_quality_pair(v4: dict[str, Any], v5: dict[str, Any]) -> None:
         provenance = report.get("dataset_provenance")
         if not isinstance(provenance, str) or len(provenance.strip()) < 12:
             raise ValueError(f"{label} report is missing dataset provenance.")
+        pair_hash = report.get("benchmark_pairs_sha256")
+        if not isinstance(pair_hash, str) or len(pair_hash) != 64:
+            raise ValueError(f"{label} report is missing the paired benchmark content SHA-256.")
         _finite(report.get("pulse_global_psnr_db"), f"{label}.pulse_global_psnr_db")
         _finite(report.get("pulse_mean_ssim"), f"{label}.pulse_mean_ssim")
         scenes = _scene_names(report, label)
@@ -81,6 +84,8 @@ def _validate_quality_pair(v4: dict[str, Any], v5: dict[str, Any]) -> None:
 
     if v4["dataset_provenance"] != v5["dataset_provenance"]:
         raise ValueError("v4 and v5 quality reports must use the exact same benchmark provenance.")
+    if v4["benchmark_pairs_sha256"] != v5["benchmark_pairs_sha256"]:
+        raise ValueError("v4 and v5 quality reports must use byte-identical ordered HR/LR benchmark pairs.")
     if v4["scale_factor"] != v5["scale_factor"] or v4["inference_abi"] != v5["inference_abi"]:
         raise ValueError("v4 and v5 quality reports must use the same scale factor and inference ABI.")
     if v4["images_evaluated"] != v5["images_evaluated"]:
