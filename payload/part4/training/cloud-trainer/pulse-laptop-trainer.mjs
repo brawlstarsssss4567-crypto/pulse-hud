@@ -157,7 +157,7 @@ function makeRepositoryPath(file, sha256) {
   return "images/" + folders.concat(outputName).join("/");
 }
 
-async function inspectFile(file) {
+async function inspectFileOnMain(file) {
   const extension = String(file.name || "").split(".").pop().toLowerCase();
   if (!ALLOWED.has(extension)) throw new Error("Формат не поддерживается: " + file.name);
   if (file.size <= 0) throw new Error("Файл пустой: " + file.name);
@@ -188,6 +188,115 @@ async function inspectFile(file) {
   const sha256 = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
   return { file, width, height, sha256, path: makeRepositoryPath(file, sha256) };
 }
+
+const WORKER_UNAVAILABLE = "PULSE_WORKER_UNAVAILABLE";
+class ImageValidationPool {
+  constructor(size) {
+    this.queue = [];
+    this.workers = [];
+    this.nextId = 0;
+    this.failed = typeof Worker !== "function";
+    if (this.failed) return;
+    try {
+      for (let index = 0; index < size; index += 1) {
+        const worker = new Worker(new URL("./pulse-file-worker.mjs", import.meta.url), {
+          type: "module",
+          name: "PULSE image validator " + (index + 1)
+        });
+        const slot = { worker, busy: null };
+        worker.addEventListener("message", event => this.handleMessage(slot, event.data));
+        worker.addEventListener("error", () => this.disable());
+        worker.addEventListener("messageerror", () => this.disable());
+        this.workers.push(slot);
+      }
+    } catch (_) {
+      this.disable();
+    }
+  }
+
+  validate(file) {
+    if (this.failed || !this.workers.length) return inspectFileOnMain(file);
+    return new Promise((resolve, reject) => {
+      this.queue.push({ id: ++this.nextId, file, resolve, reject });
+      this.pump();
+    }).catch(error => {
+      if (error && error.code === WORKER_UNAVAILABLE) return inspectFileOnMain(file);
+      throw error;
+    });
+  }
+
+  pump() {
+    if (this.failed) return;
+    for (const slot of this.workers) {
+      if (slot.busy || !this.queue.length) continue;
+      const task = this.queue.shift();
+      slot.busy = task;
+      try {
+        slot.worker.postMessage({ id: task.id, file: task.file });
+      } catch (_) {
+        this.disable();
+        return;
+      }
+    }
+  }
+
+  handleMessage(slot, data) {
+    const task = slot.busy;
+    if (!task || !data || data.id !== task.id) return;
+    slot.busy = null;
+    if (data.ok && Number.isInteger(data.width) && Number.isInteger(data.height) &&
+        /^[a-f0-9]{64}$/i.test(String(data.sha256 || ""))) {
+      task.resolve({
+        file: task.file,
+        width: data.width,
+        height: data.height,
+        sha256: data.sha256.toLowerCase(),
+        path: makeRepositoryPath(task.file, data.sha256)
+      });
+    } else {
+      task.reject(new Error(data && data.error ? data.error : "Worker не вернул результат проверки."));
+    }
+    this.pump();
+  }
+
+  disable() {
+    if (this.failed) return;
+    this.failed = true;
+    const unavailable = () => {
+      const error = new Error("Фоновый поток проверки недоступен.");
+      error.code = WORKER_UNAVAILABLE;
+      return error;
+    };
+    for (const slot of this.workers) {
+      if (slot.busy) slot.busy.reject(unavailable());
+      slot.busy = null;
+      slot.worker.terminate();
+    }
+    this.workers = [];
+    for (const task of this.queue.splice(0)) task.reject(unavailable());
+  }
+}
+
+const imageValidationPool = new ImageValidationPool(VALIDATION_CONCURRENCY);
+
+function inspectCandidate(file) {
+  const prepared = file && file.pulsePrepared;
+  if (prepared && Number.isInteger(prepared.width) && Number.isInteger(prepared.height) &&
+      prepared.width >= 128 && prepared.height >= 128 &&
+      prepared.width <= 16384 && prepared.height <= 16384 &&
+      prepared.width * prepared.height <= MAX_PIXELS &&
+      /^[a-f0-9]{64}$/i.test(String(prepared.sha256 || ""))) {
+    return Promise.resolve({
+      file,
+      width: prepared.width,
+      height: prepared.height,
+      sha256: prepared.sha256.toLowerCase(),
+      path: makeRepositoryPath(file, prepared.sha256)
+    });
+  }
+  return imageValidationPool.validate(file);
+}
+
 async function addFiles(fileList, sourceProvider = { provider: "local", intake: "user_selected_local_files" }) {
   if (state.busy) return 0;
   const incoming = Array.from(fileList || []);
@@ -237,7 +346,7 @@ async function addFiles(fileList, sourceProvider = { provider: "local", intake: 
       while (cursor < candidates.length) {
         const index = cursor++;
         try {
-          inspected[index] = await inspectFile(candidates[index]);
+          inspected[index] = await inspectCandidate(candidates[index]);
         } catch (error) {
           inspected[index] = { error: error && error.message ? error.message : "Не удалось проверить файл." };
         }
