@@ -99,12 +99,14 @@ def assess_quality_gate(
         or train_corpus_images < train_unique
         or train_files < 0
         or train_tiles < 0
+        or train_tiles > train_files
+        or train_unique > train_tiles
         or epochs < 0
         or validation_unique < 0
     ):
         raise ValueError("Audited sample counts or epoch count are invalid.")
     if train_unique > train_files:
-        raise ValueError("Unique audited training tiles cannot exceed the number of files used.")
+        raise ValueError("Unique source photos and indexed tiles must fit within the recorded training draws.")
 
     # Preserve real measured image-quality deltas even when another gate (such
     # as training scale or validation coverage) prevents model signing.

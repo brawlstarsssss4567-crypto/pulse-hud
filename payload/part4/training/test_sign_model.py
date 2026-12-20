@@ -70,6 +70,7 @@ class SignModelPackageTests(unittest.TestCase):
                 "qualityGate": "PASS",
                 "trainingImagesUsed": 1_000_000,
                 "trainingSampleUnit": "LUCID_TILE",
+                "trainingFilesUsed": 1_000_000,
                 "trainingIndexedTilesUsed": 1_000_000,
                 "datasetAuditSha256": "b" * 64,
                 "trainingEpochs": 20,

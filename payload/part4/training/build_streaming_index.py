@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 from pathlib import Path, PurePosixPath
 
 from PIL import Image
@@ -49,9 +50,10 @@ def build_index(
     index_path: Path,
     provenance_jsonl: Path,
     *,
-    commit_every: int = 1000,
+    commit_every: int = 10000,
     append: bool = False,
 ) -> dict:
+    started_at = time.perf_counter()
     data_root = data_root.resolve()
     index_path = index_path.resolve()
     provenance_jsonl = provenance_jsonl.resolve()
@@ -294,9 +296,12 @@ def build_index(
         connection.execute("CREATE INDEX IF NOT EXISTS images_source_id_idx ON images(source_id)")
         connection.commit()
         connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        elapsed_seconds = max(time.perf_counter() - started_at, 1e-9)
         report = {
             "schema_version": SCHEMA_VERSION,
             "data_root": str(data_root),
+            "indexing_duration_seconds": round(elapsed_seconds, 3),
+            "new_images_indexed_per_second": round(processed_total / elapsed_seconds, 3),
             "index_path": str(index_path),
             "train_images": counts["train"],
             "validation_images": counts["val"],
@@ -323,7 +328,7 @@ def main() -> None:
     parser.add_argument("--data-root", type=Path, required=True, help="Contains train/, val/ and optionally test/")
     parser.add_argument("--index", type=Path, required=True, help="Output SQLite database path")
     parser.add_argument("--provenance-jsonl", type=Path, required=True, help="One rights/source record per image path")
-    parser.add_argument("--commit-every", type=int, default=1000)
+    parser.add_argument("--commit-every", type=int, default=10000)
     parser.add_argument("--append", action="store_true", help="Incrementally add new licensed images to an existing index.")
     args = parser.parse_args()
     if args.commit_every < 1:
