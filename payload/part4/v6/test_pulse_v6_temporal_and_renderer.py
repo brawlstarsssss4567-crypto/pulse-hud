@@ -11,7 +11,7 @@ from train_pulse_framegen import VideoFrameTriplets, audit_video_sources
 from evaluate_pulse_v6_temporal import evaluate
 from pulse_v6_reference_renderer import render_reference_datasets
 from pulse_v6_temporal_model import PULSEV6TemporalReconstructionNet
-from train_pulse_v6_temporal import run_training
+from train_pulse_v6_temporal import load_spatial_checkpoint, run_training
 
 
 class PULSEV6TemporalAndRendererTests(unittest.TestCase):
@@ -67,6 +67,18 @@ class PULSEV6TemporalAndRendererTests(unittest.TestCase):
             expected = model.spatial_model(current)
             actual = model(current, previous, flow, confidence, guides)
         self.assertTrue(torch.equal(expected, actual))
+
+    def test_temporal_backbone_loads_compatible_vision_checkpoint(self):
+        torch.manual_seed(19)
+        with tempfile.TemporaryDirectory() as temp:
+            checkpoint = Path(temp) / "vision-best.pt"
+            source_model = PULSEV6TemporalReconstructionNet(**self.model_config())
+            torch.save(source_model.spatial_model.state_dict(), checkpoint)
+            target_model = PULSEV6TemporalReconstructionNet(**self.model_config())
+            digest = load_spatial_checkpoint(target_model, checkpoint)
+            self.assertEqual(len(digest), 64)
+            for key, value in source_model.spatial_model.state_dict().items():
+                self.assertTrue(torch.equal(value, target_model.spatial_model.state_dict()[key]))
 
     def test_v6_temporal_one_epoch_cpu_train_and_independent_test(self):
         torch.set_num_threads(1)
