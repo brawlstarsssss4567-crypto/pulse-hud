@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import random
+import time
 from copy import deepcopy
 from contextlib import nullcontext
 from pathlib import Path
@@ -22,6 +23,11 @@ from active_learning_sampler import ActiveLearningReplaySampler
 from audit_dataset import audit_dataset
 from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
 from recursive_learning import append_experiment
+from streaming_dataset import (
+    BoundedShuffleSampler,
+    SQLiteImagePatchDataset,
+    audit_streaming_index,
+)
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
@@ -396,6 +402,10 @@ def main() -> None:
     )
     parser.add_argument("--max-train-images", type=int, default=0)
     parser.add_argument("--max-validation-images", type=int, default=0)
+    parser.add_argument("--index-db", type=Path, default=None, help="Use a prebuilt SQLite streaming index instead of scanning all image paths into RAM.")
+    parser.add_argument("--patches-per-image", type=int, default=1, help="Virtual random crops generated from each source image per epoch.")
+    parser.add_argument("--shuffle-buffer-size", type=int, default=65536, help="Bounded shuffle memory in samples; used with --index-db.")
+    parser.add_argument("--prefetch-factor", type=int, default=4, help="Batches prefetched per worker process.")
     parser.add_argument(
         "--active-learning-replay-fraction", type=float, default=0.10,
         help="Extra hard-tile replay per epoch as a fraction of the training set; 0 disables replay.",
@@ -436,6 +446,9 @@ def main() -> None:
         or not 0.0 <= args.active_learning_ema_decay < 1.0
         or not 0.0 < args.active_learning_difficulty_power <= 4.0
         or args.num_workers < 0
+        or args.patches_per_image < 1
+        or args.shuffle_buffer_size < 1
+        or args.prefetch_factor < 1
         or args.log_every_steps < 1
     ):
         parser.error("epochs/batch-size/learning-rate must be positive; EMA decay must be in [0,1); loss weights, image caps and workers cannot be negative")
@@ -457,24 +470,35 @@ def main() -> None:
         memory_format = torch.contiguous_format
 
     args.output.mkdir(parents=True, exist_ok=True)
-    audit = audit_dataset(args.data, args.dataset_provenance)
+    audit = audit_streaming_index(args.index_db) if args.index_db else audit_dataset(args.data, args.dataset_provenance)
     audit_path = args.output / "dataset_audit.json"
     audit_payload = json.dumps(audit, ensure_ascii=False, indent=2) + "\n"
     audit_hash = hashlib.sha256(audit_payload.encode("utf-8")).hexdigest()
 
     ingestion_path = args.data / "lucid_ingestion.json"
-    sample_unit = "IMAGE_FILE"
-    if ingestion_path.is_file():
+    sample_unit = "SOURCE_IMAGE_RANDOM_PATCH" if args.index_db else "IMAGE_FILE"
+    if not args.index_db and ingestion_path.is_file():
         ingestion = json.loads(ingestion_path.read_text(encoding="utf-8"))
         sample_unit = str(ingestion.get("training", {}).get("sample_unit", "LUCID_TILE"))
 
-    train_data = HighResolutionPatches(
-        args.data / "train", training=True, max_images=args.max_train_images,
-        already_audited=True, return_index=True
-    )
-    val_data = HighResolutionPatches(
-        args.data / "val", training=False, max_images=args.max_validation_images, already_audited=True
-    )
+    if args.index_db:
+        train_data = SQLiteImagePatchDataset(
+            args.data, args.index_db, "train", patch_size=128,
+            patches_per_image=args.patches_per_image, max_images=args.max_train_images,
+            return_index=True,
+        )
+        val_data = SQLiteImagePatchDataset(
+            args.data, args.index_db, "val", patch_size=128,
+            max_images=args.max_validation_images,
+        )
+    else:
+        train_data = HighResolutionPatches(
+            args.data / "train", training=True, max_images=args.max_train_images,
+            already_audited=True, return_index=True
+        )
+        val_data = HighResolutionPatches(
+            args.data / "val", training=False, max_images=args.max_validation_images, already_audited=True
+        )
     pin_memory = device.type == "cuda"
     loader_options: dict[str, object] = {
         "batch_size": args.batch_size,
@@ -483,17 +507,23 @@ def main() -> None:
     }
     if args.num_workers:
         loader_options["persistent_workers"] = True
-        loader_options["prefetch_factor"] = 2
+        loader_options["prefetch_factor"] = args.prefetch_factor
     train_generator = torch.Generator()
     train_generator.manual_seed(args.seed)
-    train_sampler = ActiveLearningReplaySampler(
-        len(train_data),
-        replay_fraction=args.active_learning_replay_fraction,
-        warmup_epochs=args.active_learning_warmup_epochs,
-        ema_decay=args.active_learning_ema_decay,
-        difficulty_power=args.active_learning_difficulty_power,
-        generator=train_generator,
-    )
+    if args.index_db:
+        # Avoid randperm(N), per-tile priority tensors and replay arrays at 13M scale.
+        train_sampler = BoundedShuffleSampler(
+            len(train_data), buffer_size=args.shuffle_buffer_size, seed=args.seed
+        )
+    else:
+        train_sampler = ActiveLearningReplaySampler(
+            len(train_data),
+            replay_fraction=args.active_learning_replay_fraction,
+            warmup_epochs=args.active_learning_warmup_epochs,
+            ema_decay=args.active_learning_ema_decay,
+            difficulty_power=args.active_learning_difficulty_power,
+            generator=train_generator,
+        )
     train_loader = DataLoader(
         train_data,
         sampler=train_sampler,
@@ -555,24 +585,21 @@ def main() -> None:
                     "Resume checkpoint belongs to a different dataset. Only an audited append-only extension "
                     "with unchanged validation images can be resumed."
                 )
-        saved_active_config = saved.get("active_learning_config")
-        if saved_active_config is not None and saved_active_config != train_sampler.config:
+        saved_sampling_config = saved.get("sampling_config", saved.get("active_learning_config"))
+        if saved_sampling_config is not None and saved_sampling_config != train_sampler.config:
             parser.error(
-                "Resume must preserve active-learning configuration "
-                f"({saved_active_config}); requested {train_sampler.config}."
+                "Resume must preserve sampler configuration "
+                f"({saved_sampling_config}); requested {train_sampler.config}."
             )
-        saved_sampler_state = saved.get("active_learning_sampler_state")
+        saved_sampler_state = saved.get("train_sampler_state", saved.get("active_learning_sampler_state"))
         if saved_sampler_state is not None and not dataset_extended:
             try:
                 train_sampler.load_state_dict(saved_sampler_state)
             except (TypeError, ValueError) as error:
-                parser.error(f"Cannot restore active-learning sampler: {error}")
+                parser.error(f"Cannot restore training sampler: {error}")
         elif saved_sampler_state is not None and dataset_extended:
-            # Appended shards can change sorted tile indices. Keep the model and
-            # optimizer resume chain, but re-learn tile priorities on the new corpus.
             print(
-                "Dataset extension detected: resetting active-learning tile scores "
-                "because the appended corpus may have changed sample indices.",
+                "Dataset extension detected: resetting sampler state because the appended corpus may change sample indices.",
                 flush=True,
             )
         model.load_state_dict(saved["model_state_dict"], strict=True)
@@ -647,8 +674,10 @@ def main() -> None:
     for epoch in range(start_epoch, args.epochs + 1):
         train_sampler.set_epoch(epoch)
         model.train()
-        epoch_error_sum = torch.zeros(len(train_data), dtype=torch.float32, device=device)
-        epoch_error_count = torch.zeros(len(train_data), dtype=torch.float32, device=device)
+        track_tile_difficulty = isinstance(train_sampler, ActiveLearningReplaySampler)
+        epoch_error_sum = torch.zeros(len(train_data), dtype=torch.float32, device=device) if track_tile_difficulty else None
+        epoch_error_count = torch.zeros(len(train_data), dtype=torch.float32, device=device) if track_tile_difficulty else None
+        epoch_started = time.perf_counter()
         train_total = 0.0
         mse_total = 0.0
         samples_seen = 0
@@ -693,8 +722,9 @@ def main() -> None:
                 # Only advance EMA when the live optimizer step was accepted.
                 if scaler.get_scale() >= scale_before_step:
                     update_ema(ema_model, model, args.ema_decay)
-            epoch_error_sum.index_add_(0, sample_indices, per_sample_mse.detach())
-            epoch_error_count.index_add_(0, sample_indices, torch.ones_like(per_sample_mse))
+            if track_tile_difficulty:
+                epoch_error_sum.index_add_(0, sample_indices, per_sample_mse.detach())
+                epoch_error_count.index_add_(0, sample_indices, torch.ones_like(per_sample_mse))
             train_total += float(loss.detach().item()) * batch_samples
             mse_total += float(mse.detach().item()) * batch_samples
             samples_seen += batch_samples
@@ -708,15 +738,23 @@ def main() -> None:
                             "loss": train_total / max(1, samples_seen),
                             "mse": mse_total / max(1, samples_seen),
                             "learning_rate": optimizer.param_groups[0]["lr"],
+                            "samples_per_second": samples_seen / max(time.perf_counter() - epoch_started, 1e-9),
                         }
                     ),
                     flush=True,
                 )
 
-        observed_indices = torch.nonzero(epoch_error_count > 0, as_tuple=False).flatten()
-        if observed_indices.numel():
-            observed_errors = epoch_error_sum[observed_indices] / epoch_error_count[observed_indices]
-            train_sampler.update(observed_indices.detach().cpu(), observed_errors.detach().cpu())
+        if track_tile_difficulty:
+            observed_indices = torch.nonzero(epoch_error_count > 0, as_tuple=False).flatten()
+            if observed_indices.numel():
+                observed_errors = epoch_error_sum[observed_indices] / epoch_error_count[observed_indices]
+                train_sampler.update(observed_indices.detach().cpu(), observed_errors.detach().cpu())
+            active_observed = int(train_sampler.observed.sum().item())
+            active_coverage = float(train_sampler.observed.float().mean().item())
+        else:
+            active_observed = 0
+            active_coverage = 0.0
+        epoch_duration = time.perf_counter() - epoch_started
         sampling_stats = dict(train_sampler.last_epoch_stats)
         raw_val_l1, raw_val_psnr = validate(model, val_loader, device, memory_format)
         ema_val_l1, ema_val_psnr = validate(ema_model, val_loader, device, memory_format)
@@ -741,9 +779,12 @@ def main() -> None:
             "validation_l1": val_l1,
             "validation_psnr_db": val_psnr,
             "training_draws": samples_seen,
+            "epoch_duration_seconds": epoch_duration,
+            "training_samples_per_second": samples_seen / max(epoch_duration, 1e-9),
+            "sampling_strategy": train_sampler.config.get("strategy", "active_learning_replay"),
             "active_learning_replay_draws": int(sampling_stats.get("replay_draw_count", 0)),
-            "active_learning_observed_tiles": int(train_sampler.observed.sum().item()),
-            "active_learning_coverage_fraction": float(train_sampler.observed.float().mean().item()),
+            "active_learning_observed_tiles": active_observed,
+            "active_learning_coverage_fraction": active_coverage,
             "active_learning_replay_enabled": bool(sampling_stats.get("replay_enabled", False)),
         }
         history.append(row)
@@ -778,8 +819,10 @@ def main() -> None:
             "best_validation_psnr_db": best_psnr,
             "history": history,
             "dataset_audit_sha256": audit_hash,
-            "active_learning_config": train_sampler.config,
-            "active_learning_sampler_state": train_sampler.state_dict(),
+            "active_learning_config": train_sampler.config if track_tile_difficulty else None,
+            "active_learning_sampler_state": train_sampler.state_dict() if track_tile_difficulty else None,
+            "sampling_config": train_sampler.config,
+            "train_sampler_state": train_sampler.state_dict(),
             "train_images_audited": audit["train_images"],
             "validation_content_sha256": audit["validation_content_sha256"],
             "python_rng_state": random.getstate(),
@@ -816,7 +859,9 @@ def main() -> None:
             "degradation_profile": args.degradation_profile,
             "loss_profile": args.loss_profile,
             "ema_decay": args.ema_decay,
-            "active_learning_config": train_sampler.config,
+            "active_learning_config": train_sampler.config if track_tile_difficulty else None,
+            "sampling_config": train_sampler.config,
+            "sampling_strategy": train_sampler.config.get("strategy", "active_learning_replay"),
             "active_learning_last_epoch": sampling_stats,
             "best_validation_model": best_model_source,
         }
@@ -855,7 +900,9 @@ def main() -> None:
         "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
         "gradient_checkpointing": args.gradient_checkpointing,
         "ema_decay": args.ema_decay,
-        "active_learning_config": train_sampler.config,
+        "active_learning_config": train_sampler.config if isinstance(train_sampler, ActiveLearningReplaySampler) else None,
+        "sampling_config": train_sampler.config,
+        "sampling_strategy": train_sampler.config.get("strategy", "active_learning_replay"),
         "active_learning_last_epoch": dict(train_sampler.last_epoch_stats),
         "best_validation_model": best_model_source,
     }
