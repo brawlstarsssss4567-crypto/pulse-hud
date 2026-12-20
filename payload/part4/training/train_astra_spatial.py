@@ -169,6 +169,8 @@ def run_training(
     dataset_provenance: str = "",
     resume: Path | None = None,
     extend_schedule: bool = False,
+    warm_start_checkpoint: Path | None = None,
+    warm_start_metrics: Path | None = None,
     model: PULSEAstraSpatialReconstructionNet | None = None,
 ) -> dict[str, Any]:
     """Run a bounded-memory v5 still-image training experiment."""
@@ -192,6 +194,10 @@ def run_training(
         raise ValueError("dataset_provenance must identify sources and image rights.")
     if extend_schedule and resume is None:
         raise ValueError("extend_schedule requires a resume checkpoint.")
+    if (warm_start_checkpoint is None) != (warm_start_metrics is None):
+        raise ValueError("V4 warm-start requires both --warm-start and --warm-start-metrics.")
+    if warm_start_checkpoint is not None and resume is not None:
+        raise ValueError("V4 warm-start and Astra resume are mutually exclusive.")
 
     random.seed(seed)
     np.random.seed(seed)
@@ -293,6 +299,17 @@ def run_training(
 
     model = model or PULSEAstraSpatialReconstructionNet()
     architecture_config = _architecture_config(model)
+    warm_start_report = None
+    if warm_start_checkpoint is not None and warm_start_metrics is not None:
+        from astra_warm_start import warm_start_v4_to_astra
+
+        warm_start_report = warm_start_v4_to_astra(
+            model,
+            warm_start_checkpoint,
+            warm_start_metrics,
+            expected_train_content_sha256=str(audit.get("train_content_sha256", "")),
+            expected_validation_content_sha256=str(audit.get("validation_content_sha256", "")),
+        )
     model = model.to(device)
     model.set_gradient_checkpointing(gradient_checkpointing)
     if device.type == "cuda":
@@ -368,6 +385,7 @@ def run_training(
             raise ValueError("Astra spatial resume requires the exact same training configuration.")
         model.load_state_dict(saved["model_state_dict"], strict=True)
         ema_model.load_state_dict(saved["ema_model_state_dict"], strict=True)
+        warm_start_report = saved.get("warm_start_report")
         optimizer.load_state_dict(saved["optimizer_state_dict"])
         if schedule_extended:
             continuation_lrs = [float(group["lr"]) for group in optimizer.param_groups]
@@ -553,6 +571,7 @@ def run_training(
                 "schema_version": 1,
                 "architecture_version": ASTRA_SPATIAL_ARCHITECTURE_VERSION,
                 "architecture_config": architecture_config,
+                "warm_start_report": warm_start_report,
                 "training_config": training_config,
                 "dataset_audit_sha256": audit_hash,
                 "index_fingerprint": index_fingerprint,
@@ -619,6 +638,7 @@ def run_training(
             "prefetch_factor": prefetch_factor if num_workers else None,
             "training_config": training_config,
             "architecture_config": architecture_config,
+            "warm_start": warm_start_report,
             "loss_profile": loss_profile,
             "degradation_profile": degradation_profile,
             "ema_decay": ema_decay,
@@ -686,6 +706,8 @@ def main() -> None:
     parser.add_argument("--dataset-provenance", required=True)
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--extend-schedule", action="store_true")
+    parser.add_argument("--warm-start", type=Path, help="Audited PULSE V4 checkpoint for one-time V5 Astra initialization.")
+    parser.add_argument("--warm-start-metrics", type=Path, help="V4 training_metrics.json proving architecture and dataset fingerprints.")
     args = parser.parse_args()
     metrics = run_training(
         args.data, args.output, epochs=args.epochs, batch_size=args.batch_size,
@@ -705,6 +727,8 @@ def main() -> None:
         active_learning_ema_decay=args.active_learning_ema_decay, seed=args.seed,
         dataset_provenance=args.dataset_provenance, resume=args.resume,
         extend_schedule=args.extend_schedule,
+        warm_start_checkpoint=args.warm_start,
+        warm_start_metrics=args.warm_start_metrics,
     )
     print(json.dumps({key: value for key, value in metrics.items() if key != "history"}, ensure_ascii=False, indent=2))
 
