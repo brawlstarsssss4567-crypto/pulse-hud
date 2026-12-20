@@ -57,8 +57,15 @@ def _validate_quality_pair(v4: dict[str, Any], v5: dict[str, Any]) -> None:
     for label, report in (("v4", v4), ("v5", v5)):
         if not isinstance(report, dict):
             raise ValueError(f"{label} quality report must be a JSON object.")
-        if report.get("model") != "PULSEReconstructionNet-x2" or report.get("scale_factor") != 2:
-            raise ValueError(f"{label} report is not for the supported PULSE x2 reconstruction model.")
+        expected_model = (
+            "PULSEReconstructionNet-x2"
+            if label == "v4" else "PULSEAstraSpatialReconstructionNet-x2"
+        )
+        expected_version = 4 if label == "v4" else 5
+        if report.get("model") != expected_model or report.get("scale_factor") != 2:
+            raise ValueError(f"{label} report is not for the expected PULSE x2 reconstruction model.")
+        if report.get("model_architecture_version") != expected_version:
+            raise ValueError(f"{label} report has an unexpected model architecture version.")
         if report.get("inference_abi") != "PULSE_ANDROID_X2_TILE_64X64" or report.get("tile_size") != 64:
             raise ValueError(f"{label} report does not use the fixed Android x2 inference ABI.")
         if not isinstance(report.get("checkpoint_sha256"), str) or len(report["checkpoint_sha256"]) != 64:
@@ -74,8 +81,8 @@ def _validate_quality_pair(v4: dict[str, Any], v5: dict[str, Any]) -> None:
 
     if v4["dataset_provenance"] != v5["dataset_provenance"]:
         raise ValueError("v4 and v5 quality reports must use the exact same benchmark provenance.")
-    if v4["model"] != v5["model"] or v4["inference_abi"] != v5["inference_abi"]:
-        raise ValueError("v4 and v5 quality reports must use the same model ABI.")
+    if v4["scale_factor"] != v5["scale_factor"] or v4["inference_abi"] != v5["inference_abi"]:
+        raise ValueError("v4 and v5 quality reports must use the same scale factor and inference ABI.")
     if v4["images_evaluated"] != v5["images_evaluated"]:
         raise ValueError("v4 and v5 reports must evaluate the same number of scenes.")
     if _scene_names(v4, "v4") != _scene_names(v5, "v5"):
