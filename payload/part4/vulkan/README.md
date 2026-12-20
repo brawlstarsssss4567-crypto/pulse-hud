@@ -55,6 +55,8 @@ A second shader, `pulse_image_transform.comp`, runs on a 16×16 `VK_FORMAT_R8G8B
 
 The capability probe queries `optimalTilingFeatures` for storage-image, transfer-source and transfer-destination bits on the selected physical device. The native runner refuses to allocate the optimal-tiling images unless all three are present. It then uses host-visible upload/readback staging buffers, explicit image-layout transitions and barriers, one bounded fence wait, non-coherent cache maintenance where necessary, and byte-for-byte CPU parity. The capability report records dispatch/readback state, pixels validated, staging/image allocation sizes and host/CPU durations. See [the image compute contract](../../../docs/foundation/PULSE-IMAGE-COMPUTE-CONTRACT.md).
 
+When the selected queue supports compute timestamps, the device reports a positive timestamp period, and all query entry points are available, the runner optionally wraps the image dispatch with two VK_QUERY_TYPE_TIMESTAMP queries at VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT. After the fence completes, it applies the queue family's timestamp-valid-bit mask to the 64-bit delta and converts ticks to nanoseconds. Lack of timestamp support does not block compute; the report returns a typed not_available, unsupported, pending, measured, below_resolution or failed state. The measured interval is GPU time around this tiny dispatch, not a frame-time or neural-inference benchmark.
+
 ## Safety, synchronization and resource lifetime
 
 - The bridge runs on a dedicated worker thread; shader compilation happens at build time.
@@ -78,8 +80,8 @@ cmake -S payload/part4/vulkan -B build-vulkan \
 cmake --build build-vulkan --parallel
 ```
 
-CI builds the vector and image compute paths for `arm64-v8a`, `armeabi-v7a` and `x86_64`, verifies both generated SPIR-V modules/headers, runs the CPU vector/image reference tests, validates the capability-report contracts and compiles the Java bridge against Android API 34. These are compile and contract checks; they do not execute either shader on a physical Android GPU.
+CI builds the vector and image compute paths for `arm64-v8a`, `armeabi-v7a` and `x86_64`, verifies both generated SPIR-V modules/headers, runs the CPU vector/image reference tests, validates the capability-report contracts and compiles the Java bridge against Android API 34. These are compile and contract checks; they do not execute either shader on a physical Android GPU. CI also checks that optional timestamp queries are wired through the native probe and runtime report; this still is not device execution.
 
 ## What remains unproven
 
-No physical-device dispatch/readback, GPU timestamp query, memory bandwidth, power draw, thermal impact, multi-frame scheduling, model inference or renderer integration has yet been measured. The current submit-to-fence duration is a host wall-clock interval, not GPU execution time. Those are separate gates in the compute-runtime roadmap.
+No physical-device dispatch/readback or timestamp-query execution, memory bandwidth, power draw, thermal impact, multi-frame scheduling, model inference or renderer integration has yet been measured. The current submit-to-fence duration remains a host wall-clock interval, distinct from the optional GPU timestamp interval. These are separate gates in the compute-runtime roadmap.
