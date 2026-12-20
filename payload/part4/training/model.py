@@ -1,4 +1,4 @@
-"""PULSE x2 v4: frequency-conditioned, scale-pyramid residual reconstruction."""
+"""PULSE x2 v5: unified frequency, dense, cross-scale and pyramid reconstruction."""
 from __future__ import annotations
 
 import torch
@@ -6,7 +6,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
-MODEL_ARCHITECTURE_VERSION = 4
+MODEL_ARCHITECTURE_VERSION = 5
 
 
 class FixedFrequencyFeatures(nn.Module):
@@ -111,6 +111,40 @@ class ChannelAttention(nn.Module):
         return value * (2.0 * torch.sigmoid(logits))
 
 
+class CrossScaleDetailFusion(nn.Module):
+    """Fuse explicit high-frequency cues back into the learned feature trunk."""
+
+    def __init__(self, channels: int = 48) -> None:
+        super().__init__()
+        if channels < 8:
+            raise ValueError("channels must be >= 8")
+        hidden = max(4, channels // 8)
+        self.detail_projection = nn.Sequential(
+            nn.Conv2d(9, channels, kernel_size=1),
+            nn.LeakyReLU(negative_slope=0.1, inplace=False),
+            nn.Conv2d(channels, channels, kernel_size=3, padding=1, groups=channels),
+            nn.Conv2d(channels, channels, kernel_size=1),
+        )
+        self.gate = nn.Sequential(
+            nn.AdaptiveAvgPool2d(1),
+            nn.Conv2d(channels, hidden, kernel_size=1),
+            nn.LeakyReLU(negative_slope=0.1, inplace=False),
+            nn.Conv2d(hidden, channels, kernel_size=1),
+        )
+        # 2 * sigmoid(0) == 1: the detail path starts neutrally gated.
+        nn.init.zeros_(self.gate[-1].weight)
+        nn.init.zeros_(self.gate[-1].bias)
+
+    def forward(self, features: torch.Tensor, frequency_cues: torch.Tensor) -> torch.Tensor:
+        if frequency_cues.ndim != 4 or frequency_cues.shape[1] != 9:
+            raise ValueError("Expected nine Sobel/Laplacian frequency cue channels.")
+        if features.shape[0] != frequency_cues.shape[0] or features.shape[-2:] != frequency_cues.shape[-2:]:
+            raise ValueError("Feature and frequency cue shapes must align.")
+        detail = self.detail_projection(frequency_cues)
+        gate = 2.0 * torch.sigmoid(self.gate(features))
+        return features + 0.1 * gate * detail
+
+
 class PyramidContextBlock(nn.Module):
     """Fuse local detail with half-, quarter- and whole-image context."""
 
@@ -171,7 +205,7 @@ class PULSEReconstructionNet(nn.Module):
     Internally, fixed Sobel/Laplacian features provide explicit detail cues;
     residual-dense blocks learn local texture and a half/quarter/global pyramid
     restores broader context. The zero-initialized residual head keeps exact
-    bicubic identity at initialization, so v4 cannot inject random detail.
+    bicubic identity at initialization, so v5 cannot inject random detail. The unified trunk combines dense local learning, frequency cues, cross-scale detail fusion, pyramid context and channel attention.
     """
 
     def __init__(
@@ -195,6 +229,7 @@ class PULSEReconstructionNet(nn.Module):
             ResidualDenseBlock(channels, growth_channels) for _ in range(blocks)
         )
         self.feature_fusion = nn.Conv2d(channels * 4, channels, 1)
+        self.cross_scale_detail = CrossScaleDetailFusion(channels)
         self.context = PyramidContextBlock(channels)
         self.body_tail = nn.Conv2d(channels, channels, 3, padding=1)
         self.upsample = nn.Sequential(
@@ -246,6 +281,7 @@ class PULSEReconstructionNet(nn.Module):
                 stage_features.append(features)
 
         fused = self.feature_fusion(torch.cat(stage_features, dim=1))
+        fused = self.cross_scale_detail(fused, frequency_input[:, 3:, :, :])
         fused = self.context(fused)
         features = shallow_features + self.body_tail(fused)
         features = self.upsample(features)
