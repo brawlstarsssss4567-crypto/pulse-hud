@@ -86,6 +86,7 @@ class QualityGateTests(unittest.TestCase):
         training.update({
             "train_images_audited": MIN_TRAIN_IMAGES,
             "train_source_images_used": MIN_TRAIN_IMAGES,
+            "train_index_tiles_used": MIN_TRAIN_IMAGES,
             "train_images_used": MIN_TRAIN_IMAGES,
             "train_sample_unit": "SOURCE_IMAGE_RANDOM_PATCH",
             "dataset_provenance": "SQLite streaming corpus; per-image rights and source IDs verified.",
@@ -106,11 +107,22 @@ class QualityGateTests(unittest.TestCase):
         training = self.streaming_training()
         training["train_images_audited"] = 1000
         training["train_source_images_used"] = 1000
+        training["train_index_tiles_used"] = 1000
         training["train_images_used"] = MIN_TRAIN_IMAGES
         training["train_corpus_images_audited"] = 1000
         result = assess_quality_gate(self.metrics(), "a" * 64, training)
         self.assertEqual(result["status"], "INSUFFICIENT_TRAINING_SCALE")
         self.assertEqual(result["train_images"], 1000)
+
+    def test_one_photo_with_many_tiles_does_not_inflate_unique_source_count(self):
+        training = self.streaming_training()
+        training["train_source_images_used"] = 1000
+        training["train_index_tiles_used"] = MIN_TRAIN_IMAGES
+        training["train_images_used"] = MIN_TRAIN_IMAGES
+        result = assess_quality_gate(self.metrics(), "a" * 64, training)
+        self.assertEqual(result["status"], "INSUFFICIENT_TRAINING_SCALE")
+        self.assertEqual(result["train_images"], 1000)
+        self.assertEqual(result["training_tiles"], MIN_TRAIN_IMAGES)
 
     def test_rejects_unapproved_streaming_license(self):
         training = self.streaming_training()

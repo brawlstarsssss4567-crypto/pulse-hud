@@ -82,6 +82,8 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
         "train_source_groups": source_counts["train"],
         "validation_source_groups": source_counts["val"],
         "test_source_groups": source_counts["test"],
+        "total_original_source_groups": int(connection.execute("SELECT COUNT(*) FROM source_registry").fetchone()[0]),
+        "target_original_source_groups": 13_000_000,
         "source_group_split_verified": True,
     }
 

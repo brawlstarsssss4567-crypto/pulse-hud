@@ -21,6 +21,7 @@ def main()->None:
     benchmark_abi=data.get("benchmarkInferenceAbi")
     audit_hash=data.get("datasetAuditSha256")
     sample_unit=data.get("trainingSampleUnit")
+    indexed_tiles=data.get("trainingIndexedTilesUsed",data.get("trainingFilesUsed",0))
     allowed_licenses={"CC0-1.0","CC-BY-4.0","CC-BY-SA-4.0","PUBLIC-DOMAIN","OWNED"}
     if sample_unit=="LUCID_TILE":
         training_source_contract=True
@@ -40,7 +41,8 @@ def main()->None:
     else:
         training_source_contract=False
     if (data.get("qualityGate")!="PASS" or data.get("trainingImagesUsed",0)<1_000_000
-            or data.get("trainingFilesUsed",0)<data.get("trainingImagesUsed",0)
+            or indexed_tiles<1_000_000
+            or data.get("trainingFilesUsed",0)<indexed_tiles
             or not training_source_contract
             or benchmark_abi!="PULSE_ANDROID_X2_TILE_64X64" or data.get("benchmarkTileSize")!=64
             or not isinstance(audit_hash,str) or not __import__("re").fullmatch(r"[a-f0-9]{64}",audit_hash)

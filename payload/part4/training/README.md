@@ -43,7 +43,7 @@ Expected folder layout:
       test/        # optional
       sources.jsonl
 
-The UTF-8 JSONL sidecar contains one record per image file. The `path` is relative to its split folder; `source_id` identifies the original photograph and must remain the same for every crop/tile derived from that source. Example:
+The UTF-8 JSONL sidecar contains one record per indexed image file. The `path` is relative to its split folder; `source_id` identifies the original photograph and must remain the same for every crop/tile derived from that source. The corpus target is **13,000,000 distinct original source IDs** across splits; the independent production training gate remains at least **1,000,000 unique train source IDs and 1,000,000 indexed train tiles**, plus at least 20 epochs. The training draw count can exceed indexed tiles when multiple virtual crops per tile are configured, but cannot inflate the unique-original count. Example:
 
     {"split":"train","path":"shard-0001/image-00001.png","source_id":"photo-00001","source_url":"https://example.org/source","license":"CC0-1.0"}
     {"split":"val","path":"scene-00001.png","source_id":"validation-photo-00001","source_url":"https://example.org/validation","license":"CC0-1.0"}

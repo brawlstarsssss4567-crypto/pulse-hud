@@ -10,6 +10,7 @@ MIN_GAIN_DB = 0.05
 MIN_ABSOLUTE_PSNR_DB = 35.0
 MIN_SSIM_GAIN = 0.0
 MIN_TRAIN_IMAGES = 1_000_000
+MIN_TRAIN_TILES = 1_000_000
 MIN_P10_IMAGE_GAIN_DB = -0.50
 MIN_P10_IMAGE_SSIM_GAIN = -0.02
 MAX_SIGNIFICANT_PSNR_REGRESSION_FRACTION = 0.25
@@ -84,17 +85,20 @@ def assess_quality_gate(
     train_unique = training.get("train_source_images_used", training.get("train_images_audited"))
     train_corpus_images = training.get("train_images_audited")
     train_files = training.get("train_images_used")
+    train_tiles = training.get("train_index_tiles_used", train_files)
     epochs = training.get("epochs")
     validation_unique = training.get("validation_images_audited")
     if (
         not isinstance(train_unique, int)
         or not isinstance(train_corpus_images, int)
         or not isinstance(train_files, int)
+        or not isinstance(train_tiles, int)
         or not isinstance(epochs, int)
         or not isinstance(validation_unique, int)
         or train_unique < 0
         or train_corpus_images < train_unique
         or train_files < 0
+        or train_tiles < 0
         or epochs < 0
         or validation_unique < 0
     ):
@@ -143,6 +147,8 @@ def assess_quality_gate(
         "train_images": train_unique,
         "train_corpus_images_audited": train_corpus_images,
         "train_files": train_files,
+        "training_tiles": train_tiles,
+        "minimum_train_tiles": MIN_TRAIN_TILES,
         "training_sample_unit": training.get("train_sample_unit"),
         "training_source_type": training_source_type,
         "epochs": epochs,
@@ -155,7 +161,7 @@ def assess_quality_gate(
         "tile_size": metrics.get("tile_size"),
     }
 
-    if train_unique < MIN_TRAIN_IMAGES or epochs < 20:
+    if train_unique < MIN_TRAIN_IMAGES or train_tiles < MIN_TRAIN_TILES or epochs < 20:
         return {"status": "INSUFFICIENT_TRAINING_SCALE", **result}
     if images < min_images or validation_unique < min_images or images != validation_unique:
         return {"status": "INSUFFICIENT_VALIDATION_COVERAGE", **result}

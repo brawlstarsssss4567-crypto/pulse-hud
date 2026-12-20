@@ -76,6 +76,8 @@ def main()->None:
             p.error("Streaming original-source, indexed-tile and virtual-crop counts are inconsistent.")
         if indexed_tiles_used > audit.get("train_images", 0):
             p.error("Training used more indexed tiles than the audited SQLite corpus contains.")
+        if indexed_tiles_used < 1_000_000:
+            p.error("Streaming package requires at least one million indexed training tiles.")
         if audit.get("validation_images") != training.get("validation_images_audited"):
             p.error("Unique audited validation count does not match training metrics")
         if training.get("validation_images_used", 0) > audit.get("validation_images", 0):
@@ -123,6 +125,8 @@ def main()->None:
       "trainingCorpusFingerprint":training.get("index_fingerprint",""),
       "trainingIndexedTilesUsed":training.get("train_index_tiles_used",training.get("train_images_used",0)),
       "trainingOriginalSourceGroupsUsed":training.get("train_source_images_used",training.get("train_images_audited",0)),
+      "corpusOriginalSourceImages":training.get("corpus_original_source_images"),
+      "targetOriginalSourceImages":training.get("target_original_source_images",13_000_000),
       "trainingVirtualCropsPerTile":training.get("patches_per_image",1),
       "datasetAuditSha256":training["dataset_audit_sha256"],"trainingEpochs":training["epochs"],
       "validationPsnrDb":training["best_validation_psnr_db"],
