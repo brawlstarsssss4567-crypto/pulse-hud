@@ -35,7 +35,7 @@ test("laptop publisher writes images, manifest and attribution under laptop-inbo
   assert.ok(paths.some(path=>path.endsWith("/pulse_laptop_manifest.json")));
   assert.ok(paths.some(path=>path.endsWith("/ATTRIBUTION.txt")));
   const manifest=Buffer.from(state.blobs[1].content,"base64").toString("utf8");
-  assert.match(manifest,/PULSE DLSS v5 Astra/); assert.match(manifest,/laptop_local_training_images/);
+  assert.match(manifest,/PULSE DLSS v5 Astra/); assert.match(manifest,/image_training_batch/);
 });
 test("Hugging Face provenance is written into the manifest with immutable dataset revision", async () => {
   const { state, fetchImpl } = makeGitHubMock();
