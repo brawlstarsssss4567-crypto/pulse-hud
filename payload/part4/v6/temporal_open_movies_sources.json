@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "description": "Small open-movie bootstrap cohort for real-video Temporal and Motion research. Source videos are indivisible split units; rights are explicitly recorded.",
+  "extraction_defaults": {
+    "fps": 2,
+    "max_frames": 64,
+    "width": 256,
+    "height": 144
+  },
+  "sources": [
+    {
+      "id": "big-buck-bunny",
+      "file": "bbb_sunflower_1080p_30fps_normal.mp4.zip",
+      "title": "Big Buck Bunny",
+      "split": "train",
+      "download_url": "https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4.zip",
+      "source_url": "https://studio.blender.org/films/big-buck-bunny/",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "attribution": "Blender Foundation; Big Buck Bunny, directed by Sacha Goedegebure.",
+      "training_allowed": true,
+      "commercial_use_allowed": true
+    },
+    {
+      "id": "sintel",
+      "file": "Sintel.2010.720p.mkv.zip",
+      "title": "Sintel",
+      "split": "train",
+      "download_url": "https://download.blender.org/demo/movies/Sintel.2010.720p.mkv.zip",
+      "source_url": "https://durian.blender.org/",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "attribution": "Blender Foundation; Sintel (Durian Open Movie).",
+      "training_allowed": true,
+      "commercial_use_allowed": true
+    },
+    {
+      "id": "elephants-dream",
+      "file": "elephantsdream-720-h264-st-aac.mov",
+      "title": "Elephants Dream",
+      "split": "train",
+      "download_url": "https://download.blender.org/ED/elephantsdream-720-h264-st-aac.mov",
+      "source_url": "https://orange.blender.org/",
+      "license": "CC BY 2.5",
+      "license_url": "https://creativecommons.org/licenses/by/2.5/",
+      "attribution": "Blender Foundation; Elephants Dream (Project Orange).",
+      "training_allowed": true,
+      "commercial_use_allowed": true
+    },
+    {
+      "id": "coffee-run",
+      "file": "Coffee_Run_Blender_Open_Movie.webm",
+      "title": "Coffee Run",
+      "split": "validation",
+      "download_url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/Coffee_Run_-_Blender_Open_Movie-full_movie.webm",
+      "source_url": "https://studio.blender.org/films/coffee-run/",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Blender Foundation; Coffee Run (Blender Open Movie).",
+      "training_allowed": true,
+      "commercial_use_allowed": true
+    },
+    {
+      "id": "glass-half",
+      "file": "Glass_Half_Blender_Open_Movie.webm",
+      "title": "Glass Half",
+      "split": "test",
+      "download_url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/Glass_Half_-_Blender_Open_Movie-full_movie.webm",
+      "source_url": "https://studio.blender.org/films/glass-half/",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "attribution": "Blender Foundation; Glass Half (Blender Open Movie).",
+      "training_allowed": true,
+      "commercial_use_allowed": true
+    }
+  ]
+}
