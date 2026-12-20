@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass
 from enum import Enum
 import hashlib
 import json
+import math
 import re
 from typing import Any, Mapping, Sequence
 
@@ -132,6 +133,7 @@ class ModelManifest:
     minimum_api_level: int
     max_input_pixels: int
     estimated_peak_memory_bytes: int
+    supports_spatial_fallback: bool = False
 
     def __post_init__(self) -> None:
         if not self.model_id.strip() or not self.version.strip():
@@ -185,7 +187,7 @@ class ExecutionPlan:
 def _validate_track_inputs(track: Track, frame: FrameDescriptor) -> None:
     requirements: Mapping[Track, tuple[str, ...]] = {
         Track.SPATIAL_SR: (),
-        Track.TEMPORAL_SR: ("has_depth", "has_forward_motion", "has_history"),
+        Track.TEMPORAL_SR: ("has_depth", "has_forward_motion"),
         Track.RTX_DENOISE: (
             "has_noisy_radiance",
             "has_depth",
@@ -241,8 +243,20 @@ def build_execution_plan(
     memory_limit = min(
         request.max_working_set_bytes, capabilities.available_memory_bytes
     )
-    if request.model.estimated_peak_memory_bytes > memory_limit:
-        raise RuntimeRejected("model working set exceeds the available memory budget")
+    estimated_total_memory = (
+        request.model.estimated_peak_memory_bytes + request.frame.estimated_input_bytes
+    )
+    if estimated_total_memory > memory_limit:
+        raise RuntimeRejected("model plus frame working set exceeds the available memory budget")
+
+    temporal_fallback = (
+        request.track is Track.TEMPORAL_SR
+        and (not request.frame.has_history or request.frame.camera_cut)
+    )
+    if temporal_fallback and not request.model.supports_spatial_fallback:
+        raise RuntimeRejected(
+            "temporal history is unavailable and model has no declared spatial fallback"
+        )
 
     if capabilities.thermal_state is ThermalState.CRITICAL:
         raise RuntimeRejected("critical thermal state: graphics inference is suspended")
@@ -267,23 +281,31 @@ def build_execution_plan(
             raise RuntimeRejected("optional ray query is only valid for the RTX track")
         if not capabilities.vulkan_ray_query:
             raise RuntimeRejected("Vulkan ray-query capability was not detected")
+        if Backend.VULKAN not in candidates:
+            raise RuntimeRejected("ray-query request has no runtime-confirmed Vulkan provider")
+        candidates.remove(Backend.VULKAN)
+        candidates.insert(0, Backend.VULKAN)
         ray_query_enabled = True
 
-    degraded = capabilities.thermal_state is ThermalState.SEVERE
+    degraded = (
+        capabilities.thermal_state is ThermalState.SEVERE or temporal_fallback
+    )
     return ExecutionPlan(
         track=request.track,
         backend=candidates[0],
         mode=PlanMode.REDUCED_QUALITY if degraded else PlanMode.FULL,
         fallback_chain=tuple(candidates),
         temporal_history_enabled=(
-            request.track is Track.TEMPORAL_SR and not request.frame.camera_cut
+            request.track is Track.TEMPORAL_SR and not temporal_fallback
         ),
         frame_generation_enabled=request.track is Track.FRAME_GENERATION and not degraded,
         ray_query_enabled=ray_query_enabled and not degraded,
-        estimated_peak_memory_bytes=request.model.estimated_peak_memory_bytes,
+        estimated_peak_memory_bytes=estimated_total_memory,
         reason=(
             "severe thermal state: reduced-quality policy"
-            if degraded
+            if capabilities.thermal_state is ThermalState.SEVERE
+            else "camera cut or missing history: declared spatial-only temporal fallback"
+            if temporal_fallback
             else "selected first runtime-confirmed provider from model-supported preference"
         ),
     )
@@ -425,6 +447,27 @@ class PromotionPolicy:
     maximum_memory_regression_ratio: float = 1.05
     production_target_psnr_db: float = 35.0
 
+    def __post_init__(self) -> None:
+        if self.minimum_unique_scenes < 1:
+            raise ContractError("minimum_unique_scenes must be positive")
+        if not math.isfinite(self.minimum_psnr_gain_db) or self.minimum_psnr_gain_db < 0:
+            raise ContractError("minimum_psnr_gain_db must be finite and non-negative")
+        if (
+            not math.isfinite(self.maximum_latency_regression_ratio)
+            or self.maximum_latency_regression_ratio < 1
+        ):
+            raise ContractError("latency regression ratio must be finite and >= 1")
+        if (
+            not math.isfinite(self.maximum_memory_regression_ratio)
+            or self.maximum_memory_regression_ratio < 1
+        ):
+            raise ContractError("memory regression ratio must be finite and >= 1")
+        if (
+            not math.isfinite(self.production_target_psnr_db)
+            or self.production_target_psnr_db <= 0
+        ):
+            raise ContractError("production_target_psnr_db must be finite and positive")
+
 
 @dataclass(frozen=True, slots=True)
 class QualityDecision:
@@ -457,6 +500,15 @@ def evaluate_candidate(
             reasons.append(f"{label}: scene IDs are empty or duplicated")
         if not evidence.protocol_id.strip():
             reasons.append(f"{label}: benchmark protocol is missing")
+        numeric_values = (evidence.psnr_db, evidence.ssim, evidence.latency_ms)
+        if not all(math.isfinite(value) for value in numeric_values):
+            reasons.append(f"{label}: non-finite benchmark metric")
+        if not 0.0 <= evidence.ssim <= 1.0:
+            reasons.append(f"{label}: SSIM must be in [0, 1]")
+        if evidence.lpips is not None and (
+            not math.isfinite(evidence.lpips) or evidence.lpips < 0
+        ):
+            reasons.append(f"{label}: LPIPS must be finite and non-negative")
         if evidence.latency_ms <= 0 or evidence.peak_memory_bytes <= 0:
             reasons.append(f"{label}: invalid latency or memory measurement")
 
