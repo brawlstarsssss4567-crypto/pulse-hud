@@ -139,7 +139,7 @@ jobs:
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
       MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '256' }}
       EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '10') || '5' }}
-      RESUME_RUN_ID: ${{ inputs.resume_run_id || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '50620447648') || '' }}
+      RESUME_RUN_ID: ${{ inputs.resume_run_id || '' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '1' }}
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '0' }}
       HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
@@ -378,6 +378,30 @@ jobs:
               --cache-dir "$HF_CACHE_DIR"
           fi
 
+      - name: Find latest successful Astra V5 checkpoint for continuation
+        if: env.PROFILE == 'cpu_smoke' && env.RESUME_RUN_ID == '' && github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/pulse-model-training.yml/runs?branch=${GITHUB_REF_NAME}&status=success&per_page=25")"
+          candidates="$(jq -r --argjson current "${GITHUB_RUN_ID}" '.workflow_runs | map(select(.id < $current and .conclusion == "success")) | sort_by(.created_at) | reverse | .[].id' <<< "$runs")"
+          selected=""
+          while IFS= read -r candidate; do
+            [ -n "$candidate" ] || continue
+            artifacts="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${candidate}/artifacts")"
+            if jq -e --arg name "pulse-graphics-x2-${candidate}" '.artifacts[]? | select(.name == $name and .expired == false)' <<< "$artifacts" >/dev/null; then
+              selected="$candidate"
+              break
+            fi
+          done <<< "$candidates"
+          if [ -z "$selected" ]; then
+            echo "::error::No successful prior CPU training artifact with a resumable Astra V5 checkpoint was found."
+            exit 1
+          fi
+          echo "RESUME_RUN_ID=$selected" >> "$GITHUB_ENV"
+          echo "Selected prior PULSE training run $selected for Astra V5 continuation."
       - name: Restore Astra V5 checkpoint from previous CPU run
         if: env.PROFILE == 'cpu_smoke' && env.RESUME_RUN_ID != ''
         uses: actions/download-artifact@v4
