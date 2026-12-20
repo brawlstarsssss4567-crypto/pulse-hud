@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image
 
 MANIFEST_NAME = "astra_temporal_manifest.json"
+SOURCE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 
 
 def sha256_file(path: Path) -> str:
@@ -81,6 +82,8 @@ def build_source(
 
     if split not in {"train", "validation", "test"}:
         raise ValueError("split must be train, validation or test.")
+    if not SOURCE_ID_RE.fullmatch(source_id):
+        raise ValueError("source_id must be 2-64 lowercase letters, digits, underscores or hyphens.")
     if not all((source_id, source_url, title, license_name, license_url, attribution)):
         raise ValueError("Source identity, URL, title, licence and attribution are required.")
     if not source_url.startswith(("https://", "http://")) or not license_url.startswith(("https://", "http://")):
@@ -113,8 +116,11 @@ def build_source(
                 frame_index += 1
                 continue
             frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            if frame.ndim != 3 or frame.shape[2] != 3 or min(frame.shape[:2]) < 4:
-                raise RuntimeError(f"Invalid decoded frame at index {frame_index}.")
+            if (frame.ndim != 3 or frame.shape[2] != 3 or min(frame.shape[:2]) < 128
+                    or frame.shape[0] % 2 or frame.shape[1] % 2):
+                raise RuntimeError(
+                    f"Frame {frame_index} must be RGB with even dimensions of at least 128x128."
+                )
             if previous_frame is not None:
                 if frame.shape != previous_frame.shape:
                     raise RuntimeError("Video resolution changed; split the source into stable-resolution clips.")
