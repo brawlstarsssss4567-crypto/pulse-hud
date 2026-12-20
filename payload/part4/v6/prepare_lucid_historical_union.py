@@ -172,6 +172,7 @@ def prepare_historical_union(
     max_new_shards: int = 64,
     seed: int = 20261220,
     cache_dir: Path,
+    new_revision: str | None = None,
 ) -> dict[str, Any]:
     if train_new_photos < 1 or validation_scenes < 1 or max_new_shards < 1 or seed < 0:
         raise ValueError("Invalid training/validation count, shard limit or seed.")
@@ -199,10 +200,15 @@ def prepare_historical_union(
     if len(base_shards) < 2:
         raise RuntimeError("The pinned historical LUCID revision no longer exposes its first two shards.")
 
-    new_info = api.dataset_info(NEW_REPO, revision="main")
+    if new_revision is not None and not re.fullmatch(r"[0-9a-f]{40,64}", new_revision, re.I):
+        raise ValueError("new_revision must be an immutable 40-64 character hexadecimal commit SHA.")
+    requested_new_revision = new_revision
+    new_info = api.dataset_info(NEW_REPO, revision=requested_new_revision or "main")
     new_revision = str(getattr(new_info, "sha", ""))
     if not re.fullmatch(r"[0-9a-f]{40,64}", new_revision, re.I):
         raise RuntimeError("The new HC512 dataset did not return an immutable revision.")
+    if requested_new_revision is not None and new_revision.lower() != requested_new_revision.lower():
+        raise RuntimeError("The new HC512 dataset did not resolve to the requested pinned revision.")
     new_license = _card_license(new_info)
     if new_license != LICENSE:
         raise RuntimeError(f"New HC512 dataset licence mismatch: {new_license!r}")
@@ -567,6 +573,7 @@ def main() -> None:
     parser.add_argument("--max-new-shards", type=int, default=64)
     parser.add_argument("--seed", type=int, default=20261220)
     parser.add_argument("--cache-dir", type=Path, required=True)
+    parser.add_argument("--new-revision", default=None, help="Optional immutable HC512 dataset commit SHA to reproduce an existing source split.")
     args = parser.parse_args()
     result = prepare_historical_union(
         args.output,
@@ -576,6 +583,7 @@ def main() -> None:
         max_new_shards=args.max_new_shards,
         seed=args.seed,
         cache_dir=args.cache_dir,
+        new_revision=args.new_revision,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
