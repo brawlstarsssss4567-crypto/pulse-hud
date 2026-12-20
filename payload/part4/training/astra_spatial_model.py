@@ -6,7 +6,8 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
-ASTRA_SPATIAL_ARCHITECTURE_VERSION = 5
+# Checkpoint schema 6 identifies the full-backbone-compatible Astra V5.1 layout.
+ASTRA_SPATIAL_ARCHITECTURE_VERSION = 6
 
 
 class FixedFrequencyStem(nn.Module):
