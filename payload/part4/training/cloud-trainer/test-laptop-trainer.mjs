@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { publishLaptopBatch, normalizeGitHubToken } from "./pulse-laptop-github-publisher.mjs";
+import { runContinuousHuggingFaceIntake } from "./pulse-huggingface-intake.mjs";
 function makeGitHubMock({ raceFirstUpdate = false } = {}) {
   const state = { head: "a".repeat(40), calls: [], blobs: [], trees: [], commits: [], patchAttempts: 0, refReads: 0 };
   const response = (ok, status, data) => ({ ok, status, async json() { return data; } });
@@ -105,4 +106,104 @@ test("laptop publisher rejects duplicate content, unsupported formats and oversi
 test("GitHub token normalization removes pasted spaces and rejects malformed tokens",()=>{
   assert.equal(normalizeGitHubToken(" github_pat_example token123 "),"github_pat_exampletoken123");
   assert.throws(()=>normalizeGitHubToken("not-a-token"),/распознан неверно/);
+});
+function makeContinuousLoader(batchSamples) {
+  const files = batchSamples.map((_, index) => ({ path: "shard-" + String(index).padStart(5, "0") + ".tar" }));
+  const usedShards = new Set();
+  let sessionBytes = 0;
+  let index = 0;
+  return {
+    dataset: "pulse-lab/cc0-webdataset",
+    revision: "d".repeat(40),
+    license: "cc0-1.0",
+    files,
+    usedShards,
+    get stats() { return { usedShards: usedShards.size, sessionBytes }; },
+    async sample() {
+      if (index >= batchSamples.length) throw new Error("No more shards");
+      const current = index++;
+      usedShards.add(files[current].path);
+      sessionBytes += 2048;
+      return batchSamples[current];
+    }
+  };
+}
+function makeHfSample(index) {
+  return {
+    name: "scene-" + index + ".png",
+    memberPath: "images/scene-" + index + ".png",
+    shardPath: "shard-" + String(index).padStart(5, "0") + ".tar",
+    sha256: String(index).padStart(64, "0"),
+    blob: new Blob([new Uint8Array([index])], { type: "image/png" })
+  };
+}
+
+test("continuous Hugging Face pipeline publishes every batch and continues without extra clicks", async () => {
+  const loader = makeContinuousLoader([
+    [makeHfSample(1), makeHfSample(2)],
+    [makeHfSample(3)]
+  ]);
+  let queued = 0, commits = 0, addedTotal = 0;
+  const result = await runContinuousHuggingFaceIntake({
+    loader,
+    batchSize: 2,
+    addFiles: async files => { queued += files.length; addedTotal += files.length; return files.length; },
+    publishBatch: async () => {
+      assert.ok(queued > 0);
+      const imageCount = queued;
+      queued = 0;
+      commits++;
+      return { success: true, imageCount };
+    },
+    prepareSample: async sample => ({ name: sample.name, pulseSource: {
+      provider: "huggingface", dataset: loader.dataset, revision: loader.revision
+    } }),
+    waitImpl: async () => {},
+    intervalMs: 0
+  });
+  assert.equal(result.exhausted, true);
+  assert.equal(result.imagesPublished, 3);
+  assert.equal(result.batchesPublished, 2);
+  assert.equal(commits, 2);
+  assert.equal(addedTotal, 3);
+  assert.equal(queued, 0);
+});
+
+test("continuous Hugging Face pipeline honors Stop after the current GitHub commit", async () => {
+  const controller = new AbortController();
+  const loader = makeContinuousLoader([[makeHfSample(7)], [makeHfSample(8)]]);
+  let commits = 0;
+  const result = await runContinuousHuggingFaceIntake({
+    loader,
+    batchSize: 1,
+    addFiles: async files => files.length,
+    publishBatch: async () => {
+      commits++;
+      controller.abort();
+      return { success: true, imageCount: 1 };
+    },
+    prepareSample: async sample => ({ name: sample.name, pulseSource: {
+      provider: "huggingface", dataset: loader.dataset, revision: loader.revision
+    } }),
+    signal: controller.signal,
+    waitImpl: async () => {},
+    intervalMs: 0
+  });
+  assert.equal(result.stopped, true);
+  assert.equal(result.imagesPublished, 1);
+  assert.equal(result.batchesPublished, 1);
+  assert.equal(commits, 1);
+  assert.equal(loader.usedShards.size, 1);
+});
+
+test("continuous Hugging Face pipeline blocks datasets without CC0 before reading shards", async () => {
+  const loader = makeContinuousLoader([[makeHfSample(9)]]);
+  loader.license = "mit";
+  let reads = 0;
+  const originalSample = loader.sample.bind(loader);
+  loader.sample = async (...args) => { reads++; return originalSample(...args); };
+  await assert.rejects(() => runContinuousHuggingFaceIntake({
+    loader, addFiles: async () => 1, publishBatch: async () => true
+  }), /CC0-1.0/);
+  assert.equal(reads, 0);
 });
