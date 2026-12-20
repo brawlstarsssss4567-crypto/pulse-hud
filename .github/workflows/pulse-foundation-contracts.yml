@@ -14,6 +14,7 @@ on:
       - "payload/part4/vulkan/**"
       - "payload/part4/tests/vulkan-installer.test.mjs"
       - "payload/part4/tests/pulse_compute_reference_test.cpp"
+      - "payload/part4/tests/pulse_image_reference_test.cpp"
       - "payload/part4/tests/compile_android_capability_bridge.sh"
       - "payload/part4/PulseGraphicsAndroidCapabilities.java"
   pull_request:
@@ -29,6 +30,7 @@ on:
       - "payload/part4/vulkan/**"
       - "payload/part4/tests/vulkan-installer.test.mjs"
       - "payload/part4/tests/pulse_compute_reference_test.cpp"
+      - "payload/part4/tests/pulse_image_reference_test.cpp"
       - "payload/part4/tests/compile_android_capability_bridge.sh"
       - "payload/part4/PulseGraphicsAndroidCapabilities.java"
   workflow_dispatch:
@@ -81,7 +83,10 @@ jobs:
           test -s "$LIB"
           test -s "$BUILD_DIR/shaders/pulse_vector_add.comp.spv"
           test -s "$BUILD_DIR/generated/pulse_vector_add_spv.h"
+          test -s "$BUILD_DIR/shaders/pulse_image_transform.comp.spv"
+          test -s "$BUILD_DIR/generated/pulse_image_transform_spv.h"
           python3 -c 'from pathlib import Path; p=Path("'"$BUILD_DIR"'/shaders/pulse_vector_add.comp.spv"); b=p.read_bytes(); assert len(b) > 20 and len(b) % 4 == 0 and b[:4] == bytes.fromhex("03022307"); print(f"SPIR-V validated: {len(b)} bytes")'
+          python3 -c 'from pathlib import Path; p=Path("'"$BUILD_DIR"'/shaders/pulse_image_transform.comp.spv"); b=p.read_bytes(); assert len(b) > 20 and len(b) % 4 == 0 and b[:4] == bytes.fromhex("03022307"); print(f"Image SPIR-V validated: {len(b)} bytes")'
           SYMBOLS="$("$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$LIB")"
           [[ "$SYMBOLS" == *"Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson"* ]]
           BINARY_STRINGS="$(strings "$LIB")"
@@ -124,6 +129,13 @@ jobs:
             -o /tmp/pulse-compute-reference-test
           /tmp/pulse-compute-reference-test
           echo "PULSE CPU compute reference parity tests passed."
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic \
+            -Ipayload/part4/vulkan \
+            payload/part4/vulkan/pulse_image_reference.cpp \
+            payload/part4/tests/pulse_image_reference_test.cpp \
+            -o /tmp/pulse-image-reference-test
+          /tmp/pulse-image-reference-test
+          echo "PULSE CPU image reference parity tests passed."
   validate-foundation-contracts:
     name: Validate schemas, fixtures and rejection cases
     runs-on: ubuntu-latest
