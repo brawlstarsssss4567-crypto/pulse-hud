@@ -21,7 +21,7 @@ class AstraSQLiteSamplerTests(unittest.TestCase):
             "shuffle_buffer_size": 4,
             "seed": 17,
             "max_tracked_samples": 100,
-            "max_replay_candidates": 8,
+            "max_replay_candidates": 2,
             "flush_threshold": 2,
         }
         config.update(overrides)
