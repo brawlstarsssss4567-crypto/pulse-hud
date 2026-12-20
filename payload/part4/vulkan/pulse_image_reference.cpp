@@ -11,6 +11,10 @@ bool validImageBuffer(
     size_t rowStrideBytes
 ) {
     if (width == 0 || height == 0) return false;
+    if (static_cast<size_t>(width)
+        > (static_cast<size_t>(-1) / PULSE_IMAGE_REFERENCE_CHANNELS)) {
+        return false;
+    }
     const size_t minimumRowBytes =
         static_cast<size_t>(width) * PULSE_IMAGE_REFERENCE_CHANNELS;
     if (rowStrideBytes < minimumRowBytes) return false;
