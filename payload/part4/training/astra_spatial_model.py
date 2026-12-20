@@ -238,7 +238,10 @@ class PULSEAstraSpatialReconstructionNet(nn.Module):
         context, receptive_weights = self.context(fused)
         features = shallow + self.body_tail(context)
         features = self.upsample(features)
-        features = self.refine(features)
+        # Match the V4 refinement activation exactly; the convolution weights
+        # are transferred from V4, while this functional activation adds no
+        # extra module or parameter to the mobile inference graph.
+        features = F.leaky_relu(self.refine(features), negative_slope=0.1)
         residual = 0.1 * self.output(features)
         prediction = torch.clamp(base + residual, 0.0, 1.0)
         return {
