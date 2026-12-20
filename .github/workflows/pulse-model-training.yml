@@ -68,6 +68,8 @@ on:
     branches: [pulse-black-hole-foundation]
     paths:
       - "payload/part4/training/prepare_lucid_dataset.py"
+      - "payload/part4/training/streaming_dataset.py"
+      - "payload/part4/training/build_streaming_index.py"
       - "payload/part4/training/extend_lucid_dataset.py"
       - "payload/part4/training/audit_dataset.py"
       - "payload/part4/training/train_pulse_sr.py"
