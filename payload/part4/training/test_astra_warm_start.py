@@ -17,6 +17,8 @@ class AstraWarmStartTests(unittest.TestCase):
         source: dict[str, torch.Tensor] = {
             "stem.weight": torch.full_like(target["stem.weight"], 0.125),
             "stem.bias": torch.full_like(target["stem.bias"], 0.125),
+            "shallow.weight": torch.full_like(target["shallow.weight"], 0.125),
+            "shallow.bias": torch.full_like(target["shallow.bias"], 0.125),
             "body_tail.weight": torch.full_like(target["body_tail.weight"], 0.125),
             "body_tail.bias": torch.full_like(target["body_tail.bias"], 0.125),
             "upsample.0.weight": torch.full_like(target["upsample.0.weight"], 0.125),
@@ -46,6 +48,12 @@ class AstraWarmStartTests(unittest.TestCase):
                     )
         source["feature_fusion.weight"] = torch.full_like(target["group_fusion.weight"], 0.25)
         source["feature_fusion.bias"] = torch.full_like(target["group_fusion.bias"], 0.25)
+        source["context.local.fusion.weight"] = torch.full_like(
+            target["context.local.fusion.weight"], 0.375
+        )
+        source["context.local.fusion.bias"] = torch.full_like(
+            target["context.local.fusion.bias"], 0.375
+        )
         for index in range(3):
             for suffix in ("weight", "bias"):
                 source[f"context.local.branches.{index}.{suffix}"] = torch.full_like(
@@ -68,7 +76,7 @@ class AstraWarmStartTests(unittest.TestCase):
 
     def make_model(self):
         return PULSEAstraSpatialReconstructionNet(
-            channels=16, groups=4, blocks_per_group=2, growth_channels=8
+            channels=16, groups=4, blocks_per_group=3, growth_channels=8
         )
 
     def test_v4_transfer_copies_approved_tensors_and_records_coverage(self):
@@ -85,7 +93,7 @@ class AstraWarmStartTests(unittest.TestCase):
         self.assertGreaterEqual(report["target_parameter_coverage"], 0.35)
         self.assertFalse(report["optimizer_state_imported"])
         self.assertTrue(report["loaded_tensor_count"] > 10)
-        self.assertEqual(report["method"], "audited_v4_to_v5_astra_tensor_transfer_v2")
+        self.assertEqual(report["method"], "audited_v4_to_v5_astra_tensor_transfer_v3")
         fusion_mapping = [
             item for item in report["loaded_tensors"]
             if item["target"] == "group_fusion.weight"
@@ -103,6 +111,20 @@ class AstraWarmStartTests(unittest.TestCase):
         torch.testing.assert_close(
             model.group_fusion.weight,
             torch.full_like(model.group_fusion.weight, 0.25),
+        )
+        torch.testing.assert_close(
+            model.shallow.weight,
+            torch.full_like(model.shallow.weight, 0.125),
+        )
+        local_fusion_mapping = [
+            item for item in report["loaded_tensors"]
+            if item["target"] == "context.local.fusion.weight"
+        ]
+        self.assertEqual(len(local_fusion_mapping), 1)
+        self.assertEqual(local_fusion_mapping[0]["mapping"], "same_role_same_shape")
+        torch.testing.assert_close(
+            model.context.local.fusion.weight,
+            torch.full_like(model.context.local.fusion.weight, 0.375),
         )
 
     def test_v4_transfer_requires_matching_training_dataset(self):
