@@ -475,9 +475,14 @@ async function validateSelection() {
 const MAX_UPLOAD_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_UPLOAD_BATCH_BYTES = 30 * 1024 * 1024;
 async function uploadSelectedFiles(files) {
-  const token = $("githubToken").value.trim();
+  const token = $("githubToken").value.replace(/[\\s\\u200B-\\u200D\\uFEFF]/g, "");
   const status = $("githubUploadStatus");
   if (!token) { status.className="status bad"; status.textContent="Сначала добавь GitHub Fine-grained token с Contents: Read and write."; return; }
+  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(token)) {
+    status.className="status bad";
+    status.textContent="Токен содержит недопустимые символы или имеет неверный формат. Скопируй GitHub token заново (github_pat_...), без кавычек и пробелов.";
+    return;
+  }
   const ignoredDirs = new Set([".git","node_modules","__pycache__"]);
   const blockedNames = new Set([".env",".env.local",".env.production","id_rsa","id_ed25519"]);
   const candidates = files.filter(file => {
@@ -506,7 +511,12 @@ async function uploadSelectedFiles(files) {
       for(let offset=0;offset<bytes.length;offset+=32768) binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(bytes.length,offset+32768)));
       const response=await fetch("https://api.github.com/repos/brawlstarsssss4567-crypto/pulse-hud/contents/"+path.split("/").map(encodeURIComponent).join("/"),{
         method:"PUT",
-        headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},
+        headers:new Headers({
+          "Accept":"application/vnd.github+json",
+          "Authorization":"Bearer "+token,
+          "X-GitHub-Api-Version":"2022-11-28",
+          "Content-Type":"application/json"
+        }),
         body:JSON.stringify({message:"data: upload selected PULSE training artifact "+file.name,content:btoa(binary),branch:$("githubBranch").value.trim()})
       });
       let result={}; try{result=await response.json();}catch(_){}
