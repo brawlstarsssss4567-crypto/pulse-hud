@@ -3,6 +3,7 @@
 #include "pulse_image_reference.h"
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -462,11 +463,12 @@ bool pulseRunImageTransformComputeSmokeTest(
     functions.getQueryPoolResults = reinterpret_cast<PFN_vkGetQueryPoolResults>(
         getDeviceProcAddr(resources.device, "vkGetQueryPoolResults"));
 
-    if (queueTimestampValidBits == 0 || timestampPeriodNs <= 0.0) {
+    if (queueTimestampValidBits == 0 || !std::isfinite(timestampPeriodNs)
+        || timestampPeriodNs <= 0.0) {
         result->gpuTimestampStatus = "unsupported";
         result->gpuTimestampReason = queueTimestampValidBits == 0
             ? "QUEUE_FAMILY_TIMESTAMP_VALID_BITS_ZERO"
-            : "TIMESTAMP_PERIOD_NOT_POSITIVE";
+            : "TIMESTAMP_PERIOD_NOT_FINITE_OR_POSITIVE";
     } else if (functions.createQueryPool == nullptr
         || functions.destroyQueryPool == nullptr
         || functions.cmdResetQueryPool == nullptr
@@ -895,7 +897,7 @@ bool pulseRunImageTransformComputeSmokeTest(
             if (elapsedTicks == 0) {
                 result->gpuTimestampStatus = "below_resolution";
                 result->gpuTimestampReason = "GPU_TIMESTAMP_DELTA_BELOW_RESOLUTION";
-            } else if (elapsedNs > static_cast<long double>(
+            } else if (!std::isfinite(elapsedNs) || elapsedNs > static_cast<long double>(
                 std::numeric_limits<double>::max())) {
                 result->gpuTimestampStatus = "failed";
                 result->gpuTimestampReason = "GPU_TIMESTAMP_DURATION_OVERFLOW";
