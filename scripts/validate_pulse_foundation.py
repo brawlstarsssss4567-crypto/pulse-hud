@@ -87,6 +87,22 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
 
     vulkan = report["graphics"]["vulkan"]
     command_submission_verified = vulkan["commandSubmissionVerified"]
+    compute_dispatch_completed = vulkan["computeDispatchCompleted"]
+    compute_readback_verified = vulkan["computeReadbackVerified"]
+    compute_status = vulkan["computeShaderStatus"]
+    compute_elements = vulkan["computeElementsValidated"]
+
+    if compute_dispatch_completed and not command_submission_verified:
+        raise RuntimeError("A completed compute dispatch requires a verified command submission and fence")
+    if compute_readback_verified:
+        if not compute_dispatch_completed or not command_submission_verified:
+            raise RuntimeError("Verified compute readback requires a completed dispatch and command submission")
+        if compute_status != "readback_verified" or compute_elements != 256:
+            raise RuntimeError("Verified compute readback requires the readback_verified state and all 256 elements")
+    if compute_status == "readback_verified" and not compute_readback_verified:
+        raise RuntimeError("The readback_verified compute state requires a successful CPU parity check")
+    if not compute_readback_verified and compute_elements != 0:
+        raise RuntimeError("Compute elements cannot be counted as validated without CPU readback parity")
     if command_submission_verified and vulkan["probeStatus"] != "command_submitted":
         raise RuntimeError("Command submission evidence requires the command_submitted probe state")
     if vulkan["probeStatus"] == "command_submitted" and not command_submission_verified:
@@ -101,8 +117,9 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
         raise RuntimeError("Vulkan compute provider cannot be detected without a verified compute queue family")
     for provider in vulkan_provider_entries:
         expected_source = (
-            "VULKAN_COMMAND_SUBMISSION"
-            if command_submission_verified else "VULKAN_PHYSICAL_DEVICE_QUERY"
+            "VULKAN_COMPUTE_SHADER" if compute_readback_verified
+            else ("VULKAN_COMMAND_SUBMISSION" if command_submission_verified
+                  else "VULKAN_PHYSICAL_DEVICE_QUERY")
         )
         if provider["source"] != expected_source or provider["sessionSmokeTested"]:
             raise RuntimeError("Vulkan capability evidence must match the strongest completed probe and is not an inference session test")
@@ -281,6 +298,35 @@ def main() -> int:
     else:
         raise RuntimeError("Negative runtime fixture was unexpectedly accepted: command submission without command_submitted state")
 
+    bad_compute_readback = copy.deepcopy(runtime_report)
+    bad_compute_readback["graphics"]["vulkan"]["computeShaderStatus"] = "readback_verified"
+    bad_compute_readback["graphics"]["vulkan"]["computeReadbackVerified"] = True
+    bad_compute_readback["graphics"]["vulkan"]["computeElementsValidated"] = 256
+    try:
+        validate_runtime_capability_report(bad_compute_readback)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: compute readback without completed dispatch")
+
+    bad_compute_provider = copy.deepcopy(runtime_report)
+    bad_compute_provider["graphics"]["vulkan"]["probeStatus"] = "compute_queue_verified"
+    bad_compute_provider["graphics"]["vulkan"]["computeQueueVerified"] = True
+    bad_compute_provider["providers"].append({
+        "name": "VULKAN_COMPUTE",
+        "detected": True,
+        "sessionSmokeTested": False,
+        "source": "VULKAN_COMPUTE_SHADER",
+        "acceleratorGuarantee": "not_claimed",
+        "limitations": ["Fixture only."]
+    })
+    try:
+        validate_runtime_capability_report(bad_compute_provider)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: compute shader provider without CPU readback evidence")
+
     bad_queue_claim = copy.deepcopy(runtime_report)
     bad_queue_claim["graphics"]["vulkan"]["probeStatus"] = "physical_device_queried"
     bad_queue_claim["graphics"]["vulkan"]["computeQueueVerified"] = True
@@ -316,7 +362,7 @@ def main() -> int:
 
     print(
         f"PULSE foundation contract validation passed: "
-        f"{len(validators)} schemas, {len(BINDINGS)} examples, 14 rejection tests."
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 16 rejection tests."
     )
     return 0
 
