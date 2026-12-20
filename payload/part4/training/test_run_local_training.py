@@ -60,6 +60,30 @@ class LocalTrainingLauncherTests(unittest.TestCase):
         self.assertIn("--resume", command)
         self.assertIn("--allow-dataset-extension", command)
 
+    def test_streaming_command_passes_index_and_bounded_loader_options(self):
+        profile = choose_training_profile(True, 4 * (1024 ** 3), "RTX 3050")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            command = build_training_command(
+                root / "train_pulse_sr.py",
+                root / "dataset",
+                root / "artifacts",
+                20,
+                profile,
+                4,
+                "SQLite source registry and per-image provenance.",
+                index_db=root / "corpus.sqlite",
+                patches_per_image=3,
+                shuffle_buffer_size=8192,
+                prefetch_factor=5,
+            )
+        self.assertIn("--index-db", command)
+        self.assertEqual(command[command.index("--index-db") + 1], str(root / "corpus.sqlite"))
+        self.assertEqual(command[command.index("--patches-per-image") + 1], "3")
+        self.assertEqual(command[command.index("--shuffle-buffer-size") + 1], "8192")
+        self.assertEqual(command[command.index("--prefetch-factor") + 1], "5")
+        self.assertEqual(command[command.index("--epochs") + 1], "20")
+
     def test_path_guard_detects_repository_output(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "repo"
