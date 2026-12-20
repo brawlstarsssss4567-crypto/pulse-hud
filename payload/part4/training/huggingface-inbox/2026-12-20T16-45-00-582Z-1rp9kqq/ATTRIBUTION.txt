@@ -1,0 +1,7 @@
+PULSE Laptop Trainer — local training image batch
+Project: PULSE: Black Hole / PULSE DLSS v5 Astra
+Source: files selected on a desktop browser or retrieved from the declared Hugging Face dataset.
+Each sample manifest entry records its provider, dataset revision and source shard when available.
+The uploader does not certify ownership or license status beyond the declared dataset card.
+Verify the rights and permitted use of every image before training or redistribution.
+Validation and test data must remain independent from this train-only intake.
