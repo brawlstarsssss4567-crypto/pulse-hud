@@ -10,7 +10,7 @@ import torch
 
 from audit_rt_denoise_dataset import audit_rt_denoise_dataset
 from evaluate_pulse_v6_neural_rtx import evaluate
-from pulse_v6_reference_rtx_dataset import render_reference_rtx_dataset
+from pulse_v6_rtx_reference_dataset import render_reference_rtx_dataset
 from train_pulse_neural_denoiser import main as train_rtx_main
 
 
