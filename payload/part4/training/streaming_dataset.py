@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+from contextlib import closing
 import json
 import os
 import random
 import sqlite3
 from pathlib import Path
-from urllib.parse import quote
 
 import numpy as np
 from PIL import Image
@@ -21,7 +21,7 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 def connect_index(path: Path, *, readonly: bool = True) -> sqlite3.Connection:
     path = Path(path).resolve()
     if readonly:
-        uri = "file:" + quote(str(path), safe="/:\\") + "?mode=ro"
+        uri = path.as_uri() + "?mode=ro"
         connection = sqlite3.connect(uri, uri=True, timeout=60)
         connection.execute("PRAGMA query_only=ON")
     else:
@@ -32,7 +32,7 @@ def connect_index(path: Path, *, readonly: bool = True) -> sqlite3.Connection:
 
 def audit_streaming_index(index_path: Path) -> dict[str, object]:
     """Read counts and fingerprints without materializing corpus paths in memory."""
-    with connect_index(index_path) as connection:
+    with closing(connect_index(index_path)) as connection:
         meta = {row["key"]: row["value"] for row in connection.execute("SELECT key, value FROM corpus_meta")}
         if int(meta.get("schema_version", -1)) != SCHEMA_VERSION:
             raise RuntimeError("Unsupported streaming corpus index schema.")
@@ -92,7 +92,7 @@ class SQLiteImagePatchDataset(Dataset):
         self.training = split == "train"
         self._connection: sqlite3.Connection | None = None
         self._connection_pid: int | None = None
-        with connect_index(self.index_path) as connection:
+        with closing(connect_index(self.index_path)) as connection:
             count = int(connection.execute("SELECT COUNT(*) FROM images WHERE split=?", (split,)).fetchone()[0])
             self.image_count = min(count, max_images) if max_images else count
         if self.image_count < 1:
