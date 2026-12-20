@@ -14,7 +14,7 @@ from PIL import Image
 import torch
 from torch.utils.data import Dataset, Sampler
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
