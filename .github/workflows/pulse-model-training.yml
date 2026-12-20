@@ -127,7 +127,7 @@ concurrency:
   # Keep one training run per branch/profile. A newer commit supersedes an
   # older CPU smoke run instead of downloading and training the same corpus
   # concurrently several times.
-  group: pulse-model-training-${{ github.ref }}-${{ inputs.profile || 'cpu_smoke' }}
+  group: pulse-model-training-schema6-${{ github.ref }}-${{ inputs.profile || 'cpu_smoke' }}
   # Let the active process checkpoint and finish; newer pending pushes remain coalesced.
   cancel-in-progress: false
 
