@@ -87,7 +87,6 @@ class AdaptiveReceptiveField(nn.Module):
                     dilation=dilation,
                     groups=channels,
                 ),
-                nn.Conv2d(channels, channels, 1),
                 nn.LeakyReLU(0.1, inplace=False),
             )
             for dilation in (1, 2, 3)
@@ -187,7 +186,7 @@ class PULSEAstraSpatialReconstructionNet(nn.Module):
         self.groups = nn.ModuleList(
             nn.Sequential(
                 *(AstraResidualDenseBlock(channels, growth_channels) for _ in range(blocks_per_group)),
-                nn.Conv2d(channels, channels, 3, padding=1),
+                nn.Identity(),
             )
             for _ in range(groups)
         )
