@@ -179,6 +179,10 @@ jobs:
           grep -q "VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "VK_FORMAT_FEATURE_TRANSFER_SRC_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "VK_FORMAT_FEATURE_TRANSFER_DST_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "pulseRunImageTransformComputeSmokeTest" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "VK_IMAGE_USAGE_STORAGE_BIT" payload/part4/vulkan/pulse_vulkan_image_compute.cpp
+          grep -q "cmdDispatch(commandBuffer, 2, 2, 1)" payload/part4/vulkan/pulse_vulkan_image_compute.cpp
+          grep -q "pulseValidateImageTransformReference" payload/part4/vulkan/pulse_vulkan_image_compute.cpp
           grep -q "imageComputeFormat" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
           grep -q "imageComputeFormat" scripts/validate_pulse_foundation.py
           grep -q "VK_FORMAT_R8G8B8A8_UNORM" payload/part4/vulkan/pulse_vulkan_probe.cpp
