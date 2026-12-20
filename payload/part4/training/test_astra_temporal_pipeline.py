@@ -145,13 +145,14 @@ class AstraTemporalPipelineTests(unittest.TestCase):
             self.make_dataset(root)
             first = run_training(
                 root, output, epochs=1, batch_size=1, patch_size=8,
-                learning_rate=1e-4, device_name="cpu", model=self.small_model(),
+                learning_rate=1e-4, gradient_accumulation_steps=2, gradient_checkpointing=True, device_name="cpu", model=self.small_model(),
             )
             resume = output / "last_training_state.pt"
             self.assertTrue(resume.is_file())
             second = run_training(
                 root, output, epochs=1, batch_size=1, patch_size=8,
-                learning_rate=1e-4, device_name="cpu", resume=resume,
+                learning_rate=1e-4, gradient_accumulation_steps=2,
+                gradient_checkpointing=True, device_name="cpu", resume=resume,
                 model=self.small_model(),
             )
             self.assertEqual(first["epochs"], 1)
