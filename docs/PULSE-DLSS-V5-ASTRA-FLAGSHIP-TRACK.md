@@ -22,13 +22,16 @@ Fresh Astra experiments now start from the best V4 checkpoint when it exists. Th
 
 - Source metadata must identify `PULSEReconstructionNet-x2`, architecture version 4, and the same audited train and validation content fingerprints.
 - Each copied tensor must have an explicitly approved source/target mapping and an exact shape match.
-- Dense-block weights are sampled evenly across the V4 depth to initialize the Astra groups.
-- Compatible stem, context, refinement, upsample and output tensors are transferred when shapes match.
-- New Astra-only paths are initialized neutrally where possible: group-tail convolutions as identity, group fusion as a mean of identity features, and pointwise context projections as identity.
+- The standard Astra backbone now uses four groups of three dense blocks, so all 12 V4 residual-dense blocks transfer one-to-one and the group boundaries align with V4's four feature-fusion stages.
+- The V4 `shallow` convolution, four-stage `feature_fusion`, local multi-scale fusion, cross-scale context, refinement, upsample and output weights are mapped directly.
+- Astra's local branches use the same dilation rates (1, 2, 3) and begin with unit branch weights; new channel gates and pointwise projections begin as identity paths.
+- Group-tail convolutions are initialized as identity. The learned V4 fusion matrix replaces the neutral fallback when the four stage boundaries align.
 - Optimizer, scheduler, sampler, EMA and random-number-generator state are never imported from V4.
 - The report records both checkpoint hashes, the mapping list, copied parameter coverage, skipped tensors and the fact that validation data was not used for training.
 
-The mapping is deliberately conservative. A warm start is only a hypothesis for better convergence; it is not assumed to improve PSNR. The next independent paired benchmark decides whether it helps.
+A completed five-epoch warm-start v2 experiment on 256 training tiles and 136 held-out scenes measured 28.78495 dB global PSNR and 0.902708 mean SSIM, compared with 28.74076 dB and 0.901651 for its paired V4 incumbent (+0.04419 dB and +0.001056 SSIM). Throughput was lower (5.933 versus 6.337 samples/s), so the small quality gain came with a speed cost. This is a research result, not a production promotion.
+
+Warm-start v3 additionally restores the full V4-compatible forward path before fine-tuning. A new unit test loads a real V4 model state into Astra and checks output parity on the same input. That test and the new architecture have not yet completed CI or a paired benchmark; no improvement is claimed until they do.
 
 ## Training reliability
 
