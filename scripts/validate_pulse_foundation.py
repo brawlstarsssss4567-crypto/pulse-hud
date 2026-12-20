@@ -91,7 +91,14 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
     compute_readback_verified = vulkan["computeReadbackVerified"]
     compute_status = vulkan["computeShaderStatus"]
     compute_elements = vulkan["computeElementsValidated"]
+    compute_buffer_bytes = vulkan["computeBufferBytes"]
+    host_submit_to_fence_ns = vulkan["hostSubmitToFenceDurationNs"]
+    cpu_reference_validation_ns = vulkan["cpuReferenceValidationDurationNs"]
 
+    if vulkan["probeStatus"] == "command_submitted" and not command_submission_verified:
+        raise RuntimeError("The Vulkan command_submitted state requires a completed compute submission")
+    if command_submission_verified and not compute_dispatch_completed:
+        raise RuntimeError("A completed command submission requires a completed compute dispatch")
     if compute_dispatch_completed and not command_submission_verified:
         raise RuntimeError("A completed compute dispatch requires a verified command submission and fence")
     if compute_readback_verified:
@@ -101,8 +108,18 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
             raise RuntimeError("Verified compute readback requires the readback_verified state and all 256 elements")
     if compute_status == "readback_verified" and not compute_readback_verified:
         raise RuntimeError("The readback_verified compute state requires a successful CPU parity check")
+    if compute_dispatch_completed and compute_buffer_bytes != 3072:
+        raise RuntimeError("The current vector-add smoke test requires its 3,072-byte storage buffer")
+    if compute_readback_verified and (host_submit_to_fence_ns <= 0
+        or cpu_reference_validation_ns <= 0):
+        raise RuntimeError("Verified readback requires host submit-to-fence and CPU validation timings")
     if not compute_readback_verified and compute_elements != 0:
         raise RuntimeError("Compute elements cannot be counted as validated without CPU readback parity")
+    if compute_status == "not_run" and any((
+        compute_dispatch_completed, compute_readback_verified, compute_elements,
+        compute_buffer_bytes, host_submit_to_fence_ns, cpu_reference_validation_ns
+    )):
+        raise RuntimeError("A not_run compute shader cannot report allocated resources or timings")
     if command_submission_verified and vulkan["probeStatus"] != "command_submitted":
         raise RuntimeError("Command submission evidence requires the command_submitted probe state")
     if vulkan["probeStatus"] == "command_submitted" and not command_submission_verified:
@@ -327,6 +344,32 @@ def main() -> int:
     else:
         raise RuntimeError("Negative runtime fixture was unexpectedly accepted: compute shader provider without CPU readback evidence")
 
+    bad_compute_timing = copy.deepcopy(runtime_report)
+    bad_compute_timing["graphics"]["vulkan"]["computeShaderStatus"] = "readback_verified"
+    bad_compute_timing["graphics"]["vulkan"]["computeDispatchCompleted"] = True
+    bad_compute_timing["graphics"]["vulkan"]["computeReadbackVerified"] = True
+    bad_compute_timing["graphics"]["vulkan"]["computeElementsValidated"] = 256
+    bad_compute_timing["graphics"]["vulkan"]["computeBufferBytes"] = 3072
+    bad_compute_timing["graphics"]["vulkan"]["hostSubmitToFenceDurationNs"] = 0
+    bad_compute_timing["graphics"]["vulkan"]["cpuReferenceValidationDurationNs"] = 1234
+    bad_compute_timing["graphics"]["vulkan"]["commandSubmissionVerified"] = True
+    bad_compute_timing["graphics"]["vulkan"]["probeStatus"] = "command_submitted"
+    try:
+        validate_runtime_capability_report(bad_compute_timing)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: verified readback without submit-to-fence timing")
+
+    bad_command_claim = copy.deepcopy(runtime_report)
+    bad_command_claim["graphics"]["vulkan"]["probeStatus"] = "command_submitted"
+    try:
+        validate_runtime_capability_report(bad_command_claim)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: command_submitted without compute submission evidence")
+
     bad_queue_claim = copy.deepcopy(runtime_report)
     bad_queue_claim["graphics"]["vulkan"]["probeStatus"] = "physical_device_queried"
     bad_queue_claim["graphics"]["vulkan"]["computeQueueVerified"] = True
@@ -362,7 +405,7 @@ def main() -> int:
 
     print(
         f"PULSE foundation contract validation passed: "
-        f"{len(validators)} schemas, {len(BINDINGS)} examples, 16 rejection tests."
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 18 rejection tests."
     )
     return 0
 
