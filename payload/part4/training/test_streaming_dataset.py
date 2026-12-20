@@ -1,0 +1,97 @@
+"""Tests for the SQLite streaming corpus and bounded shuffle sampler."""
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+import torch
+
+from build_streaming_index import build_index
+from streaming_dataset import BoundedShuffleSampler, SQLiteImagePatchDataset, audit_streaming_index
+
+
+class StreamingDatasetTests(unittest.TestCase):
+    def _corpus(self, root: Path, *, cross_split_source: bool = False):
+        (root / "train").mkdir()
+        (root / "val").mkdir()
+        Image.new("RGB", (192, 160), (10, 20, 30)).save(root / "train" / "a.png")
+        Image.new("RGB", (192, 160), (40, 50, 60)).save(root / "train" / "b.png")
+        Image.new("RGB", (192, 160), (70, 80, 90)).save(root / "val" / "c.png")
+        records = [
+            {"split": "train", "path": "a.png", "source_id": "photo-a", "source_url": "https://example.org/a", "license": "CC0-1.0"},
+            {"split": "train", "path": "b.png", "source_id": "photo-b", "source_url": "https://example.org/b", "license": "CC0-1.0"},
+            {"split": "val", "path": "c.png", "source_id": "photo-a" if cross_split_source else "photo-c", "source_url": "https://example.org/c", "license": "CC0-1.0"},
+        ]
+        sidecar = root / "sources.jsonl"
+        sidecar.write_text("".join(json.dumps(item) + "\n" for item in records), encoding="utf-8")
+        return sidecar
+
+    def test_build_index_and_random_patch_dataset(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sidecar = self._corpus(root)
+            index = root / "index.sqlite"
+            report = build_index(root, index, sidecar)
+            self.assertEqual(report["train_images"], 2)
+            self.assertEqual(report["validation_images"], 1)
+            audit = audit_streaming_index(index)
+            self.assertEqual(audit["train_images"], 2)
+            dataset = SQLiteImagePatchDataset(root, index, "train", patches_per_image=3, return_index=True)
+            self.assertEqual(len(dataset), 6)
+            patch, sample_index = dataset[4]
+            self.assertEqual(tuple(patch.shape), (3, 128, 128))
+            self.assertEqual(sample_index, 4)
+            validation = SQLiteImagePatchDataset(root, index, "val")
+            self.assertEqual(tuple(validation[0].shape), (3, 128, 128))
+
+    def test_source_id_cannot_cross_splits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sidecar = self._corpus(root, cross_split_source=True)
+            with self.assertRaisesRegex(RuntimeError, "Source-group leakage"):
+                build_index(root, root / "index.sqlite", sidecar)
+
+    def test_exact_pixel_duplicate_is_removed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sidecar = self._corpus(root)
+            Image.open(root / "train" / "a.png").save(root / "train" / "duplicate.jpg")
+            records = sidecar.read_text(encoding="utf-8")
+            extra = {"split": "train", "path": "duplicate.jpg", "source_id": "photo-a", "source_url": "https://example.org/a", "license": "CC0-1.0"}
+            sidecar.write_text(records + json.dumps(extra) + "\n", encoding="utf-8")
+            report = build_index(root, root / "index.sqlite", sidecar)
+            self.assertEqual(report["train_images"], 2)
+            self.assertEqual(report["duplicate_images_removed"], 1)
+
+    def test_missing_provenance_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sidecar = self._corpus(root)
+            records = [line for line in sidecar.read_text(encoding="utf-8").splitlines() if '"b.png"' not in line]
+            sidecar.write_text("\n".join(records) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "no source/license metadata"):
+                build_index(root, root / "index.sqlite", sidecar)
+
+    def test_bounded_sampler_covers_dataset_without_duplicates(self):
+        sampler = BoundedShuffleSampler(10000, buffer_size=127, seed=3)
+        sampler.set_epoch(1)
+        values = list(sampler)
+        self.assertEqual(len(values), 10000)
+        self.assertEqual(len(set(values)), 10000)
+        self.assertEqual(set(values), set(range(10000)))
+        self.assertEqual(sampler.last_epoch_stats["shuffle_buffer_size"], 127)
+
+    def test_bounded_sampler_is_deterministic_and_checkpointable(self):
+        first = BoundedShuffleSampler(1000, buffer_size=31, seed=9)
+        first.set_epoch(2)
+        expected = list(first)
+        restored = BoundedShuffleSampler(1000, buffer_size=31, seed=9)
+        restored.load_state_dict(first.state_dict())
+        self.assertEqual(list(restored), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()
