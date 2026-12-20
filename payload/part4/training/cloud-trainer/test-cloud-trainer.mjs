@@ -1,5 +1,59 @@
 import test from "node:test";
 import { publishExperimentReport, publishTrainingData, normalizeGitHubToken } from "./pulse-github-publisher.mjs";
+
+function makeGitHubGitDataMock({ raceFirstRefUpdate = false } = {}) {
+  const state = {
+    head: "a".repeat(40),
+    calls: [],
+    blobs: [],
+    trees: [],
+    commits: [],
+    patchAttempts: 0,
+    refReads: 0
+  };
+  const response = (ok, status, data) => ({
+    ok, status, async json() { return data; }
+  });
+  const fetchImpl = async (url, options = {}) => {
+    const method = options.method || "GET";
+    const body = options.body ? JSON.parse(options.body) : null;
+    state.calls.push({ url, method, body, options });
+    if (url.endsWith("/git/ref/heads/pulse-black-hole-foundation")) {
+      if (method === "GET") {
+        state.refReads++;
+        return response(true, 200, { object: { sha: state.head } });
+      }
+      if (method === "PATCH") {
+        state.patchAttempts++;
+        if (raceFirstRefUpdate && state.patchAttempts === 1) {
+          state.head = "c".repeat(40);
+          return response(false, 422, { message: "is at a newer commit than expected" });
+        }
+        state.head = body.sha;
+        return response(true, 200, { object: { sha: state.head } });
+      }
+    }
+    if (url.endsWith("/git/blobs") && method === "POST") {
+      state.blobs.push(body);
+      return response(true, 201, { sha: "blob-" + state.blobs.length });
+    }
+    if (url.endsWith("/git/trees") && method === "POST") {
+      state.trees.push(body);
+      return response(true, 201, { sha: "tree-" + state.trees.length });
+    }
+    if (url.endsWith("/git/commits") && method === "POST") {
+      state.commits.push(body);
+      return response(true, 201, { sha: "commit-" + state.commits.length });
+    }
+    if (url.includes("/git/commits/") && method === "GET") {
+      const sha = url.split("/git/commits/")[1];
+      return response(true, 200, { tree: { sha: "tree-for-" + sha } });
+    }
+    throw new Error("Unexpected GitHub mock request: " + method + " " + url);
+  };
+  return { state, fetchImpl };
+}
+
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
@@ -145,47 +199,36 @@ test("Recursive Learning v4 manifest contract includes all three tracks and inde
   assert.match(app, /runAutomatic/);
 });
 
-test("one-click workflow publisher sends a metadata-only report to the requested GitHub branch", async () => {
-  const calls = [];
+test("one-click workflow publisher creates a metadata-only Git commit on the requested branch", async () => {
   const token = "github_pat_test_secret";
   const manifest = {
     format: "pulse.recursive-learning.dataset.v5",
     samples: [{ sha256: "a".repeat(64), source: { dataset: "Phips/lucid-cc0-v2" } }]
   };
+  const mock = makeGitHubGitDataMock();
   const result = await publishExperimentReport({
     repository: "brawlstarsssss4567-crypto/pulse-hud",
     branch: "pulse-black-hole-foundation",
     token,
     manifest,
     now: new Date("2026-12-20T12:00:00.000Z"),
-    fetchImpl: async (url, options) => {
-      calls.push({ url, options });
-      return {
-        ok: true,
-        status: 201,
-        async json() {
-          return {
-            content: { path: "payload/part4/training/web-runs/report.json", html_url: "https://github.com/" },
-            commit: { sha: "b".repeat(40) }
-          };
-        }
-      };
-    }
+    fetchImpl: mock.fetchImpl
   });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].options.method, "PUT");
-  assert.equal(calls[0].options.headers.Authorization, "Bearer " + token);
-  const body = JSON.parse(calls[0].options.body);
-  assert.equal(body.branch, "pulse-black-hole-foundation");
-  assert.doesNotMatch(calls[0].options.body, /github_pat_test_secret/);
-  const decoded = Buffer.from(body.content, "base64").toString("utf8");
-  const report = JSON.parse(decoded);
+  const { state } = mock;
+  assert.equal(state.blobs.length, 1);
+  assert.equal(state.trees.length, 1);
+  assert.equal(state.commits.length, 1);
+  assert.equal(state.patchAttempts, 1);
+  assert.equal(state.calls.every(call => call.options.headers.Authorization === "Bearer " + token), true);
+  assert.equal(state.commits[0].parents[0], "a".repeat(40));
+  const report = JSON.parse(Buffer.from(state.blobs[0].content, "base64").toString("utf8"));
   assert.equal(report.training_started, false);
   assert.equal(report.manifest.format, "pulse.recursive-learning.dataset.v5");
   assert.match(report.note, /No raw image data/);
-  assert.equal(result.commitSha, "b".repeat(40));
+  assert.match(result.path, /web-runs/);
+  assert.equal(result.commitSha, "commit-1");
+  assert.equal(result.attempts, 1);
 });
-
 
 test("GitHub token sanitizer removes pasted whitespace and rejects non-ASCII token content", () => {
   assert.equal(normalizeGitHubToken(" \ngithub_pat_test_secret\u200b "), "github_pat_test_secret");
@@ -193,8 +236,7 @@ test("GitHub token sanitizer removes pasted whitespace and rejects non-ASCII tok
   assert.throws(() => normalizeGitHubToken(""), /Fine-grained token|GitHub token/);
 });
 
-test("prepared training data publisher commits selected images, manifest and attribution serially", async () => {
-  const calls = [];
+test("prepared training data publisher batches images and metadata into one atomic Git commit", async () => {
   const samples = Array.from({ length: 5 }, (_, index) => ({
     name: "sample-" + index + ".png",
     blob: new Blob([new Uint8Array([index, 10, 20, 30])], { type: "image/png" })
@@ -207,6 +249,7 @@ test("prepared training data publisher commits selected images, manifest and att
       sha256: String(index).repeat(64)
     }))
   };
+  const mock = makeGitHubGitDataMock();
   const result = await publishTrainingData({
     repository: "brawlstarsssss4567-crypto/pulse-hud",
     branch: "pulse-black-hole-foundation",
@@ -214,34 +257,44 @@ test("prepared training data publisher commits selected images, manifest and att
     manifest,
     samples,
     now: new Date("2026-12-20T12:00:00.000Z"),
-    fetchImpl: async (url, options) => {
-      calls.push({ url, options });
-      const body = JSON.parse(options.body);
-      return {
-        ok: true,
-        status: 201,
-        async json() {
-          return {
-            content: { path: "payload/part4/training/web-uploads/" + calls.length + "/file", html_url: "https://github.com/" },
-            commit: { sha: "b".repeat(40) }
-          };
-        }
-      };
-    }
+    fetchImpl: mock.fetchImpl
   });
-  assert.equal(calls.length, 7);
+  assert.equal(mock.state.blobs.length, 7);
+  assert.equal(mock.state.trees.length, 1);
+  assert.equal(mock.state.commits.length, 1);
+  assert.equal(mock.state.patchAttempts, 1);
   assert.equal(result.imageCount, 5);
   assert.equal(result.count, 7);
   assert.equal(result.root.startsWith("payload/part4/training/web-uploads/"), true);
-  assert.equal(calls.every(call => call.options.method === "PUT"), true);
-  assert.equal(calls[0].options.headers.Authorization, "Bearer github_pat_test_secret");
-  const firstBody = JSON.parse(calls[0].options.body);
-  assert.equal(Buffer.from(firstBody.content, "base64").toString("hex"), "000a141e");
-  assert.match(calls[0].url, /train%2F0001%2Epng|train\/0001\.png/);
-  const manifestBody = JSON.parse(calls[5].options.body);
-  assert.match(manifestBody.message, /manifest/);
-  assert.match(Buffer.from(manifestBody.content, "base64").toString("utf8"), /pulse\.recursive-learning\.dataset\.v5/);
-  assert.match(Buffer.from(JSON.parse(calls[6].options.body).content, "base64").toString("utf8"), /CC0-1.0|cc0-1.0/);
+  assert.equal(mock.state.trees[0].tree.length, 7);
+  assert.equal(mock.state.trees[0].tree[0].mode, "100644");
+  assert.equal(mock.state.commits[0].parents[0], "a".repeat(40));
+  assert.equal(Buffer.from(mock.state.blobs[0].content, "base64").toString("hex"), "000a141e");
+  assert.match(mock.state.trees[0].tree[5].path, /pulse_training_manifest\.json/);
+  const attribution = Buffer.from(mock.state.blobs[6].content, "base64").toString("utf8");
+  assert.match(attribution, /CC0-1.0|cc0-1.0/);
+  assert.match(attribution, /\nValidation and test data/);
+  assert.equal(result.commitSha, "commit-1");
+  assert.equal(result.attempts, 1);
+});
+
+test("GitHub publisher retries atomically when another commit moves the branch", async () => {
+  const mock = makeGitHubGitDataMock({ raceFirstRefUpdate: true });
+  const result = await publishExperimentReport({
+    repository: "brawlstarsssss4567-crypto/pulse-hud",
+    branch: "pulse-black-hole-foundation",
+    token: "github_pat_test_secret",
+    manifest: { format: "pulse.recursive-learning.dataset.v5", samples: [] },
+    fetchImpl: mock.fetchImpl,
+    now: new Date("2026-12-20T12:00:00.000Z")
+  });
+  assert.equal(mock.state.patchAttempts, 2);
+  assert.equal(mock.state.refReads, 3);
+  assert.equal(mock.state.commits.length, 2);
+  assert.equal(mock.state.commits[0].parents[0], "a".repeat(40));
+  assert.equal(mock.state.commits[1].parents[0], "c".repeat(40));
+  assert.equal(result.attempts, 2);
+  assert.equal(result.commitSha, "commit-2");
 });
 
 test("prepared data publisher blocks oversized batches and unsafe train paths before network writes", async () => {
