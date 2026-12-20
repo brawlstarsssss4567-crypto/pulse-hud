@@ -13,7 +13,7 @@ on:
       sources_per_split:
         description: "Whole source-scene groups per train/validation/test split"
         required: true
-        default: "8"
+        default: "16"
       frames_per_source:
         description: "Frames in each independently split source sequence"
         required: true
