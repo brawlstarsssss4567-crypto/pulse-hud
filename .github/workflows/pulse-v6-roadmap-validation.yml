@@ -7,6 +7,8 @@ on:
     paths:
       - "payload/part4/v6/**"
       - "payload/part4/training/**"
+      - "payload/part4/PulseModelManifestContract*.java"
+      - "payload/part4/PulseGraphicsInferenceRuntime.java"
       - ".github/workflows/pulse-v6-roadmap-validation.yml"
       - "docs/PULSE-V6-ROADMAP-IMPLEMENTATION.md"
   pull_request:
@@ -77,6 +79,7 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s payload/part4/training -p "test_export_model_support.py" -v
           python -m unittest discover -s payload/part4/training -p "test_quality_gate.py" -v
+          python -m unittest discover -s payload/part4/training -p "test_export_model_onnx.py" -v
 
       - name: Compile and execute signed Android manifest contract tests
         run: |
