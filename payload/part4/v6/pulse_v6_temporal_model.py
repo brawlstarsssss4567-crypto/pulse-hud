@@ -11,7 +11,7 @@ from astra_temporal_model import (  # noqa: E402
     ASTRA_TEMPORAL_ARCHITECTURE_VERSION,
     PULSEAstraTemporalReconstructionNet,
 )
-from pulse_v6_spatial_model import PULSEV6_SPATIAL_ARCHITECTURE_VERSION, PULSEV6SpatialNet  # noqa: E402
+from pulse_v6_spatial_model import PULSE_V6_SPATIAL_ARCHITECTURE_VERSION, PULSEV6SpatialNet  # noqa: E402
 
 PULSE_V6_TEMPORAL_ADAPTER_VERSION = 1
 
@@ -49,7 +49,7 @@ class PULSEV6TemporalReconstructionNet(PULSEAstraTemporalReconstructionNet):
             max_motion_pixels=max_motion_pixels,
         )
         self.architecture_config.update({
-            "v6_spatial_architecture_version": PULSEV6_SPATIAL_ARCHITECTURE_VERSION,
+            "v6_spatial_architecture_version": PULSE_V6_SPATIAL_ARCHITECTURE_VERSION,
             "temporal_base_architecture_version": ASTRA_TEMPORAL_ARCHITECTURE_VERSION,
             "v6_temporal_adapter_version": PULSE_V6_TEMPORAL_ADAPTER_VERSION,
             "track": "temporal_sr",
