@@ -11,6 +11,7 @@ The opt-in `train_pulse_sr.py --astra` mode retains the v4-compatible spatial gr
 - `train_astra_temporal.py` trains the separate temporal model from an audited frame-pair/motion manifest; `evaluate_astra_temporal.py` reads only its independent `test` sources.
 - `astra_spatial_model.py` is the new single-frame x2 v5 backbone used by the temporal model; it retains bicubic identity at initialization and the same RGB x2 tensor ABI.
 - `train_astra_spatial.py` is the standalone still-image v5 trainer for the audited image/SQLite SR corpus; `evaluate_astra_spatial.py` evaluates its checkpoint through the same 64x64 Android x2 tile ABI.
+- Large prepared LUCID tile folders use `BoundedShuffleSampler` above 500,000 samples instead of allocating one active-learning priority score per tile; SQLite remains the preferred path for truly multi-million-source corpora with provenance IDs.
 - `export_model.py` now selects the v4 or v5 spatial architecture from training metadata, applies the shared independent quality gate, exports ONNX and checks ONNX Runtime CPU parity.
 - Android accepts the SQLite `SOURCE_IMAGE_RANDOM_PATCH` sample unit only when the signed manifest carries a valid corpus fingerprint, split-exclusive source groups, >=1M indexed tiles/source groups, and approved train/validation licence counts.
 - [Astra temporal data format, manifest example and training commands](ASTRA_TEMPORAL_DATASET.md)

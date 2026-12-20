@@ -30,6 +30,12 @@ A run requested with `--degradation-profile benchmark` never leaves benchmark de
 
 The existing in-memory `ActiveLearningReplaySampler` now accepts a per-epoch replay scale. Its configured replay fraction remains unchanged in checkpoint metadata; Astra supplies only a deterministic scale for the current phase. Full base-epoch coverage is preserved.
 
+### 3. Bounded and disk-backed sampling for large corpora
+
+For a prepared LUCID tile folder above 500,000 samples, the v5 trainer switches from in-memory Active Learning to `BoundedShuffleSampler`. It guarantees one visit per tile and uses O(shuffle-buffer-size) sampler memory instead of a full `randperm` plus per-tile priority arrays. This path is appropriate for LUCID tile folders that do not contain trusted per-tile original-source IDs; it does not invent source-image provenance.
+
+For SQLite indexed source-image corpora, the v5 trainer uses `SQLiteAdaptiveReplaySampler` as described below. The SQLite route retains original-source IDs and licences, so it can prioritize hard source-image groups while preserving bounded RAM. The image-folder reader still holds its path list in memory; use the SQLite index for corpora large enough that path metadata itself becomes material.
+
 ### 3. Disk-backed adaptive sampling for large corpora
 
 The former large-corpus path used bounded shuffle only because an in-memory error array for millions of tiles is too large. With `--astra --index-db`, the trainer now uses `SQLiteAdaptiveReplaySampler`:
