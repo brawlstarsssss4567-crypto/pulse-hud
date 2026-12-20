@@ -63,8 +63,21 @@ def assess_quality_gate(
         raise ValueError("Benchmark report must be a JSON object.")
     if not isinstance(training, dict):
         raise ValueError("Training metrics must be a JSON object.")
-    if metrics.get("model") != "PULSEReconstructionNet-x2" or metrics.get("scale_factor") != 2:
-        raise ValueError("Benchmark report is not for the PULSE x2 model.")
+    expected_versions = {
+        "PULSEReconstructionNet-x2": 4,
+        "PULSEAstraSpatialReconstructionNet-x2": 5,
+    }
+    model_name = metrics.get("model")
+    if model_name not in expected_versions or metrics.get("scale_factor") != 2:
+        raise ValueError("Benchmark report is not for a supported PULSE x2 reconstruction model.")
+    declared_version = metrics.get("model_architecture_version")
+    if declared_version is not None and declared_version != expected_versions[model_name]:
+        raise ValueError("Benchmark model name and architecture version do not match.")
+    training_architecture = training.get("architecture")
+    if training_architecture is not None and training_architecture != model_name:
+        raise ValueError("Training metrics and benchmark model architectures do not match.")
+    if model_name == "PULSEAstraSpatialReconstructionNet-x2" and declared_version != 5:
+        raise ValueError("Astra v5 benchmark must declare model_architecture_version=5.")
     if metrics.get("inference_abi") != "PULSE_ANDROID_X2_TILE_64X64" or metrics.get("tile_size") != 64:
         raise ValueError("Benchmark must use the exact Android 64x64 tile inference ABI.")
     if metrics.get("checkpoint_sha256") != checkpoint_sha256:
