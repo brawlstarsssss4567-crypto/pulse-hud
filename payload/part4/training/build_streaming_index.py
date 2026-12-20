@@ -275,6 +275,7 @@ def build_index(
             "test_images": counts["test"],
             "train_tiles_at_one_patch_per_image": counts["train"],
             "new_images_indexed": processed_total,
+            "duplicate_images_removed": duplicates,
             "duplicate_images_removed_total": int(metadata["duplicate_images_removed"]),
             "source_records": int(metadata["source_records"]),
             "index_fingerprint": index_fingerprint,
