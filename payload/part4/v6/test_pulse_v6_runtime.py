@@ -151,6 +151,8 @@ class PULSEV6RuntimeTests(unittest.TestCase):
         self.assertEqual(result.plan.execution_order, (Track.SPATIAL_SR,))
 
     def test_camera_cut_uses_temporal_spatial_fallback(self):
+        with torch.inference_mode():
+            expected_temporal_fallback = self.modules[Track.TEMPORAL_SR].spatial_model(self.current)
         result = self.runtime.infer(
             frame(camera_cut=True, has_history=False),
             capabilities(),
@@ -158,7 +160,7 @@ class PULSEV6RuntimeTests(unittest.TestCase):
             requested_tracks=(Track.SPATIAL_SR, Track.TEMPORAL_SR),
         )
         self.assertTrue(torch.equal(
-            result.outputs["temporal_rgb"], result.outputs["spatial_rgb"]
+            result.outputs["temporal_rgb"], expected_temporal_fallback
         ))
         self.assertTrue(result.plan.degraded)
 
