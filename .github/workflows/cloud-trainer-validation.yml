@@ -51,6 +51,9 @@ jobs:
           node --check payload/part4/training/cloud-trainer/pulse-github-publisher.mjs
           node --check payload/part4/training/cloud-trainer/pulse-laptop-github-publisher.mjs
           node --check payload/part4/training/cloud-trainer/pulse-cloud-dashboard.mjs
+          node --check payload/part4/training/cloud-trainer/pulse-file-worker.mjs
+          node --check payload/part4/training/cloud-trainer/pulse-cloud-runtime.mjs
+          node --check payload/part4/training/cloud-trainer/pulse-cloud-sw.js
           node --check payload/part4/training/cloud-trainer/pulse-laptop-trainer.mjs
           node --check payload/part4/training/cloud-trainer/pulse-huggingface-intake.mjs
       - name: Run cloud trainer tests
