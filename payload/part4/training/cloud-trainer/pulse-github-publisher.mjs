@@ -1,7 +1,7 @@
 const API_ROOT = "https://api.github.com";
 const MAX_REPORT_BYTES = 256 * 1024;
 const MAX_TRAINING_FILE_BYTES = 8 * 1024 * 1024;
-const MAX_TRAINING_BATCH_BYTES = 30 * 1024 * 1024;
+const MAX_TRAINING_BATCH_BYTES = 48 * 1024 * 1024;
 const MAX_TRAINING_IMAGES = 32;
 
 export function normalizeGitHubToken(value) {
