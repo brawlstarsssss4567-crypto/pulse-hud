@@ -1,5 +1,5 @@
 import test from "node:test";
-import { publishExperimentReport } from "./pulse-github-publisher.mjs";
+import { publishExperimentReport, publishTrainingData, normalizeGitHubToken } from "./pulse-github-publisher.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
@@ -60,6 +60,19 @@ test("browser loader uses the pinned official Hub SDK and bounded TAR access", a
   assert.match(loader, /MAX_WINDOW_BYTES/);
   assert.match(loader, /parallelDownloads: false/);
   assert.doesNotMatch(loader, /datasets-server\.huggingface\.co|\/rows\?|\/splits\?/);
+});
+
+test("cloud UI supports autoload and an explicit prepared-data GitHub publish action", async () => {
+  const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("./pulse-cloud-trainer-v2.mjs", import.meta.url), "utf8");
+  const publisher = await readFile(new URL("./pulse-github-publisher.mjs", import.meta.url), "utf8");
+  assert.match(html, /id="publishDataBtn"/);
+  assert.match(html, /id="publishDataStatus"/);
+  assert.match(app, /autoLoadOnPageOpen/);
+  assert.match(app, /void autoLoadOnPageOpen\(\)/);
+  assert.match(app, /publishPreparedDataToGitHub/);
+  assert.match(app, /state\.publishTrainingData/);
+  assert.match(publisher, /export async function publishTrainingData/);
 });
 
 test("cloud UI exposes Recursive Learning v4 without pretending to train in the browser", async () => {
@@ -171,6 +184,86 @@ test("one-click workflow publisher sends a metadata-only report to the requested
   assert.equal(report.manifest.format, "pulse.recursive-learning.dataset.v5");
   assert.match(report.note, /No raw image data/);
   assert.equal(result.commitSha, "b".repeat(40));
+});
+
+
+test("GitHub token sanitizer removes pasted whitespace and rejects non-ASCII token content", () => {
+  assert.equal(normalizeGitHubToken(" \\ngithub_pat_test_secret\\u200b "), "github_pat_test_secret");
+  assert.throws(() => normalizeGitHubToken("github_pat_секрет"), /распознан неверно/);
+  assert.throws(() => normalizeGitHubToken(""), /Fine-grained token|GitHub token/);
+});
+
+test("prepared training data publisher commits selected images, manifest and attribution serially", async () => {
+  const calls = [];
+  const samples = Array.from({ length: 5 }, (_, index) => ({
+    name: "sample-" + index + ".png",
+    blob: new Blob([new Uint8Array([index, 10, 20, 30])], { type: "image/png" })
+  }));
+  const manifest = {
+    format: "pulse.recursive-learning.dataset.v5",
+    source: { repo_id: "Phips/lucid-cc0-v2", immutable_revision: "a".repeat(40), license: "cc0-1.0" },
+    samples: samples.map((_, index) => ({
+      path: "train/" + String(index + 1).padStart(4, "0") + ".png",
+      sha256: String(index).repeat(64)
+    }))
+  };
+  const result = await publishTrainingData({
+    repository: "brawlstarsssss4567-crypto/pulse-hud",
+    branch: "pulse-black-hole-foundation",
+    token: " github_pat_test_secret ",
+    manifest,
+    samples,
+    now: new Date("2026-12-20T12:00:00.000Z"),
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      const body = JSON.parse(options.body);
+      return {
+        ok: true,
+        status: 201,
+        async json() {
+          return {
+            content: { path: "payload/part4/training/web-uploads/" + calls.length + "/file", html_url: "https://github.com/" },
+            commit: { sha: "b".repeat(40) }
+          };
+        }
+      };
+    }
+  });
+  assert.equal(calls.length, 7);
+  assert.equal(result.imageCount, 5);
+  assert.equal(result.count, 7);
+  assert.equal(result.root.startsWith("payload/part4/training/web-uploads/"), true);
+  assert.equal(calls.every(call => call.options.method === "PUT"), true);
+  assert.equal(calls[0].options.headers.Authorization, "Bearer github_pat_test_secret");
+  const firstBody = JSON.parse(calls[0].options.body);
+  assert.equal(Buffer.from(firstBody.content, "base64").toString("hex"), "000a141e");
+  assert.match(calls[0].url, /train%2F0001%2Epng|train\/0001\.png/);
+  const manifestBody = JSON.parse(calls[5].options.body);
+  assert.match(manifestBody.message, /manifest/);
+  assert.match(Buffer.from(manifestBody.content, "base64").toString("utf8"), /pulse\.recursive-learning\.dataset\.v5/);
+  assert.match(Buffer.from(JSON.parse(calls[6].options.body).content, "base64").toString("utf8"), /CC0-1.0|cc0-1.0/);
+});
+
+test("prepared data publisher blocks oversized batches and unsafe train paths before network writes", async () => {
+  const manifest = {
+    format: "pulse.recursive-learning.dataset.v5",
+    samples: Array.from({ length: 5 }, (_, index) => ({ path: "train/" + (index + 1) + ".png" }))
+  };
+  const tooLarge = Array.from({ length: 5 }, () => ({ blob: new Blob([new Uint8Array(7 * 1024 * 1024)]) }));
+  let calls = 0;
+  const fetchImpl = async () => { calls++; throw new Error("network should not be called"); };
+  await assert.rejects(() => publishTrainingData({
+    repository: "owner/repo", branch: "main", token: "github_pat_test_secret",
+    manifest, samples: tooLarge, fetchImpl
+  }), /30 MiB/);
+  assert.equal(calls, 0);
+  manifest.samples[0].path = "../escape.png";
+  const safeSize = Array.from({ length: 5 }, () => ({ blob: new Blob([new Uint8Array([1])]) }));
+  await assert.rejects(() => publishTrainingData({
+    repository: "owner/repo", branch: "main", token: "github_pat_test_secret",
+    manifest, samples: safeSize, fetchImpl
+  }), /Небезопасный путь/);
+  assert.equal(calls, 0);
 });
 
 test("GitHub publisher rejects missing tokens and unsafe branch names", async () => {
