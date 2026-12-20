@@ -65,7 +65,7 @@ on:
         default: "4"
         type: string
   push:
-    branches: [pulse-black-hole-foundation]
+    branches: [pulse-black-hole-foundation, pulse-v4-dlss-rtx-ai]
     paths:
       - "payload/part4/training/prepare_lucid_dataset.py"
       - "payload/part4/training/streaming_dataset.py"
