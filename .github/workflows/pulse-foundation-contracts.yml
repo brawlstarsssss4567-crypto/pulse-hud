@@ -123,6 +123,7 @@ jobs:
             payload/part4/tests/pulse_compute_reference_test.cpp \
             -o /tmp/pulse-compute-reference-test
           /tmp/pulse-compute-reference-test
+          echo "PULSE CPU compute reference parity tests passed."
   validate-foundation-contracts:
     name: Validate schemas, fixtures and rejection cases
     runs-on: ubuntu-latest
@@ -152,6 +153,8 @@ jobs:
           grep -q "VK_KHR_RAY_QUERY_EXTENSION_NAME" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "vkQueueSubmit" payload/part4/vulkan/pulse_vulkan_compute.cpp
           grep -q "pulseRunVectorAddComputeSmokeTest" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "pulseInitializeVectorAddReferenceBuffer" payload/part4/vulkan/pulse_vulkan_compute.cpp
+          grep -q "pulseValidateVectorAddReferenceOutput" payload/part4/vulkan/pulse_vulkan_compute.cpp
           grep -q "pulseValidateVectorAddReferenceOutput" payload/part4/vulkan/pulse_compute_reference.cpp
           grep -q "pulseInitializeVectorAddReferenceBuffer" payload/part4/vulkan/pulse_vulkan_compute.cpp
           grep -q "cmdDispatch" payload/part4/vulkan/pulse_vulkan_compute.cpp
