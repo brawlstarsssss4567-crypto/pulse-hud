@@ -1,0 +1,68 @@
+name: PULSE V6 roadmap integration validation
+
+on:
+  push:
+    branches:
+      - pulse-v6-roadmap-integration
+    paths:
+      - "payload/part4/v6/**"
+      - "payload/part4/training/**"
+      - ".github/workflows/pulse-v6-roadmap-validation.yml"
+      - "docs/PULSE-V6-ROADMAP-IMPLEMENTATION.md"
+  pull_request:
+    branches:
+      - pulse-v6-roadmap-integration
+    paths:
+      - "payload/part4/v6/**"
+      - "payload/part4/training/**"
+      - ".github/workflows/pulse-v6-roadmap-validation.yml"
+      - "docs/PULSE-V6-ROADMAP-IMPLEMENTATION.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-v6-roadmap-validation-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  roadmap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      PYTHONPATH: payload/part4/v6:payload/part4/training
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pulse-v6-roadmap-integration
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install free CPU test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+      - name: Compile V6 and research training sources
+        run: |
+          python -m py_compile payload/part4/v6/*.py
+          python -m py_compile payload/part4/training/astra_temporal_model.py
+          python -m py_compile payload/part4/training/astra_temporal_data.py
+          python -m py_compile payload/part4/training/frame_interpolation_model.py
+          python -m py_compile payload/part4/training/neural_denoiser.py
+      - name: Validate versioned contracts and V6 architecture
+        working-directory: payload/part4/v6
+        run: |
+          python -m json.tool contracts.schema.json > /dev/null
+          python -m json.tool architecture-manifest.json > /dev/null
+          python -m unittest -v test_contracts test_architecture_manifest test_pulse_v6_quality_diagnostics test_pulse_v6_pipeline
+      - name: Render deterministic temporal and video fixtures, train/evaluate V6 temporal adapter
+        working-directory: payload/part4/v6
+        run: python -m unittest -v test_pulse_v6_temporal_and_renderer
+      - name: Verify the shared RTX denoiser and motion engine research models
+        run: |
+          python -m unittest discover -s payload/part4/training -p "test_neural_denoiser.py" -v
+          python -m unittest discover -s payload/part4/training -p "test_train_pulse_framegen.py" -v
