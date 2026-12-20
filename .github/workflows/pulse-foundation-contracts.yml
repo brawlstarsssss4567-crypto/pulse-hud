@@ -13,6 +13,8 @@ on:
       - "payload/part4/PulseGraphicsVulkanProbe.java"
       - "payload/part4/vulkan/**"
       - "payload/part4/tests/vulkan-installer.test.mjs"
+      - "payload/part4/tests/compile_android_capability_bridge.sh"
+      - "payload/part4/PulseGraphicsAndroidCapabilities.java"
   pull_request:
     branches: [pulse-nextgen-foundation]
     paths:
@@ -25,6 +27,8 @@ on:
       - "payload/part4/PulseGraphicsVulkanProbe.java"
       - "payload/part4/vulkan/**"
       - "payload/part4/tests/vulkan-installer.test.mjs"
+      - "payload/part4/tests/compile_android_capability_bridge.sh"
+      - "payload/part4/PulseGraphicsAndroidCapabilities.java"
   workflow_dispatch:
 
 permissions:
@@ -78,6 +82,25 @@ jobs:
           BINARY_STRINGS="$(strings "$LIB")"
           [[ "$BINARY_STRINGS" == *"VULKAN_LOADER_NOT_AVAILABLE"* ]]
 
+  validate-android-java-capability-bridge:
+    name: Compile Android capability bridge against API 34
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout foundation branch
+        uses: actions/checkout@v4
+      - name: Install Android API 34 platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-34"
+      - name: Compile Android capability bridge Java sources
+        run: bash payload/part4/tests/compile_android_capability_bridge.sh
   validate-foundation-contracts:
     name: Validate schemas, fixtures and rejection cases
     runs-on: ubuntu-latest
