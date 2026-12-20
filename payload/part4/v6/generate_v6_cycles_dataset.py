@@ -123,6 +123,8 @@ def build_scene(bpy: Any, seed: int, resolution: int) -> None:
     scene.render.film_transparent = False
     scene.render.use_compositing = True
     scene.render.use_file_extension = True
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 2
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = 0.0
     scene.view_settings.gamma = 1.0
@@ -283,6 +285,9 @@ def main() -> None:
         )
         manifest_path = output / renderer.MANIFEST_NAME
         manifest = renderer.load_or_create_manifest(manifest_path, render_args)
+        manifest["dataset_kind"] = "procedural_cycles_research"
+        manifest["corpus_generator"] = RENDERER_VERSION
+        manifest["scene_source_policy"] = "deterministic_original_procedural_blend_scene; CC0-1.0"
         temp_root = Path(tempfile.mkdtemp(prefix=f"pulse-{scene_id}-", dir=str(output)))
         try:
             arrays = renderer.read_and_prepare_passes(bpy, scene, temp_root, render_args)
