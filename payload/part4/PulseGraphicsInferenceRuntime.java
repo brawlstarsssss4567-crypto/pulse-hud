@@ -254,21 +254,29 @@ public final class PulseGraphicsInferenceRuntime {
         );
     }
 
-    private static boolean hasSupportedTrainingScale(JSONObject manifest) {
-        if (manifest.optInt("modelArchitectureVersion", -1) == 6) {
-            return manifest.optLong("trainingImagesUsed", 0L) >= 1_000L
-                && manifest.optLong("trainingEpochs", 0L) >= 20L
-                && manifest.optLong("benchmarkImages", 0L) >= 512L;
+    private static boolean hasSupportedMobileQualityGate(JSONObject manifest) {
+        int version = manifest.optInt("modelArchitectureVersion", -1);
+        if (version == 6) {
+            return PulseModelManifestContract.isValidV6MobileQualityGate(
+                manifest.optLong("trainingImagesUsed", 0L),
+                manifest.optLong("validationImagesUsed", 0L),
+                manifest.optLong("trainingEpochs", 0L),
+                manifest.optLong("benchmarkImages", 0L),
+                manifest.optDouble("benchmarkPulsePsnrDb", Double.NaN),
+                manifest.optDouble("benchmarkGainDb", Double.NaN),
+                manifest.optDouble("benchmarkSsimGain", Double.NaN),
+                manifest.optDouble("benchmarkLpipsDelta", Double.NaN)
+            );
         }
         return manifest.optLong("trainingImagesUsed", 0L) >= 1_000_000L
             && manifest.optLong("trainingEpochs", 0L) >= 20L
-            && manifest.optLong("benchmarkImages", 0L) >= 100L;
-    }
-
-    private static boolean hasSupportedPerceptualEvidence(JSONObject manifest) {
-        if (manifest.optInt("modelArchitectureVersion", -1) != 6) return true;
-        double lpipsDelta = manifest.optDouble("benchmarkLpipsDelta", Double.NaN);
-        return Double.isFinite(lpipsDelta) && lpipsDelta <= 0.0;
+            && manifest.optLong("benchmarkImages", 0L) >= 100L
+            && Double.isFinite(manifest.optDouble("benchmarkPulsePsnrDb", Double.NaN))
+            && manifest.optDouble("benchmarkPulsePsnrDb", -1.0) >= 35.0
+            && Double.isFinite(manifest.optDouble("benchmarkGainDb", Double.NaN))
+            && manifest.optDouble("benchmarkGainDb", -1.0) >= 0.05
+            && Double.isFinite(manifest.optDouble("benchmarkSsimGain", Double.NaN))
+            && manifest.optDouble("benchmarkSsimGain", -1.0) >= 0.0;
     }
 
     private static File verifyAndStage(Context context) throws Exception {
@@ -306,14 +314,7 @@ public final class PulseGraphicsInferenceRuntime {
             || !"PULSE_ANDROID_X2_TILE_64X64".equals(m.optString("benchmarkInferenceAbi",""))
             || m.optInt("benchmarkTileSize",-1)!=64
             || !m.optString("datasetAuditSha256","").matches("[a-fA-F0-9]{64}")
-            || !hasSupportedTrainingScale(m)
-            || !hasSupportedPerceptualEvidence(m)
-            || !Double.isFinite(m.optDouble("benchmarkPulsePsnrDb",Double.NaN))
-            || m.optDouble("benchmarkPulsePsnrDb",-1.0) < 35.0
-            || !Double.isFinite(m.optDouble("benchmarkGainDb",Double.NaN))
-            || m.optDouble("benchmarkGainDb",-1.0) < 0.05
-            || !Double.isFinite(m.optDouble("benchmarkSsimGain",Double.NaN))
-            || m.optDouble("benchmarkSsimGain",-1.0) < 0.0)
+            || !hasSupportedMobileQualityGate(m))
             throw new SecurityException("PULSE model manifest does not match the mobile x2 ABI or independent quality gate.");
         long expected=m.optLong("modelBytes",-1L);
         if(expected<=0 || expected>MAX_MODEL_BYTES) throw new SecurityException("PULSE model size is invalid.");

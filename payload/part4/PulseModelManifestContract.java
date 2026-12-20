@@ -69,6 +69,27 @@ public final class PulseModelManifestContract {
             && hasApprovedLicenses(validationLicenseCounts);
     }
 
+    /** V6 production mobile quality gate; all values must come from the same independent paired benchmark. */
+    public static boolean isValidV6MobileQualityGate(
+        long trainingSourcePhotos,
+        long validationSourcePhotos,
+        long trainingEpochs,
+        long independentBenchmarkScenes,
+        double psnrDb,
+        double psnrGainDb,
+        double ssimGain,
+        double lpipsDelta
+    ) {
+        return trainingSourcePhotos >= 1_000L
+            && validationSourcePhotos >= 512L
+            && trainingEpochs >= 20L
+            && independentBenchmarkScenes >= 512L
+            && Double.isFinite(psnrDb) && psnrDb >= 35.0
+            && Double.isFinite(psnrGainDb) && psnrGainDb >= 0.05
+            && Double.isFinite(ssimGain) && ssimGain >= 0.0
+            && Double.isFinite(lpipsDelta) && lpipsDelta <= 0.0;
+    }
+
     private static boolean hasApprovedLicenses(Map<String, Long> counts) {
         if (counts == null || counts.isEmpty()) return false;
         for (Map.Entry<String, Long> entry : counts.entrySet()) {
