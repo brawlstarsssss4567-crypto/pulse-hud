@@ -124,8 +124,38 @@ export async function runContinuousHuggingFaceIntake({
 
   const limit = Math.max(1, Math.min(MAX_IMPORT, Number(batchSize) || 24));
   const stats = { imagesPublished: 0, batchesPublished: 0, duplicates: 0, rejected: 0, networkRetries: 0 };
-  let emptyRounds = 0;
+  let pendingImages = 0;
   let networkFailures = 0;
+
+  async function commitPending() {
+    if (!pendingImages) return;
+    const batchSizeNow = pendingImages;
+    let publication = false;
+    for (let attempt = 1; attempt <= maxUploadRetries; attempt++) {
+      onStatus("Партия подготовлена: " + batchSizeNow + " изображений. Автоматически отправляю в GitHub · попытка " +
+        attempt + "/" + maxUploadRetries + ".");
+      publication = await publishBatch();
+      if (publication) break;
+      if (attempt < maxUploadRetries && !(signal && signal.aborted)) {
+        await waitImpl(Math.min(10000, 1500 * attempt), signal);
+      }
+    }
+    if (!publication && signal && signal.aborted) throw abortError();
+    if (!publication) {
+      throw new Error("GitHub не подтвердил публикацию партии. Файлы оставлены в очереди; нажми запуск повторно после проверки токена и доступа.");
+    }
+    const publishedCount = Number(publication.imageCount) || batchSizeNow;
+    stats.imagesPublished += publishedCount;
+    stats.batchesPublished++;
+    pendingImages = 0;
+    onBatchPublished({ ...stats, imageCount: publishedCount, batchNumber: stats.batchesPublished });
+    onProgress({
+      stage: "published",
+      current: loader.stats.usedShards,
+      total: loader.files.length,
+      images: stats.imagesPublished
+    });
+  }
 
   while (!(signal && signal.aborted)) {
     const leftBefore = remainingShards(loader);
@@ -135,19 +165,23 @@ export async function runContinuousHuggingFaceIntake({
 
     try {
       samples = await loader.sample({
-        limit,
+        limit: Math.max(1, limit - pendingImages),
         signal,
         onProgress: progress => {
           if (progress.stage === "shard") {
             onStatus("Сканирую TAR-фрагменты " + progress.current + "/" + progress.total +
-              " · " + progress.path + " · осталось фрагментов: " + leftBefore);
+              " · " + progress.path + " · осталось фрагментов: " + leftBefore +
+              " · партия: " + pendingImages + "/" + limit);
           }
           onProgress(progress);
         }
       });
       networkFailures = 0;
     } catch (error) {
-      if ((signal && signal.aborted) || error.name === "AbortError") throw abortError();
+      if ((signal && signal.aborted) || error.name === "AbortError") {
+        await commitPending();
+        break;
+      }
       const bytesAfter = Number(loader.stats && loader.stats.sessionBytes) || 0;
       const leftAfter = remainingShards(loader);
       if (!leftAfter) break;
@@ -156,6 +190,7 @@ export async function runContinuousHuggingFaceIntake({
         networkFailures++;
         stats.networkRetries++;
         if (networkFailures >= maxNetworkRetries) {
+          await commitPending();
           throw new Error("Не удаётся получить данные с Hugging Face после нескольких попыток: " + formatHubError(error));
         }
         const pause = Math.min(12000, 1500 * (2 ** (networkFailures - 1)));
@@ -165,24 +200,27 @@ export async function runContinuousHuggingFaceIntake({
         continue;
       }
 
-      emptyRounds++;
       onStatus("В просмотренных TAR-фрагментах пока нет подходящих изображений. Продолжаю поиск · просмотрено " +
         loader.stats.usedShards + "/" + loader.files.length + ".");
       if (leftAfter === leftBefore) {
+        await commitPending();
         throw new Error("Загрузчик не продвинулся по датасету. " + formatHubError(error));
       }
       continue;
     }
 
-    if (signal && signal.aborted) throw abortError();
+    if (signal && signal.aborted) {
+      await commitPending();
+      break;
+    }
     if (!Array.isArray(samples) || !samples.length) {
-      emptyRounds++;
       continue;
     }
 
     const files = [];
+    const sampleHashes = [];
     for (const sample of samples) {
-      if (signal && signal.aborted) throw abortError();
+      if (signal && signal.aborted) break;
       const hash = String(sample.sha256 || "").toLowerCase();
       if (hash && seenHashes.has(hash)) {
         stats.duplicates++;
@@ -195,7 +233,7 @@ export async function runContinuousHuggingFaceIntake({
           continue;
         }
         files.push(file);
-        if (hash) seenHashes.add(hash);
+        if (hash) sampleHashes.push(hash);
       } catch (_) {
         stats.rejected++;
       }
@@ -204,34 +242,19 @@ export async function runContinuousHuggingFaceIntake({
     if (files.length) {
       const accepted = Number(await addFiles(files, file => file.pulseSource)) || 0;
       if (accepted > 0) {
-        let publication = false;
-        for (let attempt = 1; attempt <= maxUploadRetries; attempt++) {
-          onStatus("Партия подготовлена: " + accepted + " изображений. Автоматически отправляю в GitHub · попытка " +
-            attempt + "/" + maxUploadRetries + ".");
-          publication = await publishBatch();
-          if (publication) break;
-          if (attempt < maxUploadRetries && !(signal && signal.aborted)) {
-            await waitImpl(Math.min(10000, 1500 * attempt), signal);
-          }
-        }
-        if (!publication && signal && signal.aborted) throw abortError();
-        if (!publication) {
-          throw new Error("GitHub не подтвердил публикацию партии. Файлы оставлены в очереди; нажми запуск повторно после проверки токена и доступа.");
-        }
-        const publishedCount = Number(publication.imageCount) || accepted;
-        stats.imagesPublished += publishedCount;
-        stats.batchesPublished++;
-        onBatchPublished({ ...stats, imageCount: publishedCount, batchNumber: stats.batchesPublished });
-        emptyRounds = 0;
-        onProgress({
-          stage: "published",
-          current: loader.stats.usedShards,
-          total: loader.files.length,
-          images: stats.imagesPublished
-        });
+        pendingImages += accepted;
+        for (const hash of sampleHashes) seenHashes.add(hash);
       }
-    } else {
-      emptyRounds++;
+    }
+
+    const shouldPublish = pendingImages >= limit ||
+      remainingShards(loader) === 0 ||
+      Boolean(signal && signal.aborted);
+    if (shouldPublish) {
+      await commitPending();
+    } else if (pendingImages > 0) {
+      onStatus("В общей партии " + pendingImages + "/" + limit +
+        " изображений. Продолжаю собирать следующую порцию, затем автоматически отправлю всё в GitHub.");
     }
 
     if (remainingShards(loader) > 0 && !(signal && signal.aborted)) {
@@ -239,6 +262,7 @@ export async function runContinuousHuggingFaceIntake({
     }
   }
 
+  await commitPending();
   const stopped = Boolean(signal && signal.aborted);
   return {
     ...stats,
