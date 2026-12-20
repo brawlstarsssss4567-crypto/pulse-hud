@@ -544,6 +544,35 @@ async function uploadSelectedFiles(files) {
   } finally { buttons.forEach(id=>$(id).disabled=false); }
 }
 
+async function publishPreparedDataToGitHub() {
+  const button = $("publishDataBtn");
+  const status = $("publishDataStatus");
+  if (state.loading || state.autoLoading) { status.className = "status warn"; status.textContent = "Дождись завершения загрузки данных."; return; }
+  if (!state.validated || !state.manifest || state.selected.size < 5) { status.className = "status warn"; status.textContent = "Сначала дождись автоматической подготовки или проверь набор."; return; }
+  let token;
+  try { token = state.normalizeGitHubToken($("githubToken").value); }
+  catch (error) { status.className = "status bad"; status.textContent = error.message; return; }
+  button.disabled = true;
+  status.className = "status";
+  try {
+    const uploaded = await state.publishTrainingData({
+      repository: "brawlstarsssss4567-crypto/pulse-hud",
+      branch: $("githubBranch").value.trim(),
+      token,
+      manifest: state.manifest,
+      samples: Array.from(state.selected.values()),
+      onProgress: (done, total, name) => { status.textContent = "Отправка в GitHub: " + done + "/" + total + " · " + name; }
+    });
+    const report = await state.publisher({ repository: "brawlstarsssss4567-crypto/pulse-hud", branch: $("githubBranch").value.trim(), token, manifest: state.manifest });
+    status.className = "status good";
+    status.textContent = "Готово: " + uploaded.imageCount + " изображений, manifest и attribution отправлены в " + uploaded.root + ". Отчёт: " + report.path;
+    $("githubStatus").textContent = "GitHub: данные опубликованы · commit " + uploaded.commitSha.slice(0, 7);
+    log("GitHub: набор данных (" + uploaded.imageCount + " изображений) и experiment report опубликованы.");
+  } catch (error) {
+    status.className = "status bad"; status.textContent = error.message || "Не удалось опубликовать подготовленный набор.";
+    $("githubStatus").textContent = "GitHub: " + status.textContent; log("GitHub data publish error: " + status.textContent);
+  } finally { button.disabled = !state.validated || currentTrack() !== "vision_sr"; }
+}
 async function runAutomatic() {
   const button = $("autoRunBtn");
   if (currentTrack() !== "vision_sr" || state.loading) return;
