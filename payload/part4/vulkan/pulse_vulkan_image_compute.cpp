@@ -892,17 +892,22 @@ bool pulseRunImageTransformComputeSmokeTest(
             const long double elapsedNs =
                 static_cast<long double>(elapsedTicks)
                 * static_cast<long double>(timestampPeriodNs);
-            if (elapsedTicks == 0 || elapsedNs < 1.0L) {
+            if (elapsedTicks == 0) {
                 result->gpuTimestampStatus = "below_resolution";
                 result->gpuTimestampReason = "GPU_TIMESTAMP_DELTA_BELOW_RESOLUTION";
             } else if (elapsedNs > static_cast<long double>(
-                std::numeric_limits<uint64_t>::max())) {
+                std::numeric_limits<double>::max())) {
                 result->gpuTimestampStatus = "failed";
                 result->gpuTimestampReason = "GPU_TIMESTAMP_DURATION_OVERFLOW";
             } else {
-                result->gpuTimestampDurationNs = static_cast<uint64_t>(elapsedNs);
-                result->gpuTimestampStatus = "measured";
-                result->gpuTimestampReason = "GPU_TIMESTAMP_DURATION_MEASURED";
+                result->gpuTimestampDurationNs = static_cast<double>(elapsedNs);
+                if (result->gpuTimestampDurationNs <= 0.0) {
+                    result->gpuTimestampStatus = "below_resolution";
+                    result->gpuTimestampReason = "GPU_TIMESTAMP_DURATION_UNREPRESENTABLE";
+                } else {
+                    result->gpuTimestampStatus = "measured";
+                    result->gpuTimestampReason = "GPU_TIMESTAMP_DURATION_MEASURED";
+                }
             }
         }
     }
