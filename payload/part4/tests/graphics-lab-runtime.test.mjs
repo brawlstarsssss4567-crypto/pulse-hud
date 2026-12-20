@@ -34,5 +34,5 @@ test('Spatial and RTX model readiness are reported independently', () => {
 test('Model load and unload refresh feature readiness without claiming external-game integration', () => {
   assert.ok(lab.includes('updateFeatureStatuses();'));
   assert.ok(lab.includes('Renderer не подключён'));
-  assert.ok(lab.includes('другая игра не выполняется'));
+  assert.ok(lab.includes('обработка кадров другой игры не выполняется'));
 });
