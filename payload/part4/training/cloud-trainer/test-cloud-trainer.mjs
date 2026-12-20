@@ -114,29 +114,33 @@ test("browser loader uses the pinned official Hub SDK and bounded TAR access", a
   assert.doesNotMatch(loader, /datasets-server\.huggingface\.co|\/rows\?|\/splits\?/);
 });
 
-test("cloud UI supports autoload and an explicit prepared-data GitHub publish action", async () => {
+test("laptop UI uses only explicit local file selection and does not auto-load Hugging Face", async () => {
   const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
-  const app = await readFile(new URL("./pulse-cloud-trainer-v2.mjs", import.meta.url), "utf8");
-  const publisher = await readFile(new URL("./pulse-github-publisher.mjs", import.meta.url), "utf8");
-  assert.match(html, /id="publishDataBtn"/);
-  assert.match(html, /id="publishDataStatus"/);
-  assert.match(app, /autoLoadOnPageOpen/);
-  assert.match(app, /void autoLoadOnPageOpen\(\)/);
-  assert.match(app, /publishPreparedDataToGitHub/);
-  assert.match(app, /state\.publishTrainingData/);
-  assert.match(publisher, /export async function publishTrainingData/);
+  const app = await readFile(new URL("./pulse-laptop-trainer.mjs", import.meta.url), "utf8");
+  const publisher = await readFile(new URL("./pulse-laptop-github-publisher.mjs", import.meta.url), "utf8");
+  assert.match(html, /PULSE Laptop Trainer/);
+  assert.match(html, /laptop-inbox/);
+  assert.match(html, /pulse-laptop-trainer\.mjs/);
+  assert.match(html, /id="folderInput"/);
+  assert.doesNotMatch(html, /huggingface\.co|cdn\.jsdelivr|datasetId|hfToken|publishDataBtn/);
+  assert.match(app, /detectDesktop/);
+  assert.match(app, /addFiles/);
+  assert.match(app, /publishLaptopBatch/);
+  assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB|document\.cookie/);
+  assert.match(publisher, /export async function publishLaptopBatch/);
+  assert.match(publisher, /payload\/part4\/training\/laptop-inbox/);
+  assert.match(publisher, /MAX_REF_RETRIES = 4/);
 });
 
-test("cloud UI exposes Recursive Learning v4 without pretending to train in the browser", async () => {
+test("Laptop Trainer separates data intake from actual neural training", async () => {
   const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
-  const app = await readFile(new URL("./pulse-cloud-trainer-v2.mjs", import.meta.url), "utf8");
-  assert.match(html, /pulse-cloud-trainer-v2\.mjs/);
-  assert.match(html, /Recursive Learning v4/);
-  assert.match(app, /PULSEReconstructionNet/);
-  assert.match(app, /version:\s*3/);
-  assert.match(app, /pulse\.recursive-learning\.dataset\.v5/);
-  assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB|document\.cookie/);
-  assert.doesNotMatch(app, /PSNR|trainSample|createModel/);
+  const app = await readFile(new URL("./pulse-laptop-trainer.mjs", import.meta.url), "utf8");
+  const publisher = await readFile(new URL("./pulse-laptop-github-publisher.mjs", import.meta.url), "utf8");
+  assert.match(html, /Этот этап собирает и доставляет набор данных/);
+  assert.match(app, /userAgentData|navigator\.platform/);
+  assert.match(publisher, /model_line: "PULSE DLSS v5 Astra"/);
+  assert.match(publisher, /training_track: "vision_sr"/);
+  assert.doesNotMatch(app, /trainSample|createModel|PSNR|localStorage|sessionStorage|indexedDB|document\.cookie/);
 });
 
 
