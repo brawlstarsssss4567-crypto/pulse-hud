@@ -150,6 +150,7 @@ class AstraSpatialTrainingTests(unittest.TestCase):
                 "scale_factor": 2,
                 "checkpoint_sha256": "a" * 64,
                 "dataset_provenance": "LUCID held-out CC0 benchmark revision X",
+                "benchmark_pairs_sha256": "c" * 64,
                 "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
                 "tile_size": 64,
                 "images_evaluated": 2,
