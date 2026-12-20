@@ -99,6 +99,7 @@ async function createBlob({ repository, token, content, fetchImpl }) {
 
 async function commitTreeAtomically({ repository, branch, token, entries, message, fetchImpl }) {
   const refUrl = API_ROOT + "/repos/" + repository + "/git/ref/heads/" + encodedBranchPath(branch);
+  const updateRefUrl = API_ROOT + "/repos/" + repository + "/git/refs/heads/" + encodedBranchPath(branch);
   let lastRace = null;
 
   for (let attempt = 1; attempt <= MAX_REF_RETRIES; attempt++) {
@@ -138,7 +139,7 @@ async function commitTreeAtomically({ repository, branch, token, entries, messag
     try {
       await githubRequest({
         fetchImpl, token, method: "PATCH",
-        url: refUrl,
+        url: updateRefUrl,
         body: { sha: commit.sha, force: false }
       });
       return { commitSha: commit.sha, parentSha, attempts: attempt };
