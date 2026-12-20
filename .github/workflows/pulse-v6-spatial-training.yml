@@ -222,7 +222,7 @@ jobs:
             --initialize-from /tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial/best.pt \
             --dataset-provenance "$DATA_PROVENANCE"
 
-      - name: Verify the completed 40-epoch V6 training run
+      - name: Verify the completed 20-epoch V6 training run
         shell: bash
         run: |
           set -euo pipefail
@@ -243,8 +243,8 @@ jobs:
           for key, expected in checks.items():
               if metrics.get(key) != expected:
                   raise SystemExit(f"{key}: expected {expected!r}, got {metrics.get(key)!r}")
-          if len(metrics.get("history", [])) != 40:
-              raise SystemExit("Training metrics do not contain all 40 completed epochs.")
+          if len(metrics.get("history", [])) != 20:
+              raise SystemExit("Training metrics do not contain all 20 completed epochs.")
           validation_epochs = [row["epoch"] for row in metrics["history"] if row.get("validation_performed")]
           if validation_epochs[-1] != 20 or len(validation_epochs) != 10:
               raise SystemExit("512-scene validation did not run at the required cadence/final epoch.")
