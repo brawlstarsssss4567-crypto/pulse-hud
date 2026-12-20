@@ -51,6 +51,8 @@ class AstraBenchmarkTests(unittest.TestCase):
             "prefetch_factor": 4,
             "gradient_checkpointing": False,
             "dataset_audit_sha256": "b" * 64,
+            "train_content_sha256": "d" * 64,
+            "validation_content_sha256": "e" * 64,
             "history": [{"training_samples_per_second": throughput}],
         }
         result.update(overrides)
@@ -103,11 +105,20 @@ class AstraBenchmarkTests(unittest.TestCase):
         self.assertFalse(report["training_performance"]["twenty_x_throughput_target_reached"])
         self.assertIn("num_workers", report["training_performance"]["runtime_control_differences"])
 
-    def test_dataset_audit_mismatch_blocks_speed_claim(self):
-        old = self.make_training(50.0)
-        new = self.make_training(2000.0, dataset_audit_sha256="c" * 64)
+    def test_audit_serialization_difference_does_not_block_identical_dataset_speed_claim(self):
+        old = self.make_training(50.0, dataset_audit_sha256="b" * 64)
+        new = self.make_training(100.0, dataset_audit_sha256="c" * 64)
         report = self.compare(v4_runtime=old, v5_runtime=new)
-        self.assertFalse(report["training_performance"]["dataset_audit_match"])
+        self.assertTrue(report["training_performance"]["dataset_content_match"])
+        self.assertTrue(report["training_performance"]["runtime_comparable"])
+        self.assertEqual(report["training_performance"]["throughput_speedup"], 2.0)
+
+    def test_different_training_content_blocks_speed_claim(self):
+        old = self.make_training(50.0)
+        new = self.make_training(2000.0, train_content_sha256="f" * 64)
+        report = self.compare(v4_runtime=old, v5_runtime=new)
+        self.assertFalse(report["training_performance"]["dataset_content_match"])
+        self.assertIn("train_content_sha256", report["training_performance"]["dataset_content_differences"])
         self.assertFalse(report["training_performance"]["runtime_comparable"])
 
     def test_benchmark_scene_order_must_match(self):
