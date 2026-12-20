@@ -12,6 +12,10 @@ All five parts are being integrated and validated as one coordinated update. The
 4. **PULSE Graphics Lab** — versioned renderer contract, Android graphics capability bridge, spatial/temporal reconstruction and frame-interpolation shader prototypes, depth-aware denoising, screen-space AO/reflections, and Unity/Unreal integration boundaries. PULSE x2 has completed only a 128-tile/1-epoch CPU pilot: +0.01585 dB PSNR and +0.000839 SSIM on the deployed Android 64×64 tile path. The strict production quality gate is not met; full GPU training, owner-key signing and physical-device validation remain pending.
 5. **PULSE What's New + AI Lab** — first-run animated update tour, replay/skip support and a dedicated AI Lab tab with live Android/ONNX/model diagnostics and safe model load/unload controls. The training action remains disabled until a real on-device training backend, dataset pipeline, checkpointing and quality gate are implemented; no fake epochs or progress are shown.
 
+## PULSE DLSS v5 — unified research branch
+
+The `pulse-v5-unified` branch introduces a v5 reconstruction candidate combining the stable bicubic residual baseline, frequency/detail cues, residual-dense learning, multi-scale context, pyramid context, channel attention and a new cross-scale detail-fusion path. The external RGB x2 tensor contract is preserved. v5 is an untrained research candidate until its unit tests, CPU smoke run and same-split independent benchmark complete; v4 remains the last measured incumbent. The v5 work is isolated from `main`.
+
 ## Source and migration architecture
 
 The audited starting point is Astra 3.2 (Capacitor 6 + Java Android bridge). This is a migration shell, not the target architecture. The platform target remains Kotlin + Jetpack Compose, with C++/Vulkan for compatible native graphics modules.
