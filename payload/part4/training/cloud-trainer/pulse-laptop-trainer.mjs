@@ -13,7 +13,7 @@ const state = {
   duplicates: 0,
   busy: false,
   automationBusy: false,
-  platform: DEVICE_INFO.platform
+  platform: "desktop"
 };
 
 function detectDesktop() {
