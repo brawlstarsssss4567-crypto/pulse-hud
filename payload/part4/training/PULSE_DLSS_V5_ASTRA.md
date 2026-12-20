@@ -1,0 +1,74 @@
+# PULSE DLSS v5 Astra
+
+## Status and scope
+
+PULSE DLSS v5 Astra is the **training-engine upgrade** for the existing PULSE x2 reconstruction model. It does not claim to be NVIDIA DLSS, does not contain NVIDIA model weights, and does not change the Android x2 inference ABI or the existing model architecture version. Keeping the model architecture and inference ABI stable avoids silently invalidating v4 checkpoints and mobile integration.
+
+The v5 engine is opt-in in the local CLI:
+
+```bash
+python payload/part4/training/train_pulse_sr.py --data ./dataset --output ./artifacts --epochs 40 --dataset-provenance "Audited source and licence details" --astra
+```
+
+The repository training workflow now exercises `--astra` and uses a separate v5 cache namespace. No external GPU, paid service, or network-side training service is required by the engine itself.
+
+## What Astra adds
+
+### 1. Three-phase curriculum
+
+`AstraTrainingController` makes an epoch plan deterministically from the requested epoch count:
+
+| Phase | Progress | Degradation policy | Hard replay scale |
+|---|---:|---|---:|
+| Foundation | First 20% | Exact benchmark bicubic | 0 |
+| Refinement | Middle 60% | Mixed only when the run requested `mixed`; otherwise benchmark | Smooth ramp from 0.25 to 0.75 |
+| Consolidation | Final 20% | Exact benchmark bicubic | 0.25 |
+
+A run requested with `--degradation-profile benchmark` never leaves benchmark degradation. A run requested with `mixed` uses the benchmark distribution first, mixed degradations in the middle, then returns to the exact benchmark distribution for consolidation. The requested profile remains part of the checkpoint contract, so resume cannot silently switch the experiment.
+
+### 2. Curriculum-controlled hard-example replay
+
+The existing in-memory `ActiveLearningReplaySampler` now accepts a per-epoch replay scale. Its configured replay fraction remains unchanged in checkpoint metadata; Astra supplies only a deterministic scale for the current phase. Full base-epoch coverage is preserved.
+
+### 3. Disk-backed adaptive sampling for large corpora
+
+The former large-corpus path used bounded shuffle only because an in-memory error array for millions of tiles is too large. With `--astra --index-db`, the trainer now uses `SQLiteAdaptiveReplaySampler`:
+
+- The immutable, audited dataset index remains read-only.
+- Per-example MSE difficulty scores live in a separate SQLite file named from the index fingerprint.
+- The sampler tracks a deterministic, evenly spaced subset capped at 500,000 source-image groups by default.
+- Score updates are buffered and flushed in bounded batches.
+- The candidate pool is capped at 8,192 hard examples.
+- Every base dataset index is still visited once per epoch; extra hard-example draws are randomly interleaved without materializing a second epoch-sized index list.
+- When `patches_per_image` is greater than one, difficulty is tracked by source image and replay selects a fresh virtual crop slot.
+- Checkpoints verify the dataset fingerprint, sampler configuration, and that the matching difficulty database is present and at least as current as the checkpoint.
+
+This keeps Python-side difficulty state bounded rather than allocating one score tensor per dataset item. It does **not** make image decoding or SQLite I/O free; measure throughput before increasing replay fraction.
+
+The store is placed beside model artifacts, not inside the dataset directory. Keep it with `last_training_state.pt` when resuming. A changed dataset-index fingerprint creates a new store rather than mixing difficulty scores across different corpus revisions.
+
+### 4. Validation-only experiment ranking
+
+`rank_validation_trials` ranks tuning runs by PSNR first, then SSIM, latency, and peak memory. It applies optional latency/memory budgets. It rejects duplicate trial IDs, non-finite/out-of-range measurements, and any row whose split is not `validation`. The final independent `test` benchmark must remain untouched until model promotion.
+
+### 5. Existing accelerators remain available
+
+Astra preserves the trainer's current supported mechanisms: CUDA AMP with BF16/FP16 selection, channels-last tensors, TF32/cuDNN settings, fused AdamW where supported, pinned-memory loading, worker prefetch, gradient accumulation, optional gradient checkpointing, EMA candidates, and deterministic Pillow bicubic validation. Their actual speed depends on the device, driver, PyTorch build, data storage, and model shape.
+
+## Resume and compatibility
+
+- v4 checkpoints can still be resumed with Astra **disabled**, as before.
+- A run started with Astra cannot be resumed with Astra disabled, and vice versa.
+- Astra checkpoints record the engine version and phase plan.
+- The model's `MODEL_ARCHITECTURE_VERSION` is intentionally unchanged. This is a training-engine version, not a new inference graph or newly trained set of weights.
+- An append-only streaming dataset extension gets a new index-fingerprint-specific difficulty store; the previous score store is not mixed into the new index.
+
+## Quality and performance claims
+
+There is no measured 20x quality improvement in this commit. “20x better” is not a well-defined image-quality metric, and PSNR is logarithmic. Astra is designed to improve training-data efficiency, search discipline, and large-corpus memory behavior. A 20x speedup or quality gain may be stated only after a same-device, same-dataset, same-validation and same-inference-path comparison proves it.
+
+Promotion continues to require the existing independent paired benchmark and quality gate. Training loss, replay count, epoch count, and validation score do not substitute for the independent benchmark. No new model weights are produced merely by merging this code; a training run must execute and its checkpoint must be evaluated separately.
+
+## Test coverage
+
+The new tests cover deterministic phase boundaries, benchmark-profile invariance, validation-only ranking, bounded hard-example storage, replay interleaving, checkpoint restoration, dataset fingerprint protection, and invalid metric rejection. The repository workflow compiles the training modules and runs the complete training test suite.
