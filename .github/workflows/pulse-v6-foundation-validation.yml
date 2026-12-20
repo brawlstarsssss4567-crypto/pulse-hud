@@ -31,7 +31,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: false
       - name: Compile contracts
         run: python -m py_compile payload/part4/v6/contracts.py payload/part4/v6/test_contracts.py
       - name: Run CPU-only contract tests
