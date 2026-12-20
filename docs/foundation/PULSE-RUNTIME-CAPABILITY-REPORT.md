@@ -28,7 +28,7 @@ PULSE must distinguish four separate facts: an API/feature is declared by Androi
 
 A report is incomplete evidence, not a release approval. Performance and quality claims still require the independent benchmark and device-test reports.
 
-The Android bridge exposes the report through `getGraphicsCapabilityReport`; the allow-listed JavaScript facade exposes it as `PulseGraphicsNative.getCapabilityReport()`. The current producer deliberately reports Vulkan and ray-tracing as unprobed until a native physical-device/queue/feature probe is implemented.
+The Android bridge exposes the report through `getGraphicsCapabilityReport`; the allow-listed JavaScript facade exposes it as `PulseGraphicsNative.getCapabilityReport()`. The report now consumes `PulseGraphicsVulkanProbe`: it records physical-device count, the selected compute-capable device's API version, compute-queue evidence, and separate Ray Query extension/feature states. A report produced by the illustrative fixture is not a measurement from a real phone.
 
 ## Fixture
 
