@@ -84,6 +84,11 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(computeSource, /cpuValidationStart/);
     const probeAdapter = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_probe.cpp'), 'utf8');
     assert.match(probeAdapter, /pulseRunVectorAddComputeSmokeTest/);
+    const probeForImageGate = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_probe.cpp'), 'utf8');
+    assert.match(probeForImageGate, /vkGetPhysicalDeviceFormatProperties/);
+    assert.match(probeForImageGate, /VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT/);
+    assert.match(probeForImageGate, /VK_FORMAT_FEATURE_TRANSFER_SRC_BIT/);
+    assert.match(probeForImageGate, /VK_FORMAT_FEATURE_TRANSFER_DST_BIT/);
     const imageShader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_image_transform.comp'), 'utf8');
     assert.match(imageShader, /local_size_x = 8, local_size_y = 8/);
     assert.match(imageShader, /rgba8/);
@@ -115,6 +120,8 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(javaProbe, /fallback\.put\("computeShader", compute\)/);
     assert.match(javaProbe, /"hostSubmitToFenceDurationNs"/);
     assert.match(javaProbe, /"cpuReferenceValidationDurationNs"/);
+    assert.match(javaProbe, /fallback\.put\("imageComputeFormat", imageFormat\)/);
+    assert.match(javaProbe, /"VK_FORMAT_R8G8B8A8_UNORM"/);
     const plugin = await readFile(path.join(root, 'native/android/PulseTelemetryPlugin.java'), 'utf8');
     assert.match(plugin, /PulseGraphicsCapabilityProbe/);
     assert.match(plugin, /Thread probe = new Thread/);
