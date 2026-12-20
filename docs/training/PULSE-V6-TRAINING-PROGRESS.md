@@ -1,6 +1,6 @@
 # PULSE DLSS V6 Astra — training progress
 
-Last checked: 2026-12-20T16:45:38.404Z (UTC)
+Last checked: 2026-12-20T16:49:52.050Z (UTC)
 
 ## Primary run: historical union + new images
 
@@ -231,3 +231,31 @@ V6 scored higher PSNR on 507 of 512 scenes and lower on 5. This is the first mea
 - 50638720418: 6,782-image expanded historical + HC512 dataset, still in 20-epoch training.
 - 50629517470: completed successfully; 2,048-image / 512-scene benchmark gave V6 +0.674810 dB PSNR and +0.012192 mean SSIM over V5, with V6 PSNR higher on 507/512 scenes.
 - No changes were made to main. No production release is declared.
+
+
+## Paired V5/V6 LPIPS — completed successfully
+
+- Workflow: [run 50651556691](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556691) — success.
+- Artifact: `pulse-v6-lpips-hc512-2048-50629517470-50651556691`, artifact ID `17376548514`.
+- Reconstructed original 2,048/512 source split and verified the source-manifest SHA and canonical dataset audit fingerprint against the completed V6 checkpoint.
+- Metric: AlexNet LPIPS 0.1.4, one deterministic 128×128 LR central crop and aligned 256×256 HR crop per source photo. Exact pair fingerprint remains `ff10a92da8aa80ce17553fd835d563e8bf4abe9c9bb13118003de3883a2607b6`.
+
+| Metric | V5 Astra | V6 | Delta |
+|---|---:|---:|---:|
+| PSNR | 26.301218 dB | **26.976028 dB** | **+0.674810 dB** |
+| SSIM | 0.877276 | **0.889468** | **+0.012192** |
+| LPIPS | 0.202844 | **0.130321** | **−0.072522** |
+
+V6 has better LPIPS on all 512 crops (512/512), alongside its previously verified PSNR/SSIM gains. This is a research comparison with a documented crop policy, not production release evidence. Absolute PSNR remains below 35 dB.
+
+## Android debug APK — verified package
+
+- Run: [50651556660](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556660) — success, all 41 steps completed.
+- Artifact: `PULSE-Black-Hole-5-part-internal-debug-1095` (ID `17376741730`), 29,978,715 bytes.
+- Extracted APK SHA-256: `7f33476df42ca06b7f7926aa014e7a8c3dc0842c77b8cef88bc0cef76a7bf10b`.
+- Contains ONNX Runtime native libraries for `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`.
+- This is an unsigned-model internal debug integration build. It does not contain a signed V6 ONNX model and has not been run on a physical Android device.
+
+## Production blockers remain
+
+The project remains **BETA / NOT PRODUCTION READY**. The first V6 model now outperforms V5 on PSNR, SSIM and the documented LPIPS crop metric, and the Android app compiles with the V6 runtime sources. Still outstanding: reach the 35 dB absolute PSNR floor; finish the 4,734-photo, 6,782-photo and detail-aware challenger runs; compare latency and peak memory; train/evaluate Temporal, Neural RTX and Motion on independent real datasets; integrate real renderer buffers; test on physical Android devices; and sign the model package and release APK with the owner-controlled key.

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T16:45:00Z",
+  "checked_at_utc": "2026-12-20T16:49:52.050Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -336,7 +336,15 @@
       "status": "success",
       "artifact_id": 17376741730
     },
-    "latest_commit_note": "Native V6 manifest checks and debug Android package compiled; no production signing or model package included."
+    "latest_commit_note": "Native V6 manifest checks and debug Android package compiled; no production signing or model package included.",
+    "current_release_state": "beta_blocked",
+    "release_gate_blockers": [
+      "Spatial PSNR 26.976 dB remains below 35 dB absolute production floor.",
+      "Physical Android inference, memory and thermal reports are not yet available.",
+      "Real renderer buffer integration is not yet demonstrated.",
+      "Temporal, Neural RTX and Motion models are not production-trained.",
+      "Owner-controlled production model/APK signing and signed V6 model package are not available."
+    ]
   },
   "active_runs": [
     {
@@ -504,37 +512,50 @@
   },
   "lpips_evaluation": {
     "evaluator": "payload/part4/v6/evaluate_pulse_v6_lpips.py",
-    "tests": "payload/part4/v6/test_evaluate_pulse_v6_lpips.py",
-    "optional_dependencies": "payload/part4/v6/requirements-lpips.txt",
-    "completed_contract_ci": {
-      "run_id": 50650359354,
-      "status": "success",
-      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650359354",
-      "test_scope": "LPIPS evidence contracts, aligned x2 crop and same-pair/checkpoint fingerprint checks; no pretrained LPIPS model weights downloaded."
+    "workflow_run_id": 50651556691,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556691",
+    "job_id": 156294047104,
+    "status": "success",
+    "artifact_id": 17376548514,
+    "artifact_name": "pulse-v6-lpips-hc512-2048-50629517470-50651556691",
+    "artifact_sha256": null,
+    "evidence": {
+      "dataset": "Phips/lucid-cc0-v2-hc-512 CC0-1.0",
+      "training_images": 2048,
+      "independent_scenes": 512,
+      "epochs": 40,
+      "batch_size": 5,
+      "benchmark_pair_sha256": "ff10a92da8aa80ce17553fd835d563e8bf4abe9c9bb13118003de3883a2607b6",
+      "v5_checkpoint_sha256": "6693631c2e7f82811230d722ce6c20ceb321c0b2c21ec9012e13cdae197384b0",
+      "v6_checkpoint_sha256": "ff32f81d57fbe81224a818885c120ec318da52519adb5c76287ec184b02e8156",
+      "metric": "AlexNet LPIPS 0.1.4",
+      "crop_policy": "One deterministic central 128x128 LR / 256x256 HR crop per original source photo; full 512-scene source-pair fingerprint retained."
     },
-    "actual_metric_run": {
-      "run_id": 50651556691,
-      "status": "in_progress",
-      "job_id": 156294047104,
-      "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556691",
-      "selected_v6_run_id": 50629517470,
-      "selected_v6_artifact": "pulse-v6-uhdiqa-40e-50629517470",
-      "current_step": "Evaluate paired V5/V6 LPIPS",
-      "split_reconstruction": "success",
-      "audit_fingerprint_verification": "success",
-      "dependency_fix": "torchvision 0.23.0+cpu installed from official PyTorch CPU index; lpips 0.1.4 separately pinned"
+    "results": {
+      "v5_mean_lpips": 0.20284380763041554,
+      "v6_mean_lpips": 0.13032135925095645,
+      "delta": -0.07252244837945909,
+      "v6_no_lpips_regression": true,
+      "scenes_v6_lpips_better": 512,
+      "scenes_v6_lpips_worse": 0
     },
-    "methodology": "One deterministic central 128x128 LR crop and exact 256x256 HR counterpart per source photo; V5 and V6 use identical crops. Full original paired HR/LR file contents are fingerprinted."
+    "interpretation": "V6 is better than V5 on PSNR, SSIM and central-crop AlexNet-LPIPS for this exact 512-scene HC512 control benchmark. It remains a research result: absolute PSNR is 26.976 dB, below the 35 dB production gate; LPIPS uses deterministic center crops and must not be interpreted as a full-frame perceptual measure."
   },
   "android_debug_build": {
     "workflow_run_id": 50651556660,
-    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556660",
-    "job_id": 156294047957,
     "status": "success",
-    "conclusion": "success",
     "artifact_id": 17376741730,
     "artifact_name": "PULSE-Black-Hole-5-part-internal-debug-1095",
-    "artifact_size_bytes": 29978715,
-    "contents": "Internal debug APK with integrated Parts 1–5 and V6 native manifest/runtime sources. No signed V6 model package was included because the owner-pinned key/model package step was skipped; this is an integration build, not a production release."
+    "size_bytes": 29978715,
+    "apk_sha256": "7f33476df42ca06b7f7926aa014e7a8c3dc0842c77b8cef88bc0cef76a7bf10b",
+    "onnxruntime_abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "signed_model_included": false,
+    "production_signing": false,
+    "note": "Debug integration APK only; no signed V6 model package, no device-level runtime evidence."
   }
 }
