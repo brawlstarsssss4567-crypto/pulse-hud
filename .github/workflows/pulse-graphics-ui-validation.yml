@@ -1,0 +1,30 @@
+name: PULSE Graphics Lab UI validation
+
+on:
+  push:
+    branches: [pulse-black-hole-foundation]
+    paths:
+      - "payload/part4/pulse-graphics-lab.js"
+      - "payload/part4/pulse-graphics-sdk.js"
+      - "payload/part4/tests/graphics-lab-runtime.test.mjs"
+      - ".github/workflows/pulse-graphics-ui-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  graphics-lab-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout PULSE branch
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check Graphics Lab JavaScript syntax
+        run: node --check payload/part4/pulse-graphics-lab.js
+      - name: Run Graphics Lab runtime contract tests
+        run: node --test payload/part4/tests/graphics-lab-runtime.test.mjs

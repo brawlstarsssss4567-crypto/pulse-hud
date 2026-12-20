@@ -6,7 +6,7 @@
     { key: 'spatialReconstruction', title: 'PULSE Reconstruction · Spatial', desc: 'Catmull-Rom реконструкция с anti-ringing фильтром. Нужен собственный подключённый рендерер.' },
     { key: 'temporalReconstruction', title: 'PULSE Reconstruction · Temporal', desc: 'YCoCg clipping, относительная проверка depth и confidence по движению. Нужны color, depth, motion vectors и history.' },
     { key: 'frameGeneration', title: 'PULSE Frame Interpolation', desc: 'Экспериментальная интерполяция: двунаправленные motion vectors, depth и frame pacing.' },
-    { key: 'denoising', title: 'PULSE Neural Reconstruction', desc: 'Подключён ONNX Runtime Android. Система проверяет реальные NNAPI, XNNPACK и CPU providers; модель допускается к inference только после проверки ECDSA-подписи и SHA-256.' },
+    { key: 'denoising', title: 'PULSE RTX Neural Denoiser', desc: 'Отдельная модель очистки линейного HDR-кадра. Нужны подписанные веса denoiser, linear HDR color, depth, normals и diffuse albedo.' },
     { key: 'screenSpaceEffects', title: 'PULSE Lighting · AO / GI / Contact Shadows', desc: 'Первая стадия экранного освещения: AO, diffuse bounce и контактные тени. Это не аппаратная трассировка лучей; нужны depth, normals и интеграция рендерера.' },
     { key: 'hardwareRayTracing', title: 'PULSE Hardware Ray Tracing', desc: 'Добавлен Vulkan ray-query shader для теней. Нужны совместимый GPU, runtime-probe, TLAS и подключённый Vulkan render graph.' }
   ];
@@ -60,6 +60,7 @@
       ".pulse-graphics-feature{display:flex;gap:10px;align-items:flex-start;margin:11px 0}",
       ".pulse-graphics-feature input{margin-top:3px;accent-color:#22d3ee}",
       ".pulse-graphics-feature strong{display:block;font-size:13px;margin-bottom:3px}",
+      ".pulse-graphics-feature-status{display:block;font-size:10px;line-height:1.45;margin-top:5px;color:#fcdba4}",
       ".pulse-graphics-select{width:100%;margin-top:10px;background:#0a1322;color:#edf6ff;border:1px solid #31435e;border-radius:11px;padding:11px}",
       ".pulse-graphics-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}",
       ".pulse-graphics-action.primary{background:linear-gradient(110deg,#0e7490,#4f46e5);border-color:#22d3ee}",
@@ -117,6 +118,11 @@
       checkbox.addEventListener('change', () => { preferences[feature.key] = checkbox.checked; });
       const content = el('span');
       content.append(el('strong', {}, feature.title), el('span', { className: 'pulse-graphics-muted' }, feature.desc));
+      content.appendChild(el('span', {
+        className: 'pulse-graphics-feature-status',
+        'data-feature-runtime-status': feature.key,
+        'aria-live': 'polite'
+      }, 'Runtime: ожидает проверки'));
       label.append(checkbox, content);
       features.appendChild(label);
     });
@@ -173,6 +179,63 @@
     return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
   }
 
+  const FEATURE_RUNTIME_IDS = {
+    spatialReconstruction: 'spatial_sr',
+    temporalReconstruction: 'temporal_sr',
+    frameGeneration: 'frame_generation',
+    denoising: 'denoising',
+    screenSpaceEffects: 'screen_space_ao',
+    hardwareRayTracing: 'hardware_ray_tracing'
+  };
+
+  const FEATURE_STATUS_TEXT = {
+    REQUIRES_RENDERER_INTEGRATION: 'ожидает подключения рендерера',
+    MODEL_NOT_LOADED: 'нужная модель не загружена',
+    MISSING_RENDER_INPUTS: 'не хватает буферов кадра',
+    UNAVAILABLE: 'не поддерживается текущей конфигурацией',
+    EXPERIMENTAL: 'проверки пройдены; экспериментальный режим',
+    AVAILABLE: 'доступно'
+  };
+
+  function updateFeatureStatuses() {
+    const sdk = window.PulseGraphicsSDK;
+    if (!sdk || typeof sdk.resolveFeature !== 'function') return;
+    const modelState = capability && capability.modelState || {};
+    const caps = {
+      rendererIntegrated: Boolean(capability && capability.rendererIntegrated === true),
+      computeBackend: Boolean(capability && capability.computeBackend === true),
+      framePacing: Boolean(capability && capability.framePacing === true),
+      vulkan: Boolean(capability && capability.vulkan === true),
+      vulkan12OrNewer: Boolean(capability && capability.vulkan12OrNewer === true),
+      rayQuery: Boolean(capability && capability.rayQuery === true),
+      accelerationStructures: Boolean(capability && capability.accelerationStructures === true),
+      bufferDeviceAddress: Boolean(capability && capability.bufferDeviceAddress === true),
+      accelerationStructureBuild: Boolean(capability && capability.accelerationStructureBuild === true),
+      spatialModelLoaded: Boolean((capability && capability.spatialModelLoaded === true) || modelState.loaded === true),
+      rtxDenoiserModelLoaded: Boolean(capability && capability.rtxDenoiserModelLoaded === true)
+    };
+    const inputs = {
+      color: Boolean(capability && (capability.renderTargetsConnected === true || capability.hasColor === true)),
+      depth: Boolean(capability && (capability.depthBufferConnected === true || capability.hasDepth === true)),
+      normals: Boolean(capability && (capability.normalBufferConnected === true || capability.hasNormals === true)),
+      motionVectors: Boolean(capability && (capability.motionVectorsConnected === true || capability.hasMotionVectors === true)),
+      reverseMotionVectors: Boolean(capability && (capability.reverseMotionVectorsConnected === true || capability.hasReverseMotionVectors === true)),
+      history: Boolean(capability && (capability.historyBufferConnected === true || capability.hasHistory === true)),
+      previousFrame: Boolean(capability && (capability.previousFrameConnected === true || capability.hasPreviousFrame === true)),
+      nextFrame: Boolean(capability && (capability.nextFrameConnected === true || capability.hasNextFrame === true)),
+      linearHdrColor: Boolean(capability && (capability.linearHdrColorConnected === true || capability.hasLinearHdrColor === true)),
+      diffuseAlbedo: Boolean(capability && (capability.diffuseAlbedoConnected === true || capability.hasDiffuseAlbedo === true))
+    };
+    FEATURES.forEach(feature => {
+      const node = document.querySelector('[data-feature-runtime-status="' + feature.key + '"]');
+      if (!node) return;
+      const featureId = FEATURE_RUNTIME_IDS[feature.key];
+      const status = featureId ? sdk.resolveFeature(featureId, caps, inputs) : 'UNAVAILABLE';
+      node.textContent = 'Runtime: ' + (FEATURE_STATUS_TEXT[status] || status);
+      node.setAttribute('data-runtime-status', status);
+    });
+  }
+
   function renderDevice() {
     const node = document.getElementById('pulseGraphicsDevice');
     if (!node) return;
@@ -196,6 +259,8 @@
       ['NNAPI delegate', capability && capability.nnapiProviderAvailable ? 'доступен; NPU не гарантирован' : 'не обнаружен'],
       ['XNNPACK CPU', capability && capability.xnnpackProviderAvailable ? 'доступен' : 'не обнаружен'],
       ['Model package', capability && capability.modelPackage || 'не проверен'],
+      ['Spatial SR model', capability && (capability.spatialModelLoaded || (capability.modelState && capability.modelState.loaded)) ? 'загружена' : 'не загружена'],
+      ['RTX denoiser model', capability && capability.rtxDenoiserModelLoaded ? 'загружена' : 'не загружена'],
       ['WebGL 2', capability && capability.webgl2 ? 'обнаружен в WebView' : 'не обнаружен'],
       ['WebGPU', capability && capability.webgpu ? 'обнаружен в WebView' : 'не обнаружен']
     ];
@@ -250,6 +315,7 @@
     try {
       const result = await bridge.loadModel();
       capability.modelState = await bridge.getModelState();
+      capability.spatialModelLoaded = capability.modelState.loaded === true;
       if (result && result.loaded) {
         setStatus('PULSE-модель проверена и загружена через ' + result.provider + '. Это подтверждает inference session, но не игровую интеграцию рендерера.');
       } else {
@@ -260,6 +326,8 @@
       setStatus('Ошибка загрузки PULSE-модели: ' + (error && error.message ? error.message : 'неизвестная ошибка'), true);
     }
     renderModelState();
+    renderDevice();
+    updateFeatureStatuses();
   }
 
   async function unloadModel() {
@@ -271,7 +339,10 @@
     try {
       await bridge.unloadModel();
       capability.modelState = await bridge.getModelState();
+      capability.spatialModelLoaded = capability.modelState.loaded === true;
       renderModelState();
+      renderDevice();
+      updateFeatureStatuses();
       setStatus('PULSE-модель выгружена; память inference session освобождена.');
     } catch (error) {
       setStatus('Не удалось выгрузить модель: ' + (error && error.message ? error.message : 'ошибка'), true);
@@ -311,6 +382,7 @@
       }
       if (bridge && typeof bridge.getModelState === 'function') {
         capability.modelState = await bridge.getModelState();
+        capability.spatialModelLoaded = capability.modelState.loaded === true;
       }
     } catch (error) {
       setStatus('Нативная диагностика недоступна: ' + (error && error.message ? error.message : 'ошибка моста') +
@@ -318,6 +390,7 @@
     }
     renderDevice();
     renderModelState();
+    updateFeatureStatuses();
     syncControls();
     const connected = Boolean(capability.rendererIntegrated);
     document.getElementById('pulseGraphicsPipeline').textContent = connected
