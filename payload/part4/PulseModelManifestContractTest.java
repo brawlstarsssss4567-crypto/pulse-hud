@@ -86,6 +86,18 @@ public final class PulseModelManifestContractTest {
             true, "d".repeat(64), 1_200_000L, 999_999L, training, validation
         ), "reject V6 with fewer than one million source photos");
 
+        check(!PulseModelManifestContract.isValidTrainingContract(
+            PulseModelManifestContract.LUCID_SOURCE_PHOTO,
+            true, "d".repeat(64), 1_200_000L, 1_100_000L,
+            licenses("CC-BY-4.0", 1_200_000L), validation
+        ), "reject non-CC0 V6 training corpus");
+
+        check(!PulseModelManifestContract.isValidTrainingContract(
+            PulseModelManifestContract.LUCID_SOURCE_PHOTO,
+            true, "d".repeat(64), 1_200_000L, 1_100_000L,
+            training, licenses("CC-BY-4.0", 120L)
+        ), "reject non-CC0 V6 validation corpus");
+
         System.out.println("PulseModelManifestContractTest: PASS");
     }
 }
