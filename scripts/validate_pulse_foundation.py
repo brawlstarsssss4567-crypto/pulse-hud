@@ -226,9 +226,42 @@ def main() -> int:
     else:
         raise RuntimeError("Negative runtime fixture was unexpectedly accepted: upload without consent")
 
+    bad_queue_claim = copy.deepcopy(runtime_report)
+    bad_queue_claim["graphics"]["vulkan"]["probeStatus"] = "physical_device_queried"
+    bad_queue_claim["graphics"]["vulkan"]["computeQueueVerified"] = True
+    try:
+        validate_runtime_capability_report(bad_queue_claim)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: compute queue without queue-stage status")
+
+    bad_queue_flag = copy.deepcopy(runtime_report)
+    bad_queue_flag["graphics"]["vulkan"]["probeStatus"] = "compute_queue_verified"
+    bad_queue_flag["graphics"]["vulkan"]["computeQueueVerified"] = False
+    try:
+        validate_runtime_capability_report(bad_queue_flag)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: compute queue status without evidence")
+
+    bad_android_api = copy.deepcopy(runtime_report)
+    bad_android_api["platform"]["apiLevel"] = 21
+    try:
+        validate_instance(
+            validators["runtime-capability-report.schema.json"],
+            bad_android_api,
+            "unsupported Android API level",
+        )
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: Android API below supported baseline")
+
     print(
         f"PULSE foundation contract validation passed: "
-        f"{len(validators)} schemas, {len(BINDINGS)} examples, 8 rejection tests."
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 11 rejection tests."
     )
     return 0
 
