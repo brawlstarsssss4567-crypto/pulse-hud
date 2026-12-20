@@ -194,6 +194,12 @@ public final class PulseGraphicsInferenceRuntime {
         if (memory.lowMemory || memory.availMem < requiredBytes) {
             throw new IllegalStateException("MEMORY_BUDGET_EXCEEDED");
         }
+        boolean largeHeap = (context.getApplicationInfo().flags
+            & android.content.pm.ApplicationInfo.FLAG_LARGE_HEAP) != 0;
+        if (!PulseModelMemoryBudget.permits(
+                requiredBytes, manager.getMemoryClass(), manager.getLargeMemoryClass(), largeHeap)) {
+            throw new IllegalStateException("MEMORY_BUDGET_EXCEEDED");
+        }
     }
 
     private static LoadedModel tryOpen(OrtEnvironment env,File model,String provider) {

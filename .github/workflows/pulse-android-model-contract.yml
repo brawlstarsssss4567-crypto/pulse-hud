@@ -8,6 +8,8 @@ on:
       - "payload/part4/PulseModelManifestContractTest.java"
       - "payload/part4/PulseGraphicsEngine.java"
       - "payload/part4/PulseGraphicsEngineTest.java"
+      - "payload/part4/PulseModelMemoryBudget.java"
+      - "payload/part4/PulseModelMemoryBudgetTest.java"
       - ".github/workflows/pulse-android-model-contract.yml"
   workflow_dispatch:
 
@@ -42,7 +44,9 @@ jobs:
             payload/part4/PulseModelManifestContract.java \
             payload/part4/PulseModelManifestContractTest.java \
             payload/part4/PulseGraphicsEngine.java \
-            payload/part4/PulseGraphicsEngineTest.java
+            payload/part4/PulseGraphicsEngineTest.java \
+            payload/part4/PulseModelMemoryBudget.java \
+            payload/part4/PulseModelMemoryBudgetTest.java
 
       - name: Run manifest and graphics-engine contract tests
         shell: bash
@@ -52,3 +56,5 @@ jobs:
             ru.pulse.hud.PulseModelManifestContractTest
           java -cp "$RUNNER_TEMP/pulse-model-contract-classes" \
             ru.pulse.hud.PulseGraphicsEngineTest
+          java -cp "$RUNNER_TEMP/pulse-model-contract-classes" \
+            ru.pulse.hud.PulseModelMemoryBudgetTest
