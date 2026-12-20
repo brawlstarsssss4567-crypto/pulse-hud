@@ -63,6 +63,53 @@ def _validate(model: nn.Module, loader: DataLoader, device: torch.device) -> tup
     return l1, -10.0 * float(np.log10(mse))
 
 
+def compute_spatial_reconstruction_loss(
+    prediction: torch.Tensor,
+    target: torch.Tensor,
+    *,
+    edge_loss_weight: float = 0.0,
+    laplacian_loss_weight: float = 0.0,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """MSE-primary loss with optional gradient and Laplacian detail terms.
+
+    Per-sample MSE is returned separately so hard-example replay continues to
+    rank examples by the metric most directly tied to PSNR. Detail terms are
+    deliberately small auxiliary signals, not substitutes for pixel fidelity.
+    """
+    if prediction.shape != target.shape or prediction.ndim != 4:
+        raise ValueError("Prediction and target must have identical NCHW shapes.")
+    if edge_loss_weight < 0.0 or laplacian_loss_weight < 0.0:
+        raise ValueError("Detail-loss weights cannot be negative.")
+    if edge_loss_weight > 0.1 or laplacian_loss_weight > 0.05:
+        raise ValueError("Detail-loss weights exceed the bounded research profile.")
+
+    prediction = prediction.float()
+    target = target.float()
+    per_sample_mse = F.mse_loss(prediction, target, reduction="none").mean(dim=(1, 2, 3))
+    pixel_mse = per_sample_mse.mean()
+    edge_loss = pixel_mse.new_zeros(())
+    laplacian_loss = pixel_mse.new_zeros(())
+
+    if edge_loss_weight > 0.0:
+        pred_dx = prediction[..., :, 1:] - prediction[..., :, :-1]
+        target_dx = target[..., :, 1:] - target[..., :, :-1]
+        pred_dy = prediction[..., 1:, :] - prediction[..., :-1, :]
+        target_dy = target[..., 1:, :] - target[..., :-1, :]
+        edge_loss = 0.5 * (F.l1_loss(pred_dx, target_dx) + F.l1_loss(pred_dy, target_dy))
+
+    if laplacian_loss_weight > 0.0 and prediction.shape[-2] >= 3 and prediction.shape[-1] >= 3:
+        def laplacian(value: torch.Tensor) -> torch.Tensor:
+            center = value[..., 1:-1, 1:-1]
+            return (
+                value[..., :-2, 1:-1] + value[..., 2:, 1:-1]
+                + value[..., 1:-1, :-2] + value[..., 1:-1, 2:] - 4.0 * center
+            )
+        laplacian_loss = F.l1_loss(laplacian(prediction), laplacian(target))
+
+    total = pixel_mse + edge_loss_weight * edge_loss + laplacian_loss_weight * laplacian_loss
+    return total, per_sample_mse, edge_loss.detach(), laplacian_loss.detach()
+
+
 @torch.no_grad()
 def _update_ema(ema_model: nn.Module, model: nn.Module, decay: float) -> None:
     for ema_parameter, parameter in zip(ema_model.parameters(), model.parameters()):
@@ -92,6 +139,8 @@ def run_training(
     resume: Path | None = None,
     initialize_from: Path | None = None,
     validation_interval: int = 2,
+    edge_loss_weight: float = 0.0,
+    laplacian_loss_weight: float = 0.0,
 ) -> dict[str, Any]:
     """Run bounded-memory V6 training using audited train/validation folders."""
 
@@ -101,6 +150,9 @@ def run_training(
         or not 0.0 <= replay_fraction <= 1.0 or warmup_epochs < 0
         or not 0.0 <= ema_decay < 1.0 or seed < 0
         or validation_interval < 1
+        or not np.isfinite(edge_loss_weight) or not np.isfinite(laplacian_loss_weight)
+        or edge_loss_weight < 0.0 or laplacian_loss_weight < 0.0
+        or edge_loss_weight > 0.1 or laplacian_loss_weight > 0.05
     ):
         raise ValueError("Invalid PULSE V6 training configuration.")
     if len(dataset_provenance.strip()) < 12:
@@ -205,6 +257,9 @@ def run_training(
         "ema_decay": ema_decay,
         "gradient_checkpointing": gradient_checkpointing,
         "validation_interval": validation_interval,
+        "loss_profile": "mse_only" if edge_loss_weight == 0.0 and laplacian_loss_weight == 0.0 else "mse_plus_edge_laplacian",
+        "edge_loss_weight": edge_loss_weight,
+        "laplacian_loss_weight": laplacian_loss_weight,
         "initial_weights_sha256": initial_weights_sha256,
         "seed": seed,
     }
@@ -250,6 +305,8 @@ def run_training(
         epoch_started = time.perf_counter()
         loss_total = 0.0
         squared_total = 0.0
+        edge_total = 0.0
+        laplacian_total = 0.0
         samples_seen = 0
         for target, sample_indices in train_loader:
             target = target.to(device, non_blocking=device.type == "cuda")
@@ -262,10 +319,11 @@ def run_training(
             optimizer.zero_grad(set_to_none=True)
             with autocast:
                 prediction = model(low)
-                per_sample_mse = F.mse_loss(
-                    prediction.float(), target.float(), reduction="none"
-                ).mean(dim=(1, 2, 3))
-                loss = per_sample_mse.mean()
+                loss, per_sample_mse, edge_component, laplacian_component = compute_spatial_reconstruction_loss(
+                    prediction, target,
+                    edge_loss_weight=edge_loss_weight,
+                    laplacian_loss_weight=laplacian_loss_weight,
+                )
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
             nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
@@ -276,6 +334,8 @@ def run_training(
             batch_count = int(target.shape[0])
             loss_total += float(loss.detach().item()) * batch_count
             squared_total += float(per_sample_mse.detach().sum().item())
+            edge_total += float(edge_component.item()) * batch_count
+            laplacian_total += float(laplacian_component.item()) * batch_count
             samples_seen += batch_count
 
         if device.type == "cuda":
@@ -301,6 +361,9 @@ def run_training(
             "epoch": epoch,
             "training_mse": squared_total / max(1, samples_seen),
             "training_loss": loss_total / max(1, samples_seen),
+            "training_edge_loss": edge_total / max(1, samples_seen),
+            "training_laplacian_loss": laplacian_total / max(1, samples_seen),
+            "loss_profile": "mse_only" if edge_loss_weight == 0.0 and laplacian_loss_weight == 0.0 else "mse_plus_edge_laplacian",
             "validation_performed": should_validate,
             "raw_validation_l1": None,
             "raw_validation_psnr_db": None,
@@ -368,6 +431,9 @@ def run_training(
         "optimizer": optimizer_name,
         "gradient_checkpointing": gradient_checkpointing,
         "validation_interval": validation_interval,
+        "loss_profile": training_config["loss_profile"],
+        "edge_loss_weight": edge_loss_weight,
+        "laplacian_loss_weight": laplacian_loss_weight,
         "initial_weights_sha256": initial_weights_sha256,
         "warm_started": initial_weights_sha256 is not None,
         "effective_batch_size": batch_size,
@@ -402,6 +468,8 @@ def main() -> None:
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--initialize-from", type=Path, help="Warm-start model weights only; optimizer and schedule are reset.")
     parser.add_argument("--validation-interval", type=int, default=2)
+    parser.add_argument("--edge-loss-weight", type=float, default=0.0)
+    parser.add_argument("--laplacian-loss-weight", type=float, default=0.0)
     parser.add_argument("--no-gradient-checkpointing", action="store_true")
     parser.add_argument("--channels", type=int, default=48)
     parser.add_argument("--depth", type=int, default=4)
@@ -430,6 +498,8 @@ def main() -> None:
         resume=args.resume,
         initialize_from=args.initialize_from,
         validation_interval=args.validation_interval,
+        edge_loss_weight=args.edge_loss_weight,
+        laplacian_loss_weight=args.laplacian_loss_weight,
     )
     print(json.dumps({key: value for key, value in metrics.items() if key != "history"}, ensure_ascii=False, indent=2))
 

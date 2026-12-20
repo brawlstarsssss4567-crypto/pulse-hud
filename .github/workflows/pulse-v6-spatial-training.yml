@@ -1,4 +1,4 @@
-name: PULSE DLSS V6 Astra — historical V3–V6 photo union + 4096 HC512 photos (20 epochs)
+name: PULSE DLSS V6 Astra — detail-aware challenger on historical union + 4096 HC512 photos (20 epochs)
 
 on:
   workflow_dispatch:
@@ -28,6 +28,7 @@ on:
       - pulse-dlss-v6-foundation
       - pulse-v6-historical-photo-union
       - pulse-v6-expanded-hc512-4096
+      - pulse-v6-detail-aware-challenger
     paths:
       - "payload/part4/v6/pulse_v6_spatial_model.py"
       - "payload/part4/v6/train_pulse_v6_spatial.py"
@@ -200,7 +201,7 @@ jobs:
           }, sort_keys=True))
           PY
 
-      - name: Train V6 for 20 epochs on historical union plus 4096 new HC512 photos, batch size 5
+      - name: Train V6 detail-aware challenger for 20 epochs on historical union plus 4096 new HC512 photos, batch size 5
         shell: bash
         run: |
           set -euo pipefail
@@ -219,10 +220,12 @@ jobs:
             --heads 4 \
             --window-size 8 \
             --validation-interval 2 \
+            --edge-loss-weight 0.01 \
+            --laplacian-loss-weight 0.0015 \
             --initialize-from /tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial/best.pt \
             --dataset-provenance "$DATA_PROVENANCE"
 
-      - name: Verify the completed 40-epoch V6 training run
+      - name: Verify the completed 20-epoch detail-aware V6 training run
         shell: bash
         run: |
           set -euo pipefail
@@ -243,8 +246,13 @@ jobs:
           for key, expected in checks.items():
               if metrics.get(key) != expected:
                   raise SystemExit(f"{key}: expected {expected!r}, got {metrics.get(key)!r}")
-          if len(metrics.get("history", [])) != 40:
-              raise SystemExit("Training metrics do not contain all 40 completed epochs.")
+          if len(metrics.get("history", [])) != 20:
+              raise SystemExit("Training metrics do not contain all 20 completed epochs.")
+          training_config = metrics.get("training_config", {})
+          if training_config.get("loss_profile") != "mse_plus_edge_laplacian":
+              raise SystemExit("The detail-aware loss profile was not recorded.")
+          if training_config.get("edge_loss_weight") != 0.01 or training_config.get("laplacian_loss_weight") != 0.0015:
+              raise SystemExit("The requested detail-aware loss weights were not recorded.")
           validation_epochs = [row["epoch"] for row in metrics["history"] if row.get("validation_performed")]
           if validation_epochs[-1] != 20 or len(validation_epochs) != 10:
               raise SystemExit("512-scene validation did not run at the required cadence/final epoch.")

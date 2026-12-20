@@ -9,7 +9,7 @@ import torch
 
 from compare_pulse_v5_v6 import compare
 from pulse_v6_spatial_model import PULSEV6SpatialNet
-from train_pulse_v6_spatial import run_training
+from train_pulse_v6_spatial import compute_spatial_reconstruction_loss, run_training
 
 
 class V6SpatialModelTests(unittest.TestCase):
@@ -43,6 +43,40 @@ class V6SpatialModelTests(unittest.TestCase):
         gradients = [parameter.grad for parameter in model.parameters() if parameter.requires_grad]
         self.assertTrue(any(gradient is not None for gradient in gradients))
         self.assertTrue(all(gradient is None or torch.isfinite(gradient).all() for gradient in gradients))
+
+
+class V6DetailAwareLossTests(unittest.TestCase):
+    def test_zero_detail_weights_are_exactly_pixel_mse(self):
+        prediction = torch.rand(2, 3, 24, 24, requires_grad=True)
+        target = torch.rand(2, 3, 24, 24)
+        total, per_sample, edge, laplacian = compute_spatial_reconstruction_loss(
+            prediction, target, edge_loss_weight=0.0, laplacian_loss_weight=0.0
+        )
+        torch.testing.assert_close(total, torch.nn.functional.mse_loss(prediction, target))
+        self.assertEqual(tuple(per_sample.shape), (2,))
+        self.assertEqual(float(edge), 0.0)
+        self.assertEqual(float(laplacian), 0.0)
+
+    def test_detail_terms_are_finite_and_backpropagate(self):
+        prediction = torch.rand(2, 3, 24, 24, requires_grad=True)
+        target = torch.roll(prediction.detach(), shifts=1, dims=-1)
+        total, per_sample, edge, laplacian = compute_spatial_reconstruction_loss(
+            prediction, target, edge_loss_weight=0.01, laplacian_loss_weight=0.0015
+        )
+        self.assertTrue(torch.isfinite(total))
+        self.assertTrue(torch.isfinite(per_sample).all())
+        self.assertGreater(float(edge), 0.0)
+        self.assertGreater(float(laplacian), 0.0)
+        total.backward()
+        self.assertIsNotNone(prediction.grad)
+        self.assertTrue(torch.isfinite(prediction.grad).all())
+
+    def test_negative_or_unbounded_detail_weights_are_rejected(self):
+        prediction = torch.rand(1, 3, 8, 8)
+        with self.assertRaises(ValueError):
+            compute_spatial_reconstruction_loss(prediction, prediction, edge_loss_weight=-0.1)
+        with self.assertRaises(ValueError):
+            compute_spatial_reconstruction_loss(prediction, prediction, laplacian_loss_weight=0.2)
 
 
 class V6TrainingSmokeTests(unittest.TestCase):

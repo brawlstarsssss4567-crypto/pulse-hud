@@ -27,3 +27,7 @@ The data-preparation script uses HTTP byte ranges to read only selected ZIP memb
 
 ## Honest scope
 The 40-epoch run trains **Vision Core / spatial x2 only**. Temporal Core, RTX Neural and Motion Engine remain separate tracks because they require source-isolated videos, aligned depth/motion/normal/albedo buffers, or paired noisy/clean HDR render data. The spatial checkpoint is not ready for deployment until quality, latency, memory, mobile runtime, renderer integration and device checks pass.
+
+
+## Detail-aware challenger experiment
+A controlled research challenger keeps pixel MSE as the primary objective and adds small auxiliary horizontal/vertical gradient and Laplacian losses (weights 0.01 and 0.0015). Hard-example replay remains ranked by per-sample MSE. The run is accepted only from the same independent 512-scene V5/V6 benchmark; these auxiliary losses are an experiment, not a promised quality gain. The 20-epoch workflow's verification checks exactly 20 epoch records, preventing the former stale 40-epoch assertion from invalidating a completed run.
