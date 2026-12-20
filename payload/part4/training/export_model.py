@@ -62,15 +62,20 @@ def main()->None:
         p.error("PULSE Android package requires audited LUCID_TILE or verified SQLite source-image training.")
     if streaming_contract:
         source_images_used = training.get("train_source_images_used")
+        indexed_tiles_used = training.get("train_index_tiles_used")
         training_tiles_used = training.get("train_images_used")
         patches_per_image = training.get("patches_per_image")
+        audited_source_groups = audit.get("train_source_groups")
         if (not isinstance(source_images_used, int) or source_images_used < 1
+                or not isinstance(indexed_tiles_used, int) or indexed_tiles_used < 1
                 or not isinstance(training_tiles_used, int) or training_tiles_used < 1
                 or not isinstance(patches_per_image, int) or patches_per_image < 1
-                or training_tiles_used != source_images_used * patches_per_image):
-            p.error("Streaming source-image and virtual-tile counts are inconsistent.")
-        if source_images_used > audit.get("train_images", 0):
-            p.error("Training used more unique source images than the audited SQLite corpus contains.")
+                or not isinstance(audited_source_groups, int) or audited_source_groups < source_images_used
+                or training_tiles_used != indexed_tiles_used * patches_per_image
+                or source_images_used > indexed_tiles_used):
+            p.error("Streaming original-source, indexed-tile and virtual-crop counts are inconsistent.")
+        if indexed_tiles_used > audit.get("train_images", 0):
+            p.error("Training used more indexed tiles than the audited SQLite corpus contains.")
         if audit.get("validation_images") != training.get("validation_images_audited"):
             p.error("Unique audited validation count does not match training metrics")
         if training.get("validation_images_used", 0) > audit.get("validation_images", 0):
@@ -116,6 +121,9 @@ def main()->None:
       "trainingDataLicenseAudit":training.get("train_license_counts",{}),
       "trainingSourceSplitVerified":training.get("source_group_split_verified",False),
       "trainingCorpusFingerprint":training.get("index_fingerprint",""),
+      "trainingIndexedTilesUsed":training.get("train_index_tiles_used",training.get("train_images_used",0)),
+      "trainingOriginalSourceGroupsUsed":training.get("train_source_images_used",training.get("train_images_audited",0)),
+      "trainingVirtualCropsPerTile":training.get("patches_per_image",1),
       "datasetAuditSha256":training["dataset_audit_sha256"],"trainingEpochs":training["epochs"],
       "validationPsnrDb":training["best_validation_psnr_db"],
       "validationMetricType":"SYNTHETIC_BICUBIC_PATCH_VALIDATION",
