@@ -171,6 +171,14 @@ def assess_candidate(
     scenes = metrics.get("scenes_evaluated")
     if isinstance(scenes, bool) or not isinstance(scenes, int) or scenes < 0:
         raise ValueError("scenes_evaluated must be a non-negative integer.")
+    scene_ids = metrics.get("scene_ids")
+    if (
+        not isinstance(scene_ids, list)
+        or len(scene_ids) != scenes
+        or any(not isinstance(scene_id, str) or not scene_id.strip() for scene_id in scene_ids)
+        or len(set(scene_ids)) != len(scene_ids)
+    ):
+        raise ValueError("Independent benchmark scene_ids must be unique, non-empty, and match scenes_evaluated.")
     candidate, incumbent = metrics.get("candidate"), metrics.get("incumbent")
     if not isinstance(candidate, dict) or not isinstance(incumbent, dict):
         raise ValueError("Both candidate and incumbent metric objects are required.")
