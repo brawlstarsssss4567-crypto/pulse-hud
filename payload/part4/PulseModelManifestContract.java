@@ -6,14 +6,17 @@ import java.util.Map;
 public final class PulseModelManifestContract {
     public static final String V4_ARCHITECTURE = "PULSEReconstructionNet-x2";
     public static final String V5_ARCHITECTURE = "PULSEAstraSpatialReconstructionNet-x2";
+    public static final String V6_ARCHITECTURE = "PULSEV6SpatialNet-x2";
     public static final String LUCID_TILE = "LUCID_TILE";
     public static final String SOURCE_IMAGE_RANDOM_PATCH = "SOURCE_IMAGE_RANDOM_PATCH";
+    public static final String V6_SOURCE_PHOTO = "SOURCE_PHOTO";
 
     private PulseModelManifestContract() { }
 
     public static boolean isSupportedArchitecture(String architecture, int version) {
         return (V4_ARCHITECTURE.equals(architecture) && version == 4)
-            || (V5_ARCHITECTURE.equals(architecture) && version == 5);
+            || (V5_ARCHITECTURE.equals(architecture) && version == 5)
+            || (V6_ARCHITECTURE.equals(architecture) && version == 6);
     }
 
     public static boolean isValidTrainingContract(
@@ -36,6 +39,30 @@ public final class PulseModelManifestContract {
             || !corpusFingerprint.matches("[a-fA-F0-9]{64}")
             || indexedTiles < 1_000_000L
             || originalSourceGroups < 1_000_000L) {
+            return false;
+        }
+        return hasApprovedLicenses(trainingLicenseCounts)
+            && hasApprovedLicenses(validationLicenseCounts);
+    }
+
+    /** V6 uses a source-photo split rather than the legacy million-tile SQLite corpus. */
+    public static boolean isValidV6TrainingContract(
+        String sampleUnit,
+        boolean sourceSplitVerified,
+        String datasetAuditFingerprint,
+        long trainingSourcePhotos,
+        long validationSourcePhotos,
+        long trainingEpochs,
+        Map<String, Long> trainingLicenseCounts,
+        Map<String, Long> validationLicenseCounts
+    ) {
+        if (!V6_SOURCE_PHOTO.equals(sampleUnit)
+            || !sourceSplitVerified
+            || datasetAuditFingerprint == null
+            || !datasetAuditFingerprint.matches("[a-fA-F0-9]{64}")
+            || trainingSourcePhotos < 1_000L
+            || validationSourcePhotos < 512L
+            || trainingEpochs < 20L) {
             return false;
         }
         return hasApprovedLicenses(trainingLicenseCounts)

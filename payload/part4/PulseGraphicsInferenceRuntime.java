@@ -230,6 +230,19 @@ public final class PulseGraphicsInferenceRuntime {
     }
 
     private static boolean hasSupportedTrainingManifest(JSONObject manifest) {
+        int architectureVersion = manifest.optInt("modelArchitectureVersion", -1);
+        if (architectureVersion == 6) {
+            return PulseModelManifestContract.isValidV6TrainingContract(
+                manifest.optString("trainingSampleUnit", ""),
+                manifest.optBoolean("trainingSourceSplitVerified", false),
+                manifest.optString("datasetAuditSha256", ""),
+                manifest.optLong("trainingImagesUsed", 0L),
+                manifest.optLong("validationImagesUsed", 0L),
+                manifest.optLong("trainingEpochs", 0L),
+                readLicenseCounts(manifest, "trainingDataLicenseAudit"),
+                readLicenseCounts(manifest, "validationDataLicenseAudit")
+            );
+        }
         return PulseModelManifestContract.isValidTrainingContract(
             manifest.optString("trainingSampleUnit", ""),
             manifest.optBoolean("trainingSourceSplitVerified", false),
@@ -239,6 +252,23 @@ public final class PulseGraphicsInferenceRuntime {
             readLicenseCounts(manifest, "trainingDataLicenseAudit"),
             readLicenseCounts(manifest, "validationDataLicenseAudit")
         );
+    }
+
+    private static boolean hasSupportedTrainingScale(JSONObject manifest) {
+        if (manifest.optInt("modelArchitectureVersion", -1) == 6) {
+            return manifest.optLong("trainingImagesUsed", 0L) >= 1_000L
+                && manifest.optLong("trainingEpochs", 0L) >= 20L
+                && manifest.optLong("benchmarkImages", 0L) >= 512L;
+        }
+        return manifest.optLong("trainingImagesUsed", 0L) >= 1_000_000L
+            && manifest.optLong("trainingEpochs", 0L) >= 20L
+            && manifest.optLong("benchmarkImages", 0L) >= 100L;
+    }
+
+    private static boolean hasSupportedPerceptualEvidence(JSONObject manifest) {
+        if (manifest.optInt("modelArchitectureVersion", -1) != 6) return true;
+        double lpipsDelta = manifest.optDouble("benchmarkLpipsDelta", Double.NaN);
+        return Double.isFinite(lpipsDelta) && lpipsDelta <= 0.0;
     }
 
     private static File verifyAndStage(Context context) throws Exception {
@@ -276,9 +306,8 @@ public final class PulseGraphicsInferenceRuntime {
             || !"PULSE_ANDROID_X2_TILE_64X64".equals(m.optString("benchmarkInferenceAbi",""))
             || m.optInt("benchmarkTileSize",-1)!=64
             || !m.optString("datasetAuditSha256","").matches("[a-fA-F0-9]{64}")
-            || m.optInt("trainingImagesUsed",0) < 1000000
-            || m.optInt("trainingEpochs",0) < 20
-            || m.optInt("benchmarkImages",0) < 100
+            || !hasSupportedTrainingScale(m)
+            || !hasSupportedPerceptualEvidence(m)
             || !Double.isFinite(m.optDouble("benchmarkPulsePsnrDb",Double.NaN))
             || m.optDouble("benchmarkPulsePsnrDb",-1.0) < 35.0
             || !Double.isFinite(m.optDouble("benchmarkGainDb",Double.NaN))

@@ -22,6 +22,10 @@ public final class PulseModelManifestContractTest {
             PulseModelManifestContract.V5_ARCHITECTURE, 5), "v5 architecture identity");
         check(!PulseModelManifestContract.isSupportedArchitecture(
             PulseModelManifestContract.V5_ARCHITECTURE, 4), "reject v5 name with v4 version");
+        check(PulseModelManifestContract.isSupportedArchitecture(
+            PulseModelManifestContract.V6_ARCHITECTURE, 6), "v6 architecture identity");
+        check(!PulseModelManifestContract.isSupportedArchitecture(
+            PulseModelManifestContract.V6_ARCHITECTURE, 5), "reject v6 name with v5 version");
         check(!PulseModelManifestContract.isSupportedArchitecture(
             "unknown-model", 5), "reject unknown architecture");
 
@@ -67,6 +71,37 @@ public final class PulseModelManifestContractTest {
             "UNKNOWN_SAMPLE_UNIT", true, "a".repeat(64), 1_200_000L, 1_100_000L,
             training, validation
         ), "reject unknown sample unit");
+
+        Map<String, Long> v6TrainingLicenses = licenses("CC0-1.0", 6_782L);
+        Map<String, Long> v6ValidationLicenses = licenses("CC0-1.0", 512L);
+        check(PulseModelManifestContract.isValidV6TrainingContract(
+            PulseModelManifestContract.V6_SOURCE_PHOTO, true, "c".repeat(64),
+            6_782L, 512L, 20L, v6TrainingLicenses, v6ValidationLicenses
+        ), "accept audited V6 source-photo training");
+        check(!PulseModelManifestContract.isValidV6TrainingContract(
+            PulseModelManifestContract.V6_SOURCE_PHOTO, false, "c".repeat(64),
+            6_782L, 512L, 20L, v6TrainingLicenses, v6ValidationLicenses
+        ), "reject V6 without source isolation");
+        check(!PulseModelManifestContract.isValidV6TrainingContract(
+            PulseModelManifestContract.V6_SOURCE_PHOTO, true, "bad-fingerprint",
+            6_782L, 512L, 20L, v6TrainingLicenses, v6ValidationLicenses
+        ), "reject V6 invalid data fingerprint");
+        check(!PulseModelManifestContract.isValidV6TrainingContract(
+            PulseModelManifestContract.V6_SOURCE_PHOTO, true, "c".repeat(64),
+            6_782L, 511L, 20L, v6TrainingLicenses, v6ValidationLicenses
+        ), "reject V6 short holdout");
+        check(!PulseModelManifestContract.isValidV6TrainingContract(
+            PulseModelManifestContract.V6_SOURCE_PHOTO, true, "c".repeat(64),
+            6_782L, 512L, 19L, v6TrainingLicenses, v6ValidationLicenses
+        ), "reject V6 insufficient training epochs");
+        check(!PulseModelManifestContract.isValidV6TrainingContract(
+            "LUCID_TILE", true, "c".repeat(64),
+            6_782L, 512L, 20L, v6TrainingLicenses, v6ValidationLicenses
+        ), "reject wrong V6 source unit");
+        check(!PulseModelManifestContract.isValidV6TrainingContract(
+            PulseModelManifestContract.V6_SOURCE_PHOTO, true, "c".repeat(64),
+            6_782L, 512L, 20L, licenses("UNAPPROVED", 6_782L), v6ValidationLicenses
+        ), "reject unapproved V6 licence");
 
         System.out.println("PulseModelManifestContractTest: PASS");
     }
