@@ -181,8 +181,22 @@ class RuntimeContractTests(unittest.TestCase):
         with self.assertRaises(RuntimeRejected):
             build_execution_plan(request, make_capabilities())
 
-    def test_temporal_track_requires_depth_motion_and_history(self):
-        frame = make_frame(Track.TEMPORAL_SR, has_history=False)
+    def test_temporal_track_requires_depth_and_motion(self):
+        frame = make_frame(Track.TEMPORAL_SR, has_forward_motion=False)
+        request = make_request(track=Track.TEMPORAL_SR, frame=frame)
+        with self.assertRaises(RuntimeRejected):
+            build_execution_plan(request, make_capabilities())
+
+    def test_temporal_camera_cut_uses_only_declared_spatial_fallback(self):
+        frame = make_frame(Track.TEMPORAL_SR, has_history=False, camera_cut=True)
+        model = make_model(Track.TEMPORAL_SR, supports_spatial_fallback=True)
+        request = make_request(track=Track.TEMPORAL_SR, frame=frame, model=model)
+        plan = build_execution_plan(request, make_capabilities())
+        self.assertFalse(plan.temporal_history_enabled)
+        self.assertEqual(plan.mode, PlanMode.REDUCED_QUALITY)
+
+    def test_temporal_camera_cut_without_fallback_is_rejected(self):
+        frame = make_frame(Track.TEMPORAL_SR, has_history=False, camera_cut=True)
         request = make_request(track=Track.TEMPORAL_SR, frame=frame)
         with self.assertRaises(RuntimeRejected):
             build_execution_plan(request, make_capabilities())
@@ -213,6 +227,23 @@ class RuntimeContractTests(unittest.TestCase):
         request = make_request(max_working_set_bytes=1024)
         with self.assertRaises(RuntimeRejected):
             build_execution_plan(request, make_capabilities())
+
+    def test_optional_ray_query_forces_vulkan_provider(self):
+        request = make_request(
+            track=Track.RTX_DENOISE,
+            frame=make_frame(Track.RTX_DENOISE),
+            model=make_model(
+                Track.RTX_DENOISE,
+                supported_backends=(Backend.NNAPI, Backend.VULKAN),
+            ),
+            preferred_backends=(Backend.NNAPI, Backend.VULKAN),
+            enable_optional_ray_query=True,
+        )
+        plan = build_execution_plan(
+            request, make_capabilities(vulkan_ray_query=True)
+        )
+        self.assertEqual(plan.backend, Backend.VULKAN)
+        self.assertTrue(plan.ray_query_enabled)
 
     def test_optional_ray_query_requires_runtime_capability(self):
         frame = make_frame(Track.RTX_DENOISE)
@@ -316,6 +347,12 @@ class TrainingAndQualityTests(unittest.TestCase):
         candidate = make_evidence(
             psnr_db=30.2, dataset_content_sha256=HASH_B, protocol_id="different"
         )
+        decision = evaluate_candidate(incumbent, candidate)
+        self.assertFalse(decision.research_accepted)
+
+    def test_candidate_rejects_non_finite_metrics(self):
+        incumbent = make_evidence()
+        candidate = make_evidence(psnr_db=float("nan"))
         decision = evaluate_candidate(incumbent, candidate)
         self.assertFalse(decision.research_accepted)
 
