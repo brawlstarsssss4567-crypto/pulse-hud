@@ -38,8 +38,8 @@ add_custom_command(
 add_custom_command(
     OUTPUT "${PULSE_SHADER_HEADER}"
     COMMAND "${CMAKE_COMMAND}"
-            -DINPUT_SPV=${PULSE_SHADER_BINARY}
-            -DOUTPUT_HEADER=${PULSE_SHADER_HEADER}
+            "-DINPUT_SPV=${PULSE_SHADER_BINARY}"
+            "-DOUTPUT_HEADER=${PULSE_SHADER_HEADER}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_spirv.cmake"
     DEPENDS "${PULSE_SHADER_BINARY}" "${CMAKE_CURRENT_SOURCE_DIR}/embed_spirv.cmake"
     COMMENT "Validating and embedding PULSE SPIR-V module"
