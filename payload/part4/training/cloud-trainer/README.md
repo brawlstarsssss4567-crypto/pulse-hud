@@ -1,13 +1,14 @@
-# PULSE Training Core v4 — Cloud data loader
+# PULSE Recursive Learning v4 — Cloud data loader
 
-This directory contains a browser-side, bounded-memory WebDataset loader and a small train-only sample-pack exporter for the PULSE SR v3 training pipeline.
+This directory contains a browser-side, bounded-memory WebDataset loader, one-click Vision/SR sample preparation, and a metadata-only GitHub experiment-report publisher. It does not train neural weights in the browser.
 
 ## Data path
 
-1. pulse-cloud-trainer-v2.mjs owns the interface, sample selection, image checks and manifest creation.
+1. pulse-cloud-trainer-v2.mjs owns the interface, one-click auto-selection, image checks and Recursive Learning v4 manifest.
 2. pulse-webdataset-loader.mjs uses the official @huggingface/hub 2.18.1 SDK: datasetInfo pins an immutable dataset revision, listFiles discovers TAR shards, and downloadFile reads lazy Blob slices.
 3. pulse-webdataset-core.mjs validates USTAR headers/checksums and builds a standards-compliant TAR package.
-4. The exported pulse.training.dataset.v4 manifest identifies the PULSEReconstructionNet v3 contract: RGB x2, 48 channels, 12 residual-dense blocks, growth width 24.
+4. pulse-github-publisher.mjs commits only a compact JSON experiment report to the selected GitHub branch; it never uploads image bytes or credentials.
+5. The manifest describes Vision/SR v3, RTX Neural Denoising and Motion/FrameGen, plus Active Learning, Quality Lab, Evolution Gate and Experiment Ledger.
 
 The loader deliberately does not call datasets-server.huggingface.co, /splits or /rows. It therefore avoids the Dataset Viewer generation path that returned HTTP 501 for WebDataset TAR repositories.
 
@@ -25,7 +26,7 @@ The browser or operating system may maintain its own transport-level caches; the
 
 ## Track compatibility
 
-The default dataset Phips/lucid-cc0-v2 contains ordinary image tiles and is used only for vision_sr. It is not a valid RTX Neural Denoising dataset: that track requires aligned noisy/clean HDR renders plus depth, normals and albedo guides. Motion / Frame Generation requires video sequences, depth and motion vectors. The UI blocks those two tracks for this source rather than pretending that ordinary photographs are suitable.
+The default dataset Phips/lucid-cc0-v2 contains ordinary image tiles and is used only for vision_sr. It is not a valid RTX Neural Denoising dataset: that track requires aligned noisy/clean HDR renders plus depth, normals and albedo guides. Motion / Frame Generation requires video sequences, depth and motion vectors. The UI blocks those two tracks for this source rather than pretending that ordinary photographs are suitable. The one-click button currently automates the Vision/SR path only.
 
 ## Export and actual training
 
@@ -40,3 +41,12 @@ Run:
     node --test payload/part4/training/cloud-trainer/test-cloud-trainer.mjs
 
 The test suite covers TAR round-trip/parsing, checksum rejection, traversal-path rejection, pinned Hub revisions, bounded TAR sampling and the SR v3 export contract.
+
+
+## One-click workflow and GitHub publishing
+
+Press **Включить и запустить** to connect to the configured public dataset, scan a bounded number of TAR windows, choose a diverse set of train-only images, validate the samples, and prepare the TAR pack. This is data preparation, not model training.
+
+To publish the run report automatically, provide a GitHub Fine-grained token with **Contents: Read and write** permission for the PULSE repository. The token remains only in the current page memory. The publisher commits a small JSON report under `payload/part4/training/web-runs/`; raw photographs, model weights, signing keys, APKs and API tokens are never committed. Without a GitHub token, preparation still works and the report remains local to the page.
+
+The browser preselector is a quality/diversity heuristic. The actual prioritized replay sampler is `ActiveLearningReplaySampler` in the Python trainer; it uses only training MSE after a two-epoch warm-up. The independent Evolution Gate remains the sole route to research/production acceptance.
