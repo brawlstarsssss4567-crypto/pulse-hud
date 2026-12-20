@@ -11,7 +11,6 @@ namespace {
 
 constexpr uint32_t kWidth = PULSE_IMAGE_REFERENCE_WIDTH;
 constexpr uint32_t kHeight = PULSE_IMAGE_REFERENCE_HEIGHT;
-constexpr uint32_t kChannels = PULSE_IMAGE_REFERENCE_CHANNELS;
 constexpr VkDeviceSize kTightRowBytes = PULSE_IMAGE_REFERENCE_TIGHT_ROW_BYTES;
 constexpr VkDeviceSize kImageBytes = PULSE_IMAGE_REFERENCE_TIGHT_BUFFER_BYTES;
 
