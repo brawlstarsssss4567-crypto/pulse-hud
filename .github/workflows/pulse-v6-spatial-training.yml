@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       epochs:
-        description: Training epochs (fixed research recipe: 40)
+        description: "Training epochs (fixed research recipe: 40)"
         required: true
         default: "40"
         type: string
