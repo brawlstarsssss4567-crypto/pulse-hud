@@ -105,6 +105,22 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-34"
       - name: Compile Android capability bridge Java sources
         run: bash payload/part4/tests/compile_android_capability_bridge.sh
+  validate-cpu-compute-reference:
+    name: Run CPU compute reference tests without Vulkan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout foundation branch
+        uses: actions/checkout@v4
+      - name: Compile CPU reference test
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic \
+            -Ipayload/part4/vulkan \
+            payload/part4/vulkan/pulse_compute_reference.cpp \
+            payload/part4/tests/pulse_compute_reference_test.cpp \
+            -o /tmp/pulse-compute-reference-test
+          /tmp/pulse-compute-reference-test
   validate-foundation-contracts:
     name: Validate schemas, fixtures and rejection cases
     runs-on: ubuntu-latest
@@ -136,6 +152,8 @@ jobs:
           grep -q "pulseRunVectorAddComputeSmokeTest" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "cmdDispatch" payload/part4/vulkan/pulse_vulkan_compute.cpp
           grep -q "PulseComputeExecutionResult" payload/part4/vulkan/pulse_vulkan_compute.h
+          grep -q "pulseValidateVectorAddReferenceOutput" payload/part4/vulkan/pulse_vulkan_compute.cpp
+          grep -q "pulseInitializeVectorAddReferenceBuffer" payload/part4/vulkan/pulse_compute_reference.cpp
           grep -q "VK_ACCESS_HOST_READ_BIT" payload/part4/vulkan/pulse_vulkan_compute.cpp
           grep -q "local_size_x = 64" payload/part4/vulkan/pulse_vector_add.comp
           grep -q "VULKAN_COMPUTE_SHADER" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
