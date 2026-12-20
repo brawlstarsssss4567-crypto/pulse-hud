@@ -20,8 +20,28 @@ def main()->None:
     benchmark_provenance=data.get("benchmarkDataset")
     benchmark_abi=data.get("benchmarkInferenceAbi")
     audit_hash=data.get("datasetAuditSha256")
+    sample_unit=data.get("trainingSampleUnit")
+    allowed_licenses={"CC0-1.0","CC-BY-4.0","CC-BY-SA-4.0","PUBLIC-DOMAIN","OWNED"}
+    if sample_unit=="LUCID_TILE":
+        training_source_contract=True
+    elif sample_unit=="SOURCE_IMAGE_RANDOM_PATCH":
+        license_audit=data.get("trainingDataLicenseAudit")
+        corpus_fingerprint=data.get("trainingCorpusFingerprint")
+        training_source_contract=(
+            data.get("trainingSourceSplitVerified") is True
+            and isinstance(corpus_fingerprint,str)
+            and __import__("re").fullmatch(r"[a-f0-9]{64}",corpus_fingerprint) is not None
+            and isinstance(license_audit,dict)
+            and bool(license_audit)
+            and set(license_audit).issubset(allowed_licenses)
+            and all(isinstance(value,int) and not isinstance(value,bool) and value>0
+                    for value in license_audit.values())
+        )
+    else:
+        training_source_contract=False
     if (data.get("qualityGate")!="PASS" or data.get("trainingImagesUsed",0)<1_000_000
-            or data.get("trainingSampleUnit")!="LUCID_TILE"
+            or data.get("trainingFilesUsed",0)<data.get("trainingImagesUsed",0)
+            or not training_source_contract
             or benchmark_abi!="PULSE_ANDROID_X2_TILE_64X64" or data.get("benchmarkTileSize")!=64
             or not isinstance(audit_hash,str) or not __import__("re").fullmatch(r"[a-f0-9]{64}",audit_hash)
             or data.get("trainingEpochs",0)<20 or data.get("benchmarkImages",0)<100
@@ -29,7 +49,7 @@ def main()->None:
             or "Phips/lucid-val-512" not in benchmark_provenance or "CC0-1.0" not in benchmark_provenance
             or not isinstance(gain,(int,float)) or not math.isfinite(gain) or gain<0.05
             or not isinstance(ssim_gain,(int,float)) or not math.isfinite(ssim_gain) or ssim_gain<0.0):
-        p.error("Independent PSNR/SSIM and audited LUCID tile quality gates did not pass; this model cannot be signed.")
+        p.error("Independent PSNR/SSIM and audited source/license/scale gates did not pass; this model cannot be signed.")
     if hashlib.sha256(model_path.read_bytes()).hexdigest()!=data.get("sha256") or model_path.stat().st_size!=data.get("modelBytes"):
         p.error("ONNX model hash or size does not match the manifest.")
     key_path.parent.mkdir(parents=True,exist_ok=True)
