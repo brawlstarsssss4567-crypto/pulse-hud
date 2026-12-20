@@ -139,6 +139,7 @@ jobs:
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
+      # CPU research tag [dataset-1024] selects two pinned CC0 shards and caps extraction at 1024 tiles.
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[dataset-1024]') && '2') || inputs.train_shards || '1' }}
       MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[dataset-1024]') && '1024') || inputs.max_train_images || '512' }}
       EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5-40]') && '40') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5-30]') && '30') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '20') || '5' }}
