@@ -6,7 +6,8 @@ const $ = id => document.getElementById(id);
 const state = {
   loader: null, publisher: null, connected: false, token: "", currentRows: [], selected: new Map(),
   previewUrls: new Map(), controller: null, manifest: null, archive: null,
-  validated: false, loading: false
+  validated: false, loading: false, autoLoading: false, autoLoadStarted: false,
+  publishTrainingData: null, normalizeGitHubToken: null
 };
 
 function log(message) {
@@ -40,6 +41,7 @@ function resetPrepared() {
   $("exportModelBtn").disabled = true;
   $("copyReportBtn").disabled = true;
   if ($("statReady")) $("statReady").textContent = "—";
+  if ($("publishDataBtn")) $("publishDataBtn").disabled = true;
 }
 function cleanupPreviews() {
   const keep = new Set(state.currentRows.map(item => item.key));
@@ -112,6 +114,7 @@ function updateSelection() {
     ? "Нужно минимум 5 изображений"
     : "Набор можно проверить";
   $("trainBtn").disabled = state.selected.size < 5 || state.loading || currentTrack() !== "vision_sr";
+  if ($("publishDataBtn")) $("publishDataBtn").disabled = !state.validated || state.loading || state.autoLoading || currentTrack() !== "vision_sr";
   $("clearSelectionBtn").disabled = state.selected.size === 0;
   const list = $("selectedList");
   list.replaceChildren();
@@ -467,6 +470,7 @@ async function validateSelection() {
   $("statSize").textContent = formatBytes(state.archive.size);
   $("exportModelBtn").disabled = false;
   $("copyReportBtn").disabled = false;
+  $("publishDataBtn").disabled = false;
   setProgress(100, "Набор проверен · пакет готов к экспорту");
   setStatus("Набор проверен: " + count + " train-изображений, CC0-1.0, ревизия закреплена. Validation/test намеренно не смешиваются с train.", "good");
   log("Manifest v4 готов. Архив: " + formatBytes(state.archive.size) + "; PULSE SR v3 contract.");
@@ -475,8 +479,15 @@ async function validateSelection() {
 const MAX_UPLOAD_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_UPLOAD_BATCH_BYTES = 30 * 1024 * 1024;
 async function uploadSelectedFiles(files) {
-  const token = $("githubToken").value.replace(/[\\s\\u200B-\\u200D\\uFEFF]/g, "");
   const status = $("githubUploadStatus");
+  let token = "";
+  try {
+    token = state.normalizeGitHubToken($("githubToken").value);
+  } catch (error) {
+    status.className = "status bad";
+    status.textContent = error.message;
+    return;
+  }
   if (!token) { status.className="status bad"; status.textContent="Сначала добавь GitHub Fine-grained token с Contents: Read and write."; return; }
   if (!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(token)) {
     status.className="status bad";
