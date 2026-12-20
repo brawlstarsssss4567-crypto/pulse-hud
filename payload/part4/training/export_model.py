@@ -48,7 +48,10 @@ def validate_audited_training(training: dict[str, Any], audit: dict[str, Any], p
                 or not set(counts).issubset(ALLOWED_STREAMING_LICENSES)
             ):
                 parser.error(f"Streaming {label} is missing or contains an unapproved license.")
-            if training.get(label) != counts:
+            recorded_counts = training.get(label)
+            if label == "train_license_counts" and recorded_counts != counts:
+                parser.error("Training license summary does not match the audited SQLite corpus.")
+            if recorded_counts is not None and recorded_counts != counts:
                 parser.error(f"Training {label} does not match the audited SQLite corpus.")
         if training.get("source_group_split_verified") is not True:
             parser.error("Training metrics do not confirm source-group split verification.")

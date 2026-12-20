@@ -1,16 +1,17 @@
 # PULSE Reconstruction training
 
-This directory contains the PULSE x2 RGB reconstruction model v4 training pipeline, the PULSE DLSS v5 Astra adaptive training engine, an experimental Astra temporal-reconstruction branch, PULSE FrameGen, and PULSE RTX Neural Denoiser v2. The single-frame Android x2 inference ABI remains unchanged; the temporal branch is research-only until trained sequence data and runtime integration are available. The RTX denoiser is a separate guide-conditioned HDR reconstruction model, not a complete hardware ray-tracing implementation.
+This directory contains the PULSE x2 v4 compatibility trainer and the dedicated PULSE DLSS v5 Astra spatial/temporal research pipelines, plus PULSE FrameGen and PULSE RTX Neural Denoiser v2. The v5 spatial model has a standalone still-image trainer, paired evaluator, architecture-aware ONNX exporter and the same Android x2 tensor ABI. Temporal reconstruction is research-only until trained sequence data and renderer integration are available. The RTX denoiser is a separate guide-conditioned HDR reconstruction model, not a complete hardware ray-tracing implementation.
 
 ## PULSE DLSS v5 Astra training engine
 
-The new opt-in `--astra` training engine adds a deterministic foundation/refinement/consolidation curriculum, phase-controlled hard-example replay, and a disk-backed SQLite hard-example sampler for large indexed corpora. The model architecture and Android x2 inference ABI intentionally remain unchanged; this is a training-engine upgrade, not a new pretrained checkpoint or a claim of NVIDIA DLSS parity.
+The opt-in `train_pulse_sr.py --astra` mode retains the v4-compatible spatial graph while adding curriculum and disk-backed hard-example replay. The dedicated `train_astra_spatial.py` path trains the new v5 graph; the temporal trainer builds on that v5 spatial backbone. Both retain the 64x64 RGB to 128x128 RGB Android x2 tensor ABI. This is a PULSE research implementation, not NVIDIA DLSS code or pretrained NVIDIA weights.
 
 - [PULSE DLSS v5 Astra architecture and operating contract](PULSE_DLSS_V5_ASTRA.md)
 - `astra_benchmark.py` compares v4 and v5 quality and throughput on matched reports; a 20x MSE reduction is +13.0103 dB, not 20 dB.
 - `train_astra_temporal.py` trains the separate temporal model from an audited frame-pair/motion manifest; `evaluate_astra_temporal.py` reads only its independent `test` sources.
 - `astra_spatial_model.py` is the new single-frame x2 v5 backbone used by the temporal model; it retains bicubic identity at initialization and the same RGB x2 tensor ABI.
 - `train_astra_spatial.py` is the standalone still-image v5 trainer for the audited image/SQLite SR corpus; `evaluate_astra_spatial.py` evaluates its checkpoint through the same 64x64 Android x2 tile ABI.
+- `export_model.py` now selects the v4 or v5 spatial architecture from training metadata, applies the shared independent quality gate, exports ONNX and checks ONNX Runtime CPU parity.
 - [Astra temporal data format, manifest example and training commands](ASTRA_TEMPORAL_DATASET.md)
 - Experimental temporal model: `astra_temporal_model.py` (current/previous LR frames, backward motion, confidence and depth/normal/albedo guides; no production weights or runtime integration yet).
 - Enable it with `--astra` on `train_pulse_sr.py`.

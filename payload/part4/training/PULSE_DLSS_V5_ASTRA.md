@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-PULSE DLSS v5 Astra is the **training-engine upgrade** for the existing PULSE x2 reconstruction model. It does not claim to be NVIDIA DLSS, does not contain NVIDIA model weights, and does not change the Android x2 inference ABI or the existing model architecture version. Keeping the model architecture and inference ABI stable avoids silently invalidating v4 checkpoints and mobile integration.
+PULSE DLSS v5 Astra is a dedicated spatial/temporal reconstruction research stack with a separate still-image v5 spatial network, adaptive training engine and optional motion-guided temporal branch. The v4 model and training path remain available for checkpoint compatibility. Astra does not claim to be NVIDIA DLSS and does not contain NVIDIA model weights. Its single-frame v5 model preserves the same Android x2 tensor ABI (RGB 64x64 to RGB 128x128), while using its own architecture version 5.
 
 The v5 engine is opt-in in the local CLI:
 
@@ -101,6 +101,20 @@ The comparator rejects reports with different benchmark provenance, image lists,
 - **Training throughput:** samples-per-second ratio, only counted as comparable when the dataset audit, device, PyTorch version, AMP settings, effective batch, worker/prefetch settings and gradient-checkpointing mode match.
 
 A 20x throughput result does not mean 20x better image quality, and a 20x MSE reduction does not mean 20x faster training. The JSON report keeps those claims separate.
+
+## v5 ONNX export and Android packaging gate
+
+The shared exporter supports both model families. It reads the architecture name, architecture version and (for v5) the exact architecture configuration from training_metrics.json, then instantiates the matching model before loading best.pt. The v5 path is not routed through the v4 class.
+
+After a v5 run and its paired benchmark, export with the same versioned package workflow:
+
+\`\`\`powershell
+python .\payload\part4\training\export_model.py --checkpoint "D:\PULSE\astra-v5-artifacts\best.pt" --metrics "D:\PULSE\astra-v5-artifacts\training_metrics.json" --benchmark-metrics "D:\PULSE\astra-v5-artifacts\lucid_val_metrics.json" --output "D:\PULSE\astra-v5-artifacts\model" --version 1.0.0
+\`\`\`
+
+The exporter first verifies the dataset audit digest, licence/source contract, architecture identity, independent benchmark checkpoint hash and common quality gate. It then exports the selected v4/v5 model to ONNX opset 17, runs ONNX checker, compares ONNX Runtime CPU output against PyTorch, and writes the signed-manifest payload. A failed gate does not yield a package eligible for Android signing.
+
+The Android runtime keeps the same input/output tensor shapes, so no renderer/API migration is required for the single-frame spatial model. The manifest records the v5 architecture name/version so the shipped artifact is identifiable. The runtime package still requires the existing owner-pinned signing key and all production quality thresholds; this repository change does not create a trained checkpoint or sign a model.
 
 ## Test coverage
 
