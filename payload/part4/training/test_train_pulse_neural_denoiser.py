@@ -179,6 +179,91 @@ class RTDenoiseTileDatasetTests(unittest.TestCase):
                 RTDenoiseTileDataset(root, "missing-split", 1.0)
 
 
+    def test_large_corpus_profile_uses_bounded_sampler_without_per_tile_replay_arrays(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "paired-render-data"
+            data_root.mkdir()
+            scenes = []
+            for scene_id, split, offset in (
+                ("train-a", "train", 1),
+                ("train-b", "train", 2),
+                ("validation-a", "validation", 3),
+                ("test-a", "test", 4),
+            ):
+                relative = f"{split}/{scene_id}/tile.npz"
+                tile_path = data_root / relative
+                tile_path.parent.mkdir(parents=True, exist_ok=True)
+                noisy = 0.15 + offset * 0.05
+                np.savez_compressed(
+                    tile_path,
+                    noisy_color=np.full((64, 64, 3), noisy, dtype=np.float32),
+                    clean_color=np.full((64, 64, 3), noisy + 0.1, dtype=np.float32),
+                    linear_depth=np.full((64, 64, 1), 0.3, dtype=np.float32),
+                    view_normals=np.broadcast_to(np.array([0, 0, 1], dtype=np.float32), (64, 64, 3)).copy(),
+                    diffuse_albedo=np.full((64, 64, 3), 0.4, dtype=np.float32),
+                )
+                scenes.append({
+                    "scene_id": scene_id,
+                    "source_group_id": f"source-{scene_id}",
+                    "split": split,
+                    "source_sha256": hashlib.sha256(scene_id.encode()).hexdigest(),
+                    "source_url": f"https://example.org/{scene_id}",
+                    "attribution": "PULSE integration-test fixture",
+                    "license": "CC0-1.0",
+                    "commercial_use_allowed": True,
+                    "training_use_confirmed": True,
+                    "render_engine": "Test fixture",
+                    "render_engine_version": "1",
+                    "clean_reference_method": "paired synthetic clean target",
+                    "noisy_spp": 4,
+                    "reference_spp": 64,
+                    "tiles": [{
+                        "tile_id": "tile-000001",
+                        "file": relative,
+                        "sha256": hashlib.sha256(tile_path.read_bytes()).hexdigest(),
+                    }],
+                })
+            manifest = {
+                "schema_version": 1,
+                "pipeline": "PULSE_RTX_NEURAL_DENOISE",
+                "tile_size": 64,
+                "radiance_encoding": "linear_rgb_float32",
+                "radiance_peak": 1.0,
+                "depth_far": 100.0,
+                "guide_order": [
+                    "noisy_color.rgb", "linear_depth.r", "view_normals.xyz", "diffuse_albedo.rgb"
+                ],
+                "scenes": scenes,
+            }
+            (data_root / "rt_denoise_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            output_root = root / "bounded-output"
+            script = Path(__file__).with_name("train_pulse_neural_denoiser.py")
+            result = subprocess.run(
+                [
+                    sys.executable, str(script), "--data", str(data_root),
+                    "--output", str(output_root), "--epochs", "1",
+                    "--batch-size", "1", "--device", "cpu",
+                    "--streaming-sampler-threshold", "1",
+                    "--shuffle-buffer-size", "2",
+                    "--gradient-accumulation-steps", "2",
+                    "--seed", "55",
+                ],
+                cwd=Path(__file__).parent, text=True, capture_output=True,
+                timeout=300, check=False,
+            )
+            self.assertEqual(result.returncode, 0, msg=result.stdout + "\n" + result.stderr)
+            metrics = json.loads((output_root / "training_metrics.json").read_text(encoding="utf-8"))
+            self.assertEqual(metrics["sampler_kind"], "bounded_shuffle_v1")
+            self.assertEqual(metrics["active_learning_last_epoch"]["shuffle_buffer_size"], 2)
+            self.assertEqual(metrics["active_learning_last_epoch"]["draw_count"], 2)
+            self.assertEqual(metrics["history"][0]["training_draws"], 2)
+            self.assertEqual(metrics["history"][0]["gradient_accumulation_steps"], 2)
+            self.assertGreater(metrics["history"][0]["training_tiles_per_second"], 0)
+            checkpoint = torch.load(output_root / "last_training_state.pt", map_location="cpu", weights_only=False)
+            self.assertEqual(checkpoint["sampler_kind"], "bounded_shuffle_v1")
+            self.assertNotIn("difficulty_ema", checkpoint["active_learning_sampler_state"])
+
     def test_cpu_training_smoke_writes_resumable_sampler_and_ledger(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

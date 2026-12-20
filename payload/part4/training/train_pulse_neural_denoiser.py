@@ -411,7 +411,9 @@ def main() -> None:
                     prediction.float(), target.float(), reduction="none"
                 ).mean(dim=(1, 2, 3))
                 loss = per_sample_mse.mean()
-            scaler.scale(loss / args.gradient_accumulation_steps).backward()
+            window_start = (batch_index // args.gradient_accumulation_steps) * args.gradient_accumulation_steps
+            window_size = min(args.gradient_accumulation_steps, total_batches - window_start)
+            scaler.scale(loss / window_size).backward()
 
             should_step = (
                 (batch_index + 1) % args.gradient_accumulation_steps == 0
