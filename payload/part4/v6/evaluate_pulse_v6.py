@@ -20,6 +20,11 @@ from evaluate_paired_sr import (
     percentile, psnr_from_mse, run_x2_tiled, sha256_file, ssim_score,
 )
 from pulse_v6_spatial_model import PULSEV6SpatialNet
+from quality_diagnostics import (
+    assign_detail_buckets,
+    compute_detail_metrics,
+    summarize_detail_buckets,
+)
 
 
 def evaluate(
@@ -84,6 +89,7 @@ def evaluate(
         bicubic_squared_error += bicubic_mse * pixel_count
         pixels_total += pixel_count
         pulse_ssim, bicubic_ssim = ssim_score(prediction, target), ssim_score(bicubic, target)
+        detail_metrics = compute_detail_metrics(prediction, target)
         per_image.append({
             "image": relative_name,
             "pulse_psnr_db": psnr_from_mse(pulse_mse),
@@ -92,9 +98,12 @@ def evaluate(
             "pulse_ssim": pulse_ssim,
             "bicubic_ssim": bicubic_ssim,
             "ssim_gain": pulse_ssim - bicubic_ssim,
+            **detail_metrics,
         })
     if pixels_total < 1:
         raise RuntimeError("V6 benchmark processed zero pixels.")
+    per_image = assign_detail_buckets(per_image)
+    detail_summary = summarize_detail_buckets(per_image)
     pulse_psnr = psnr_from_mse(pulse_squared_error / pixels_total)
     bicubic_psnr = psnr_from_mse(bicubic_squared_error / pixels_total)
     report = {
@@ -124,6 +133,10 @@ def evaluate(
         "p10_image_ssim_gain": percentile([x["ssim_gain"] for x in per_image], 0.10),
         "psnr_regression_fraction": sum(x["gain_db"] < -0.25 for x in per_image) / len(per_image),
         "average_inference_ms_per_scene": inference_seconds * 1000.0 / len(per_image),
+        "detail_diagnostics": {
+            "method": "rank-based target Sobel-gradient tertiles; diagnostic-only, not a perceptual-quality claim",
+            "buckets": detail_summary,
+        },
         "per_image": per_image,
         "training_epochs": training.get("epochs"),
         "training_samples": training.get("train_images_used"),
