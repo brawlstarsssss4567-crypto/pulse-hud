@@ -278,7 +278,8 @@ export function mountHuggingFaceIntake({
   publishBatch,
   validatePublisher,
   onRunState = () => {},
-  pendingCount = () => 0
+  pendingCount = () => 0,
+  maxParallelShards = 3
 } = {}) {
   const requiredIds = ["hfDatasetId", "hfToken", "hfStartBtn", "hfStopBtn",
     "hfStatus", "hfMeta", "hfProgressBar", "hfProgressPercent", "hfProgressText", "hfBatchSize"];
@@ -311,7 +312,7 @@ export function mountHuggingFaceIntake({
     }
 
     setStatus("Подключаюсь к Hugging Face и фиксирую ревизию датасета…");
-    const loader = new PulseWebDatasetLoader();
+    const loader = new PulseWebDatasetLoader({ maxParallelShards });
     const result = await loader.connect({
       dataset,
       token: $("hfToken").value.trim(),
