@@ -294,3 +294,94 @@ def warm_start_v4_to_astra(
         "optimizer_state_imported": False,
         "validation_data_used_for_training": False,
     }
+
+
+
+def warm_start_astra_v6_to_astra_v6(
+    model: nn.Module,
+    checkpoint_path: Path,
+    source_metrics_path: Path,
+    *,
+    expected_validation_content_sha256: str,
+) -> dict[str, Any]:
+    """Initialize a fresh Astra V5.1 run from an audited schema-6 Astra checkpoint.
+
+    The training split may be expanded or otherwise changed, but the held-out
+    validation content must remain identical. Optimizer, scheduler, sampler,
+    EMA and RNG state are deliberately reset for the new data regime.
+    """
+    checkpoint_path = Path(checkpoint_path)
+    source_metrics_path = Path(source_metrics_path)
+    if not checkpoint_path.is_file() or not source_metrics_path.is_file():
+        raise FileNotFoundError("Both Astra seed checkpoint and training metrics are required.")
+    metadata = json.loads(source_metrics_path.read_text(encoding="utf-8"))
+    if not isinstance(metadata, dict):
+        raise ValueError("Astra seed training metrics must contain a JSON object.")
+    if (
+        metadata.get("architecture") != TARGET_ARCHITECTURE
+        or metadata.get("model_architecture_version") != TARGET_VERSION
+    ):
+        raise ValueError("Seed checkpoint must be a measured Astra schema-6 model.")
+    source_config = metadata.get("architecture_config")
+    target_config = getattr(model, "architecture_config", None)
+    if not isinstance(source_config, dict) or not isinstance(target_config, dict):
+        raise ValueError("Astra seed and target model must declare architecture_config.")
+    normalized_source = {key: int(value) for key, value in source_config.items()}
+    normalized_target = {key: int(value) for key, value in target_config.items()}
+    if normalized_source != normalized_target:
+        raise ValueError("Astra seed architecture_config does not match the target model.")
+    source_validation = metadata.get("validation_content_sha256")
+    if (
+        not isinstance(expected_validation_content_sha256, str)
+        or len(expected_validation_content_sha256) != 64
+        or source_validation != expected_validation_content_sha256
+    ):
+        raise ValueError("Astra seed validation content fingerprint does not match the current held-out set.")
+
+    source = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    if (
+        not isinstance(source, dict)
+        or not source
+        or any(
+            not isinstance(key, str) or not isinstance(value, torch.Tensor)
+            for key, value in source.items()
+        )
+    ):
+        raise ValueError("Astra seed checkpoint must contain a non-empty tensor state dictionary.")
+    target = model.state_dict()
+    missing = sorted(set(target) - set(source))
+    unexpected = sorted(set(source) - set(target))
+    shape_mismatches = {
+        key: (tuple(source[key].shape), tuple(target[key].shape))
+        for key in set(source).intersection(target)
+        if tuple(source[key].shape) != tuple(target[key].shape)
+    }
+    if missing or unexpected or shape_mismatches:
+        raise ValueError(
+            "Astra seed checkpoint state layout does not match the target model: "
+            f"missing={missing[:8]}, unexpected={unexpected[:8]}, "
+            f"shape_mismatches={dict(list(shape_mismatches.items())[:8])}."
+        )
+    model.load_state_dict(source, strict=True)
+    return {
+        "method": "audited_astra_v6_to_astra_v6_weight_transfer_v1",
+        "source_architecture": TARGET_ARCHITECTURE,
+        "source_architecture_version": TARGET_VERSION,
+        "target_architecture": TARGET_ARCHITECTURE,
+        "target_architecture_version": TARGET_VERSION,
+        "source_checkpoint_sha256": _sha256(checkpoint_path),
+        "source_metrics_sha256": _sha256(source_metrics_path),
+        "source_train_content_sha256": metadata.get("train_content_sha256"),
+        "source_validation_content_sha256": source_validation,
+        "target_architecture_config": normalized_target,
+        "loaded_tensor_count": len(source),
+        "loaded_parameter_numel": sum(
+            parameter.numel() for parameter in model.parameters()
+        ),
+        "optimizer_state_imported": False,
+        "scheduler_state_imported": False,
+        "sampler_state_imported": False,
+        "ema_state_imported": False,
+        "validation_data_used_for_training": False,
+        "training_split_may_change": True,
+    }
