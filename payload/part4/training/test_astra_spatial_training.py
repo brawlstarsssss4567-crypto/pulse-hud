@@ -148,7 +148,7 @@ class AstraSpatialTrainingTests(unittest.TestCase):
                     resume=output / "last_training_state.pt", model=self.small_model(),
                 )
 
-    def test_independent_paired_evaluator_emits_v5_android_abi_report(self):
+    def test_independent_paired_evaluator_emits_current_astra_android_abi_report(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             dataset = root / "dataset"
