@@ -1,4 +1,5 @@
 import { publishLaptopBatch } from "./pulse-laptop-github-publisher.mjs";
+import { mountHuggingFaceIntake } from "./pulse-huggingface-intake.mjs";
 
 const REPOSITORY = "brawlstarsssss4567-crypto/pulse-hud";
 const BRANCH = "pulse-black-hole-foundation";
@@ -183,7 +184,7 @@ async function inspectFile(file) {
   };
 }
 
-async function addFiles(fileList) {
+async function addFiles(fileList, sourceProvider = { provider: "local", intake: "user_selected_local_files" }) {
   if (state.busy) return;
   const files = Array.from(fileList || []);
   if (!files.length) return;
@@ -205,6 +206,7 @@ async function addFiles(fileList) {
           skipped++;
           continue;
         }
+        item.source = typeof sourceProvider === "function" ? sourceProvider(file) : sourceProvider;
         state.files.push(item);
         state.hashes.add(item.sha256);
         state.totalBytes += file.size;
@@ -225,6 +227,7 @@ async function addFiles(fileList) {
     state.busy = false;
     renderFiles();
   }
+  return accepted;
 }
 
 function clearToken() {
@@ -252,9 +255,15 @@ async function publish() {
         path: item.path,
         sha256: item.sha256,
         width: item.width,
-        height: item.height
+        height: item.height,
+        source: item.source || { provider: "local", intake: "user_selected_local_files" }
       })),
-      source: { platform: state.platform, browser: browserName(info.userAgent) },
+      source: {
+        intake: state.files.every(item => item.source && item.source.provider === "huggingface") ? "huggingface_hub_dataset" : "desktop_browser_queue",
+        provider: state.files.every(item => item.source && item.source.provider === "huggingface") ? "huggingface" : state.files.some(item => item.source && item.source.provider === "huggingface") ? "mixed" : "local",
+        platform: state.platform,
+        browser: browserName(info.userAgent)
+      },
       onProgress: (done, total, label) => {
         setProgress(done, total, "Отправляю: " + label);
         setStatus("publishStatus", "GitHub получает данные. " + done + " из " + total + " объектов.");
@@ -308,6 +317,8 @@ function initialize() {
     addFiles(event.target.files);
     event.target.value = "";
   });
+  mountHuggingFaceIntake({ addFiles: (files, sourceProvider) => addFiles(files, sourceProvider) });
+
   $("githubToken").addEventListener("input", updateButtons);
   $("clearTokenBtn").addEventListener("click", clearToken);
   $("clearQueueBtn").addEventListener("click", clearFiles);
