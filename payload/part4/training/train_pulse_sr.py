@@ -836,6 +836,11 @@ def main() -> None:
         train_total = 0.0
         mse_total = 0.0
         samples_seen = 0
+        # Avoid synchronizing CUDA to CPU for every micro-batch. Keep only a
+        # small detached score window on the current device and flush in chunks.
+        astra_score_indices: list[torch.Tensor] = []
+        astra_score_errors: list[torch.Tensor] = []
+        astra_score_flush_batches = 128
         for step, batch in enumerate(train_loader, start=1):
             target, sample_indices = batch
             target = target.to(device, non_blocking=pin_memory, memory_format=memory_format)
@@ -885,7 +890,15 @@ def main() -> None:
                 epoch_error_sum.index_add_(0, sample_indices, per_sample_mse.detach())
                 epoch_error_count.index_add_(0, sample_indices, torch.ones_like(per_sample_mse))
             elif isinstance(train_sampler, SQLiteAdaptiveReplaySampler):
-                train_sampler.update(sample_indices.detach().cpu(), per_sample_mse.detach().cpu())
+                astra_score_indices.append(sample_indices.detach())
+                astra_score_errors.append(per_sample_mse.detach())
+                if len(astra_score_indices) >= astra_score_flush_batches:
+                    train_sampler.update(
+                        torch.cat(astra_score_indices).cpu(),
+                        torch.cat(astra_score_errors).cpu(),
+                    )
+                    astra_score_indices.clear()
+                    astra_score_errors.clear()
             train_total += float(loss.detach().item()) * batch_samples
             mse_total += float(mse.detach().item()) * batch_samples
             samples_seen += batch_samples
@@ -904,6 +917,14 @@ def main() -> None:
                     ),
                     flush=True,
                 )
+
+        if isinstance(train_sampler, SQLiteAdaptiveReplaySampler) and astra_score_indices:
+            train_sampler.update(
+                torch.cat(astra_score_indices).cpu(),
+                torch.cat(astra_score_errors).cpu(),
+            )
+            astra_score_indices.clear()
+            astra_score_errors.clear()
 
         if in_memory_tile_tracking:
             observed_indices = torch.nonzero(epoch_error_count > 0, as_tuple=False).flatten()
