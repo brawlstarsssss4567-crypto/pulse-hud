@@ -157,6 +157,16 @@ public final class PulseGraphicsRuntimeCapabilityReport {
             ? 0 : nativeImageCompute.optLong("hostSubmitToFenceDurationNs", 0));
         imageCompute.put("cpuReferenceValidationDurationNs", nativeImageCompute == null
             ? 0 : nativeImageCompute.optLong("cpuReferenceValidationDurationNs", 0));
+        imageCompute.put("gpuTimestampStatus", nativeImageCompute == null
+            ? "not_available" : nativeImageCompute.optString("gpuTimestampStatus", "not_available"));
+        imageCompute.put("gpuTimestampReason", nativeImageCompute == null
+            ? "GPU_TIMESTAMP_NOT_AVAILABLE" : nativeImageCompute.optString("gpuTimestampReason", "GPU_TIMESTAMP_REASON_UNAVAILABLE"));
+        imageCompute.put("gpuTimestampDurationNs", nativeImageCompute == null
+            ? 0 : nativeImageCompute.optLong("gpuTimestampDurationNs", 0));
+        imageCompute.put("timestampValidBits", nativeImageCompute == null
+            ? 0 : nativeImageCompute.optInt("timestampValidBits", 0));
+        imageCompute.put("timestampPeriodNs", nativeImageCompute == null
+            ? 0.0 : nativeImageCompute.optDouble("timestampPeriodNs", 0.0));
         vulkan.put("imageCompute", imageCompute);
         vulkan.put("computeReason", nativeCompute == null
             ? "COMPUTE_SHADER_NOT_RUN" : nativeCompute.optString("reason", "COMPUTE_SHADER_REASON_UNAVAILABLE"));
