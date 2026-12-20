@@ -97,7 +97,7 @@ def build_index(
                 processed INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY(split, relative_path)
             );
-            CREATE INDEX source_files_processed_idx ON source_files(processed);
+            CREATE INDEX source_files_processed_idx ON source_files(processed, split, relative_path);
             CREATE TABLE images (
                 split TEXT NOT NULL CHECK(split IN ('train','val','test')),
                 ordinal INTEGER NOT NULL,
