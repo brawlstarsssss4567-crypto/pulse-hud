@@ -485,27 +485,6 @@ jobs:
                 exit 1
               }
             done
-            python - "$DATASET_ROOT" "$DATA_PROVENANCE" "$ASTRA_OUTPUT/dataset_audit.json" "$ASTRA_RESUME_CHECKPOINT" "$EPOCHS" <<'PY'
-          import hashlib, json, pathlib, sys
-          import torch
-          sys.path.insert(0, "payload/part4/training")
-          from audit_dataset import audit_dataset
-          data_root, provenance, audit_path, checkpoint_path = map(pathlib.Path, sys.argv[1:5])
-          target_epochs = int(sys.argv[5])
-          audit = audit_dataset(data_root, provenance)
-          audit_json = json.dumps(audit, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
-          audit_path.parent.mkdir(parents=True, exist_ok=True)
-          audit_path.write_text(audit_json, encoding="utf-8")
-          audit_hash = hashlib.sha256(audit_json.encode("utf-8")).hexdigest()
-          state = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
-          if state.get("dataset_audit_sha256") != audit_hash:
-              raise SystemExit("Restored Astra checkpoint does not match the currently prepared, audited dataset.")
-          epoch = int(state.get("epoch", 0))
-          planned = int(state.get("epochs_planned", 0))
-          decision = "complete" if epoch >= target_epochs and planned >= target_epochs else "resume"
-          print(f"Astra checkpoint: epoch={epoch}/{planned}; requested={target_epochs}; decision={decision}")
-          print(decision)
-          PY
             ASTRA_DECISION="$(python - "$DATASET_ROOT" "$DATA_PROVENANCE" "$ASTRA_OUTPUT/dataset_audit.json" "$ASTRA_RESUME_CHECKPOINT" "$EPOCHS" <<'PY'
           import hashlib, json, pathlib, sys
           import torch
@@ -517,7 +496,7 @@ jobs:
           checkpoint_path = pathlib.Path(sys.argv[4])
           target_epochs = int(sys.argv[5])
           audit = audit_dataset(data_root, provenance)
-          audit_json = json.dumps(audit, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+          audit_json = json.dumps(audit, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
           audit_path.parent.mkdir(parents=True, exist_ok=True)
           audit_path.write_text(audit_json, encoding="utf-8")
           audit_hash = hashlib.sha256(audit_json.encode("utf-8")).hexdigest()
