@@ -144,6 +144,7 @@ These products are references for publicly described capabilities and integratio
 - Native Vulkan probe decision: docs/foundation/ADR-0001-NATIVE-VULKAN-PROBE.md
 - Vulkan JNI probe source and build notes: payload/part4/vulkan/README.md
 - Compute dispatch/readback task contract: docs/foundation/PULSE-COMPUTE-EXECUTION-CONTRACT.md
+- RGBA8 image compute task and format gate: docs/foundation/PULSE-IMAGE-COMPUTE-CONTRACT.md
 - Portable CPU reference implementation: payload/part4/vulkan/pulse_compute_reference.cpp
 - Vulkan compute execution module: payload/part4/vulkan/pulse_vulkan_compute.cpp
 
@@ -175,7 +176,7 @@ These documents are normative design requirements for future work. Any intention
 - Measure real device latency, memory, power and thermal behavior.
 - Emit a machine-readable runtime capability report that distinguishes API declarations, runtime probes, provider smoke tests and end-to-end renderer validation.
 - **Foundation step now implemented:** the Android JNI probe dynamically loads the system Vulkan loader, discovers a compute-capable physical device, creates a storage-buffer compute pipeline from NDK-compiled SPIR-V, dispatches a deterministic 256-element vector-add shader, waits for a fence and validates every output against the CPU reference. It records buffer size plus host submit-to-fence and CPU parity durations without mislabeling them as GPU timestamps. Ray-query extension availability and Vulkan 1.2 feature flags are reported separately.
-- **Current proof boundary:** CI compiles the JNI library and embedded SPIR-V shader for `arm64-v8a`, `armeabi-v7a` and `x86_64`, compiles the Android Java bridge against API 34, and validates the report/installer contracts. No physical Android device has yet executed the shader. The smoke kernel is not DLSS/RTX inference and is not an owned renderer integration; physical-device, image-compute, timing, power and thermal validation remain pending.
+- **Current proof boundary:** CI compiles the JNI library, vector shader and RGBA8 image shader for `arm64-v8a`, `armeabi-v7a` and `x86_64`, compiles the Android Java bridge against API 34, runs independent CPU vector/image-reference tests and validates the report/installer contracts. No physical Android device has yet executed either shader. The RGBA8 shader is a build artifact and format contract, not yet a Vulkan image dispatch. Neither smoke kernel is DLSS/RTX inference or renderer integration; physical-device execution, timing, power and thermal validation remain pending.
 - Exit: provider parity and performance are measured on at least one device per supported GPU family, with capability provenance recorded for every tested device.
 
 ### Phase E — research model families
