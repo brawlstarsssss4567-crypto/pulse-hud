@@ -386,7 +386,7 @@ jobs:
             --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded." \
             "${CHECKPOINTING_ARGS[@]}" --astra
 
-      - name: PULSE DLSS v5 Astra spatial CPU smoke and paired evaluation
+      - name: PULSE DLSS v5 Astra spatial CPU smoke and full paired evaluation
         if: env.PROFILE == 'cpu_smoke'
         shell: bash
         run: |
@@ -411,9 +411,8 @@ jobs:
             --hr-dir "$DATASET_ROOT/val" \
             --lr-dir "$DATASET_ROOT/benchmark/x2" \
             --dataset-provenance "$DATA_PROVENANCE" \
-            --max-images 1 \
             --device cpu \
-            --output "$ASTRA_OUTPUT/paired_smoke_metrics.json"
+            --output "$ASTRA_OUTPUT/paired_benchmark_metrics.json"
 
       - name: Save resumable full-GPU checkpoint
         if: always() && env.PROFILE == 'full_gpu'
@@ -430,12 +429,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          DATA_PROVENANCE="Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
           python payload/part4/training/evaluate_paired_sr.py \
             --checkpoint "$MODEL_ARTIFACTS/best.pt" \
             --hr-dir "$DATASET_ROOT/val" \
             --lr-dir "$DATASET_ROOT/benchmark/x2" \
-            --dataset-provenance "Phips/lucid-val-512 CC0-1.0; 136 held-out UHD-IQA scenes; exact x2 pairs verified." \
+            --dataset-provenance "$DATA_PROVENANCE" \
             --output "$MODEL_ARTIFACTS/lucid_val_metrics.json"
+
+      - name: Compare PULSE v4 and Astra v5 on identical held-out scenes
+        if: env.PROFILE == 'cpu_smoke'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/astra_benchmark.py \
+            --v4-quality "$MODEL_ARTIFACTS/lucid_val_metrics.json" \
+            --v5-quality "$MODEL_ARTIFACTS/astra-v5-spatial/paired_benchmark_metrics.json" \
+            --v4-training "$MODEL_ARTIFACTS/training_metrics.json" \
+            --v5-training "$MODEL_ARTIFACTS/astra-v5-spatial/training_metrics.json" \
+            --output "$MODEL_ARTIFACTS/astra-v4-v5-comparison.json"
 
       - name: Record independent benchmark in experiment ledger
         shell: bash
