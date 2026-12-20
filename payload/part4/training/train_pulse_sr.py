@@ -603,7 +603,10 @@ def main() -> None:
         # bounded SQLite database keyed to this exact immutable index fingerprint.
         train_sampler = SQLiteAdaptiveReplaySampler(
             len(train_data),
-            database_path=args.output / f"astra_difficulty_{str(audit['index_fingerprint'])[:12]}.sqlite",
+            database_path=(
+                args.output
+                / f"astra_difficulty_{str(audit['index_fingerprint'])[:12]}_{len(train_data)}_{args.patches_per_image}.sqlite"
+            ),
             dataset_fingerprint=str(audit["index_fingerprint"]),
             patches_per_image=args.patches_per_image,
             replay_fraction=args.active_learning_replay_fraction,
@@ -1107,6 +1110,10 @@ def main() -> None:
         (args.output / "training_metrics.json").write_text(
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
+
+    if isinstance(train_sampler, SQLiteAdaptiveReplaySampler):
+        # Close only after the final checkpoint has flushed all buffered scores.
+        train_sampler.close()
 
     # Regenerate metrics after every invocation, including a resume that already
     # reached its target epoch. This file is intentionally not cached, so a fresh
