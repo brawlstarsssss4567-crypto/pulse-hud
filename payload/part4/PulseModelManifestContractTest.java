@@ -20,8 +20,12 @@ public final class PulseModelManifestContractTest {
             PulseModelManifestContract.V4_ARCHITECTURE, 4), "v4 architecture identity");
         check(PulseModelManifestContract.isSupportedArchitecture(
             PulseModelManifestContract.V5_ARCHITECTURE, 5), "v5 architecture identity");
+        check(PulseModelManifestContract.isSupportedArchitecture(
+            PulseModelManifestContract.V6_ARCHITECTURE, 6), "v6 architecture identity");
         check(!PulseModelManifestContract.isSupportedArchitecture(
             PulseModelManifestContract.V5_ARCHITECTURE, 4), "reject v5 name with v4 version");
+        check(!PulseModelManifestContract.isSupportedArchitecture(
+            PulseModelManifestContract.V6_ARCHITECTURE, 5), "reject v6 name with v5 version");
         check(!PulseModelManifestContract.isSupportedArchitecture(
             "unknown-model", 5), "reject unknown architecture");
 
