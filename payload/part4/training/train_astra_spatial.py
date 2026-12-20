@@ -514,6 +514,7 @@ def run_training(
             "index_fingerprint": index_fingerprint,
             "streaming_index_schema": audit.get("streaming_index_schema"),
             "train_license_counts": audit.get("train_license_counts", {}),
+            "validation_license_counts": audit.get("validation_license_counts", {}),
             "source_group_split_verified": bool(audit.get("source_group_split_verified", False)),
             "seed": seed,
             "epochs": completed,
