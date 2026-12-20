@@ -499,7 +499,8 @@ def main() -> None:
         val_data = HighResolutionPatches(
             args.data / "val", training=False, max_images=args.max_validation_images, already_audited=True
         )
-    train_source_images_used = int(getattr(train_data, "image_count", len(train_data)))
+    train_index_tiles_used = int(getattr(train_data, "image_count", len(train_data)))
+    train_source_images_used = int(getattr(train_data, "source_group_count", train_index_tiles_used))
     training_tiles_per_epoch = len(train_data)
     pin_memory = device.type == "cuda"
     loader_options: dict[str, object] = {
@@ -852,6 +853,7 @@ def main() -> None:
             "train_images_audited": audit["train_images"],
             "validation_images_audited": audit["validation_images"],
             "train_images_used": len(train_data),
+            "train_index_tiles_used": train_index_tiles_used,
             "train_source_images_used": train_source_images_used,
             "training_tiles_per_epoch": training_tiles_per_epoch,
             "patches_per_image": args.patches_per_image if args.index_db else 1,
@@ -902,6 +904,7 @@ def main() -> None:
         "train_images_audited": audit["train_images"],
         "validation_images_audited": audit["validation_images"],
         "train_images_used": len(train_data),
+        "train_index_tiles_used": train_index_tiles_used,
         "train_source_images_used": train_source_images_used,
         "training_tiles_per_epoch": training_tiles_per_epoch,
         "patches_per_image": args.patches_per_image if args.index_db else 1,
