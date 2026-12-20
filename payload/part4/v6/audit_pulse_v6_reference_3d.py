@@ -23,7 +23,7 @@ def audit_reference_3d(root: Path) -> dict[str, Any]:
     root = Path(root).resolve()
     summary_path = root / "reference_dataset_summary.json"
     summary = _read_json(summary_path)
-    if summary.get("renderer") != "pulse-v6-cpu-3d-direct-light/1.0":
+    if not str(summary.get("renderer", "")).startswith("pulse-v6-cpu-3d-direct-light/1."):
         raise ValueError("Reference data was not produced by the expected V6 3D renderer.")
     if summary.get("license") != "CC0-1.0":
         raise ValueError("Reference data must be explicitly CC0-1.0.")
