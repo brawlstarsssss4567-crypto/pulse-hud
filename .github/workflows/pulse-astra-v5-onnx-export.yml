@@ -1,0 +1,121 @@
+name: PULSE Astra V5.1 — ONNX export and CPU parity
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful CPU training run that contains the Astra V5.1 checkpoint and reports
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: pulse-astra-v5-onnx-export-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  export-astra:
+    name: Export Astra V5.1 and verify ONNX CPU parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Validate source run ID
+        shell: bash
+        env:
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]] || {
+            echo "::error::source_run_id must be a numeric GitHub Actions run ID."
+            exit 1
+          }
+
+      - name: Checkout PULSE branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: payload/part4/training/requirements.txt
+
+      - name: Install CPU-only PyTorch and export dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.9"
+          python -m pip install -r payload/part4/training/requirements.txt
+
+      - name: Download the selected successful training artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-graphics-x2-astra-v6-${{ inputs.source_run_id }}
+          path: ${{ runner.temp }}/pulse-astra-source
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Validate Astra training outputs
+        shell: bash
+        env:
+          SOURCE_DIR: ${{ runner.temp }}/pulse-astra-source
+        run: |
+          set -euo pipefail
+          for file in \
+            astra-v5-spatial/best.pt \
+            astra-v5-spatial/training_metrics.json \
+            astra-v5-spatial/dataset_audit.json \
+            astra-v5-spatial/paired_benchmark_metrics.json; do
+            test -s "$SOURCE_DIR/$file" || {
+              echo "::error::Training artifact is missing $file."
+              exit 1
+            }
+          done
+
+      - name: Export Astra V5.1 ONNX and verify CPU parity
+        shell: bash
+        env:
+          SOURCE_DIR: ${{ runner.temp }}/pulse-astra-source
+          OUTPUT_DIR: ${{ runner.temp }}/pulse-astra-v5.1-onnx
+        run: |
+          set -euo pipefail
+          python payload/part4/training/export_model.py \
+            --checkpoint "$SOURCE_DIR/astra-v5-spatial/best.pt" \
+            --metrics "$SOURCE_DIR/astra-v5-spatial/training_metrics.json" \
+            --benchmark-metrics "$SOURCE_DIR/astra-v5-spatial/paired_benchmark_metrics.json" \
+            --output "$OUTPUT_DIR" \
+            --version 5.1.0
+          python - "$OUTPUT_DIR/manifest.json" <<'PY'
+          import json, pathlib, sys
+          manifest = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert manifest.get("modelArchitecture") == "PULSEAstraSpatialReconstructionNet-x2"
+          assert manifest.get("modelArchitectureVersion") == 6
+          assert manifest.get("onnxOpset") == 17
+          assert manifest.get("onnxRuntimeParityMaxAbsError", 1.0) <= 1e-4
+          print(json.dumps({
+              "modelArchitecture": manifest["modelArchitecture"],
+              "modelArchitectureVersion": manifest["modelArchitectureVersion"],
+              "modelBytes": manifest["modelBytes"],
+              "benchmarkImages": manifest["benchmarkImages"],
+              "benchmarkPulsePsnrDb": manifest["benchmarkPulsePsnrDb"],
+              "benchmarkPulseSsim": manifest["benchmarkPulseSsim"],
+              "qualityGate": manifest["qualityGate"],
+              "onnxRuntimeParityMaxAbsError": manifest["onnxRuntimeParityMaxAbsError"],
+              "sha256": manifest["sha256"],
+          }, indent=2))
+          PY
+
+      - name: Upload Astra V5.1 ONNX package
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-astra-v5.1-onnx-${{ inputs.source_run_id }}
+          path: ${{ runner.temp }}/pulse-astra-v5.1-onnx/
+          if-no-files-found: error
+          retention-days: 30
