@@ -224,7 +224,7 @@ jobs:
           grep -q 'setGraphicsMode' pulsehud_work/native/android/PulseTelemetryPlugin.java
           grep -q 'pulseGraphicsOpen' pulsehud_work/www/js/graphics/pulse-graphics-lab.js
           test -f pulsehud_work/tests/graphics-engine.test.mjs
-          test -f pulsehud_work/graphics-sdk/v1/include/pulse_graphics.h
+          test -f pulsehud_work/graphics-sdk/v1/include/pulse_graphics.h\n          test -f pulsehud_work/native/android/PulseRtxDenoiserRuntime.java\n          grep -q 'loadRtxDenoiserModel(PluginCall call)' pulsehud_work/native/android/PulseTelemetryPlugin.java
 
       - name: Apply Part 5 — What's New and PULSE AI Lab
         shell: bash
@@ -368,7 +368,7 @@ jobs:
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseGamingEngineTest
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseUsageEventStateTest
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseGraphicsEngineTest
-          java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseModelManifestContractTest
+          java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseModelManifestContractTest\n          java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseRtxDenoiserContractTest
 
       - name: Install Android SDK packages
         shell: bash
