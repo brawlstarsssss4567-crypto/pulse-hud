@@ -97,14 +97,6 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(imageReferenceHeader, /pulseValidateImageTransformReference/);
     const imageReferenceSource = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_image_reference.cpp'), 'utf8');
     assert.match(imageReferenceSource, /pulseInitializeImageTransformReference/);
-    const imageShader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_image_transform.comp'), 'utf8');
-    assert.match(imageShader, /local_size_x = 8, local_size_y = 8/);
-    assert.match(imageShader, /rgba8/);
-    assert.match(imageShader, /imageStore\(outputImage/);
-    const imageReferenceHeader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_image_reference.h'), 'utf8');
-    assert.match(imageReferenceHeader, /pulseValidateImageTransformReference/);
-    const imageReferenceSource = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_image_reference.cpp'), 'utf8');
-    assert.match(imageReferenceSource, /pulseInitializeImageTransformReference/);
     const shader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vector_add.comp'), 'utf8');
     assert.match(shader, /local_size_x = 64/);
     assert.match(shader, /pulseData\.values\[pulseParams\.offsetOutput \+ index\]/);
