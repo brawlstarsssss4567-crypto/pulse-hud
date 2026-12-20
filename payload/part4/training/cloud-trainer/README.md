@@ -7,7 +7,7 @@ This directory contains a browser-side, bounded-memory WebDataset loader, one-cl
 1. pulse-cloud-trainer-v2.mjs owns the interface, one-click auto-selection, image checks and Recursive Learning v4 manifest.
 2. pulse-webdataset-loader.mjs uses the official @huggingface/hub 2.18.1 SDK: datasetInfo pins an immutable dataset revision, listFiles discovers TAR shards, and downloadFile reads lazy Blob slices.
 3. pulse-webdataset-core.mjs validates USTAR headers/checksums and builds a standards-compliant TAR package.
-4. pulse-github-publisher.mjs commits only a compact JSON experiment report to the selected GitHub branch; it never uploads image bytes or credentials.
+4. pulse-github-publisher.mjs commits a compact JSON experiment report; the browser UI also supports explicit user-selected file/folder uploads into payload/part4/training/web-uploads/. Uploads are limited to 8 MiB per file, 30 MiB per batch and 50 files; common secret filenames/key files and .git/node_modules folders are excluded. The GitHub token remains in page memory only.
 5. The manifest describes Vision/SR v3, RTX Neural Denoising and Motion/FrameGen, plus Active Learning, Quality Lab, Evolution Gate and Experiment Ledger.
 
 The loader deliberately does not call datasets-server.huggingface.co, /splits or /rows. It therefore avoids the Dataset Viewer generation path that returned HTTP 501 for WebDataset TAR repositories.
@@ -50,3 +50,8 @@ Press **Включить и запустить** to connect to the configured pu
 To publish the run report automatically, provide a GitHub Fine-grained token with **Contents: Read and write** permission for the PULSE repository. The token remains only in the current page memory. The publisher commits a small JSON report under `payload/part4/training/web-runs/`; raw photographs, model weights, signing keys, APKs and API tokens are never committed. Without a GitHub token, preparation still works and the report remains local to the page.
 
 The browser preselector is a quality/diversity heuristic. The actual prioritized replay sampler is `ActiveLearningReplaySampler` in the Python trainer; it uses only training MSE after a two-epoch warm-up. The independent Evolution Gate remains the sole route to research/production acceptance.
+
+
+## User-selected GitHub file uploads
+
+The GitHub panel provides two actions: select multiple files, or select a folder (Chromium directory picker). After the user chooses files, the page uploads them sequentially to a timestamped directory under `payload/part4/training/web-uploads/` on the configured branch. The browser does not scan the user's disk automatically; the user must explicitly choose the files or folder. Files over 8 MiB, batches over 30 MiB or 50 files, and common credential/key files are rejected or skipped. Large model checkpoints should use a model artifact store or Git LFS rather than the GitHub Contents API.
