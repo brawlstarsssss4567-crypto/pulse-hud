@@ -1,0 +1,277 @@
+{
+  "schema_version": 5,
+  "format": "pulse.recursive-learning.dataset.v5",
+  "project": "PULSE: Black Hole",
+  "architecture": {
+    "controller": "PULSE Recursive Learning Architecture v4",
+    "shared_quality_control_plane": true,
+    "tracks": [
+      {
+        "id": "vision_sr",
+        "name": "Vision / Super Resolution",
+        "model": "PULSEReconstructionNet",
+        "version": 3,
+        "input": "RGB NCHW 64x64",
+        "output": "RGB NCHW 128x128",
+        "scale": 2,
+        "channels": 48,
+        "residual_dense_blocks": 12,
+        "growth_channels": 24
+      },
+      {
+        "id": "rtx_neural_denoise",
+        "name": "RTX Neural Denoising",
+        "model": "guide-conditioned linear-HDR reconstruction",
+        "version": 1,
+        "input_channels": 10,
+        "output_channels": 3,
+        "tile": "64x64",
+        "required_guides": [
+          "view_depth",
+          "view_normals",
+          "diffuse_albedo"
+        ],
+        "data_requirement": "paired low-SPP noisy and high-SPP clean renders from the same scene"
+      },
+      {
+        "id": "motion_framegen",
+        "name": "Motion / Frame Generation",
+        "model": "motion-compensated frame synthesis",
+        "version": 2,
+        "data_requirement": "source-isolated video sequences with depth and motion vectors"
+      }
+    ],
+    "selected_track": "vision_sr",
+    "trainer": "payload/part4/training/train_pulse_sr.py"
+  },
+  "learning_cycle": [
+    "data_intelligence",
+    "train_only_active_learning",
+    "candidate_model_evolution",
+    "independent_quality_lab",
+    "evolution_gate",
+    "experiment_ledger"
+  ],
+  "source": {
+    "provider": "Hugging Face Hub",
+    "repo_id": "Phips/lucid-cc0-v2",
+    "immutable_revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+    "license": "cc0-1.0",
+    "shard_count_available": 146,
+    "shard_count_sampled": 6
+  },
+  "split_policy": {
+    "included_split": "train",
+    "validation_included": false,
+    "test_included": false,
+    "no_source_group_mixing": true,
+    "note": "This browser pack is a small train-only sample. Keep source groups isolated and use separate validation/test datasets for all quality decisions."
+  },
+  "data_intelligence": {
+    "sha256_per_sample": true,
+    "dimensions_checked": true,
+    "perceptual_duplicate_hint": "dHash used only for browser preselection; full source/hash audit remains in the Python dataset audit."
+  },
+  "active_learning": {
+    "browser_preselection": "quality-and-perceptual-diversity-heuristic",
+    "browser_preselection_is_model_active_learning": false,
+    "training_sampler": "ActiveLearningReplaySampler",
+    "replay_fraction": 0.1,
+    "warmup_epochs": 2,
+    "difficulty_signal": "training-only per-sample MSE EMA",
+    "validation_and_test_used_for_sampling": false
+  },
+  "quality_control": {
+    "independent_test_scenes_required": 100,
+    "minimum_psnr_gain_db": 0.05,
+    "ssim_regression_allowed": false,
+    "lpips_regression_allowed": false,
+    "maximum_latency_regression_fraction": 0.05,
+    "maximum_memory_regression_fraction": 0.05,
+    "production_minimum_psnr_db": 35,
+    "status": "NOT_EVALUATED",
+    "measured_metrics": null
+  },
+  "experiment_ledger": {
+    "format": "JSONL",
+    "status": "PENDING_REAL_TRAINING_AND_INDEPENDENT_BENCHMARK",
+    "checkpoint_sha256": null,
+    "gate_decision": null
+  },
+  "sampler": {
+    "method": "quality-and-perceptual-diversity-heuristic",
+    "not_model_active_learning": true
+  },
+  "sample_count": 12,
+  "image_bytes": 1598809,
+  "samples": [
+    {
+      "sample_id": "lucid_0001",
+      "path": "train/0001.png",
+      "sha256": "6e71d8d59e56d713c059d65da0a34ce65b98d48eac1b20fa409fc43c00be1c1d",
+      "width": 256,
+      "height": 256,
+      "bytes": 95293,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00145.tar",
+        "member": "28806_1668568.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0002",
+      "path": "train/0002.png",
+      "sha256": "68c37f99979e7fcd3e954fb71695500aa9ed0afe6688338138662a4c5636ffe5",
+      "width": 256,
+      "height": 256,
+      "bytes": 135592,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00136.tar",
+        "member": "27838_1644493.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0003",
+      "path": "train/0003.png",
+      "sha256": "5e31eeec060f5004588fcec81699eca0220fcf1617cb4dda225d0952953949b3",
+      "width": 256,
+      "height": 256,
+      "bytes": 138677,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00136.tar",
+        "member": "27809_1644492.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0004",
+      "path": "train/0004.png",
+      "sha256": "96d0feab3597b83fa9a20043515ca9d6185912c191de81929fcc9a4f0aa7875a",
+      "width": 256,
+      "height": 256,
+      "bytes": 115713,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00020.tar",
+        "member": "01019_1672044.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0005",
+      "path": "train/0005.png",
+      "sha256": "834e0ba6070b36fffcf389aa7360fc23987fe9573eb9c79399104440b357f319",
+      "width": 256,
+      "height": 256,
+      "bytes": 127077,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00136.tar",
+        "member": "27852_1644493.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0006",
+      "path": "train/0006.png",
+      "sha256": "761c8917ddf5d2b198ac3fa92c793f12603f8b52b9385905ca5d823198969ad2",
+      "width": 256,
+      "height": 256,
+      "bytes": 119944,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00136.tar",
+        "member": "27859_1644493.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0007",
+      "path": "train/0007.png",
+      "sha256": "5d8bbeb60e81995da3771430512a64d0d0913b95b3b16f45c0ce5aae09734101",
+      "width": 256,
+      "height": 256,
+      "bytes": 139249,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00136.tar",
+        "member": "27807_1644492.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0008",
+      "path": "train/0008.png",
+      "sha256": "f43e0954649ddb2f8c7d49e2bb93df9415303692f30a5eb4e6b83dcf93e3ee86",
+      "width": 256,
+      "height": 256,
+      "bytes": 129314,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00020.tar",
+        "member": "01006_45938.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0009",
+      "path": "train/0009.png",
+      "sha256": "af593f9fc358a49ea69f0f1b08b1366e02ccab46fc5b3adb5d21a76c369b82f1",
+      "width": 256,
+      "height": 256,
+      "bytes": 143326,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00136.tar",
+        "member": "27849_1644493.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0010",
+      "path": "train/0010.png",
+      "sha256": "8f430f6bfd72ed91d7046eb20f2467033b3a76f212564f06c9b604a86cb5c779",
+      "width": 256,
+      "height": 256,
+      "bytes": 118349,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00119.tar",
+        "member": "29524_1658131.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0011",
+      "path": "train/0011.png",
+      "sha256": "9897c79b7a752b1ac4257cc81205ea4d45b785924b77f3aed0e3fdde2b07e003",
+      "width": 256,
+      "height": 256,
+      "bytes": 160623,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00020.tar",
+        "member": "00996_1674076.png"
+      }
+    },
+    {
+      "sample_id": "lucid_0012",
+      "path": "train/0012.png",
+      "sha256": "17975349d38c499eafe8641f7566bf3ceb129ffe93cb0c8f1c629594aed76f63",
+      "width": 256,
+      "height": 256,
+      "bytes": 175652,
+      "source": {
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "shard": "shard-00059.tar",
+        "member": "05840_1648743.png"
+      }
+    }
+  ]
+}
