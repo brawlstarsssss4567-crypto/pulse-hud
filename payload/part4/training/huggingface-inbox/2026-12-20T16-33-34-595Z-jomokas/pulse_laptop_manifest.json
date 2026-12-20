@@ -1,0 +1,454 @@
+{
+  "schema_version": 1,
+  "project": "PULSE: Black Hole",
+  "model_line": "PULSE DLSS v5 Astra",
+  "dataset_kind": "image_training_batch",
+  "training_track": "vision_sr",
+  "split": "train",
+  "created_at": "2026-12-20T16:33:34.595Z",
+  "source": {
+    "intake": "huggingface_hub_dataset",
+    "provider": "huggingface",
+    "device_class": "desktop_browser",
+    "device_gate": "browser-side desktop check; not hardware attestation",
+    "platform": "Windows",
+    "browser": "Yandex Browser"
+  },
+  "count": 24,
+  "total_bytes": 3370796,
+  "duplicate_policy": "sha256 content duplicates are removed before publication",
+  "samples": [
+    {
+      "path": "images/097961cc76-hf-097961cc76c95834.png",
+      "original_name": "hf-097961cc76c95834.png",
+      "mime_type": "image/png",
+      "bytes": 128698,
+      "width": 256,
+      "height": 256,
+      "sha256": "097961cc76c95834c7d309751469202c9d46c46c8c5966ed594d92125234f324",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02724_1635986.png"
+      }
+    },
+    {
+      "path": "images/2d2f625f92-hf-2d2f625f9273e942.png",
+      "original_name": "hf-2d2f625f9273e942.png",
+      "mime_type": "image/png",
+      "bytes": 164792,
+      "width": 256,
+      "height": 256,
+      "sha256": "2d2f625f9273e942083e110850343c101d1b023ff896a964cf331bd75fb022b2",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02743_1635987.png"
+      }
+    },
+    {
+      "path": "images/2550132d6d-hf-2550132d6dbb3bf1.png",
+      "original_name": "hf-2550132d6dbb3bf1.png",
+      "mime_type": "image/png",
+      "bytes": 166001,
+      "width": 256,
+      "height": 256,
+      "sha256": "2550132d6dbb3bf1bf5f915846ad4fd6328afd46bae658a38c1217cc12d3790b",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02748_1635987.png"
+      }
+    },
+    {
+      "path": "images/fa7afde25c-hf-fa7afde25c43a359.png",
+      "original_name": "hf-fa7afde25c43a359.png",
+      "mime_type": "image/png",
+      "bytes": 168033,
+      "width": 256,
+      "height": 256,
+      "sha256": "fa7afde25c43a3598657c0a2afcd4bc4759dbb0371c3ae812ea84bced125cbe2",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02752_1635987.png"
+      }
+    },
+    {
+      "path": "images/e433d18d34-hf-e433d18d34be709f.png",
+      "original_name": "hf-e433d18d34be709f.png",
+      "mime_type": "image/png",
+      "bytes": 152887,
+      "width": 256,
+      "height": 256,
+      "sha256": "e433d18d34be709f5677208d4cb5373da63841b2e126186717a9642121054c3c",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02768_1635987.png"
+      }
+    },
+    {
+      "path": "images/0755a2b132-hf-0755a2b132b1e078.png",
+      "original_name": "hf-0755a2b132b1e078.png",
+      "mime_type": "image/png",
+      "bytes": 165752,
+      "width": 256,
+      "height": 256,
+      "sha256": "0755a2b132b1e0788eb5d0a874d05c936f9e39b2a5407b4fa40573fcf2e4c612",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02773_1635987.png"
+      }
+    },
+    {
+      "path": "images/4604c48b68-hf-4604c48b686581b1.png",
+      "original_name": "hf-4604c48b686581b1.png",
+      "mime_type": "image/png",
+      "bytes": 162053,
+      "width": 256,
+      "height": 256,
+      "sha256": "4604c48b686581b199c9d9ff3aee510d2f5360583fbb7073345d21a360ce6cf8",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02778_1635987.png"
+      }
+    },
+    {
+      "path": "images/44733ec4f0-hf-44733ec4f0375b4c.png",
+      "original_name": "hf-44733ec4f0375b4c.png",
+      "mime_type": "image/png",
+      "bytes": 163535,
+      "width": 256,
+      "height": 256,
+      "sha256": "44733ec4f0375b4cfa9329211d5ff0c5b83bc4b29fefe95d468cf63262eee400",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02780_1635987.png"
+      }
+    },
+    {
+      "path": "images/903cbaba2e-hf-903cbaba2e5e0fe9.png",
+      "original_name": "hf-903cbaba2e5e0fe9.png",
+      "mime_type": "image/png",
+      "bytes": 163301,
+      "width": 256,
+      "height": 256,
+      "sha256": "903cbaba2e5e0fe910935449d75bfa52d8e6a70e383fda7bad2b7918c12b5f9f",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02781_1635987.png"
+      }
+    },
+    {
+      "path": "images/41abbb02eb-hf-41abbb02eb074e2d.png",
+      "original_name": "hf-41abbb02eb074e2d.png",
+      "mime_type": "image/png",
+      "bytes": 152037,
+      "width": 256,
+      "height": 256,
+      "sha256": "41abbb02eb074e2d3aba389e093abf0d6a03db22738ce0f32779a63f0a5f3faf",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02789_1635987.png"
+      }
+    },
+    {
+      "path": "images/437adc396b-hf-437adc396be9d0b2.png",
+      "original_name": "hf-437adc396be9d0b2.png",
+      "mime_type": "image/png",
+      "bytes": 125781,
+      "width": 256,
+      "height": 256,
+      "sha256": "437adc396be9d0b20cb05631e1403573582c9caf2f218d92dd5fb5d16ad258ee",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02791_1635987.png"
+      }
+    },
+    {
+      "path": "images/5d77457b19-hf-5d77457b1965cf66.png",
+      "original_name": "hf-5d77457b1965cf66.png",
+      "mime_type": "image/png",
+      "bytes": 168685,
+      "width": 256,
+      "height": 256,
+      "sha256": "5d77457b1965cf66248fa6c9204f025c3a8dfbd7b856c89e0d92f827a3c18a3b",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02800_1635987.png"
+      }
+    },
+    {
+      "path": "images/9f422e8bdc-hf-9f422e8bdc5b67f9.png",
+      "original_name": "hf-9f422e8bdc5b67f9.png",
+      "mime_type": "image/png",
+      "bytes": 148518,
+      "width": 256,
+      "height": 256,
+      "sha256": "9f422e8bdc5b67f97ca38fd5ddd6a0a9dbf0f9a1819c6f64f266fc0e6ab8c749",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02828_1635987.png"
+      }
+    },
+    {
+      "path": "images/2f96097d3e-hf-2f96097d3ee90ed9.png",
+      "original_name": "hf-2f96097d3ee90ed9.png",
+      "mime_type": "image/png",
+      "bytes": 122420,
+      "width": 256,
+      "height": 256,
+      "sha256": "2f96097d3ee90ed9bdd83ecbffdd39e1f258e280c0ec4c94f8013c0856f838ba",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43120_1658421.png"
+      }
+    },
+    {
+      "path": "images/8a64d5673b-hf-8a64d5673bac7770.png",
+      "original_name": "hf-8a64d5673bac7770.png",
+      "mime_type": "image/png",
+      "bytes": 114846,
+      "width": 256,
+      "height": 256,
+      "sha256": "8a64d5673bac77708195141ebfcedb80895c8c77ff278a723ffb873bca84937a",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43122_1658421.png"
+      }
+    },
+    {
+      "path": "images/67d972c4a0-hf-67d972c4a07a0a2d.png",
+      "original_name": "hf-67d972c4a07a0a2d.png",
+      "mime_type": "image/png",
+      "bytes": 134344,
+      "width": 256,
+      "height": 256,
+      "sha256": "67d972c4a07a0a2d38af2d51594f656776067a9900f3dc2530d7cfe6fd33b268",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43123_1658421.png"
+      }
+    },
+    {
+      "path": "images/298b593432-hf-298b5934328c8b4a.png",
+      "original_name": "hf-298b5934328c8b4a.png",
+      "mime_type": "image/png",
+      "bytes": 106632,
+      "width": 256,
+      "height": 256,
+      "sha256": "298b5934328c8b4a2bad50ab51c092fadde4a048a98f505cf0c4b8a4bc14cd67",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43131_1658421.png"
+      }
+    },
+    {
+      "path": "images/ffa1637848-hf-ffa1637848046878.png",
+      "original_name": "hf-ffa1637848046878.png",
+      "mime_type": "image/png",
+      "bytes": 101743,
+      "width": 256,
+      "height": 256,
+      "sha256": "ffa16378480468784126a50ec9543c5d5e183cc49a9f5ee25efbf53a735d0fb2",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43139_1658421.png"
+      }
+    },
+    {
+      "path": "images/fd5ab0fc26-hf-fd5ab0fc26704971.png",
+      "original_name": "hf-fd5ab0fc26704971.png",
+      "mime_type": "image/png",
+      "bytes": 111715,
+      "width": 256,
+      "height": 256,
+      "sha256": "fd5ab0fc2670497102fe25b43446ee795e7f6f22314566ee54607732e03d07ad",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43142_1658421.png"
+      }
+    },
+    {
+      "path": "images/345569df8f-hf-345569df8fc43b48.png",
+      "original_name": "hf-345569df8fc43b48.png",
+      "mime_type": "image/png",
+      "bytes": 102781,
+      "width": 256,
+      "height": 256,
+      "sha256": "345569df8fc43b482adc6a5a06b8b579a63e55759633a7095a6d4d1d7693c8e4",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43144_1658421.png"
+      }
+    },
+    {
+      "path": "images/8694887d23-hf-8694887d236a32b5.png",
+      "original_name": "hf-8694887d236a32b5.png",
+      "mime_type": "image/png",
+      "bytes": 122047,
+      "width": 256,
+      "height": 256,
+      "sha256": "8694887d236a32b58ac5239bc9936d8bfdfc16c1a85ec34cf94cce7759f79d48",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43146_1658421.png"
+      }
+    },
+    {
+      "path": "images/685370eb88-hf-685370eb882ac92e.png",
+      "original_name": "hf-685370eb882ac92e.png",
+      "mime_type": "image/png",
+      "bytes": 114917,
+      "width": 256,
+      "height": 256,
+      "sha256": "685370eb882ac92e5b2d63d8248f8d23cd8c4a05b2640479f0998921f3b76cb3",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43148_1658421.png"
+      }
+    },
+    {
+      "path": "images/d8c6b79c9c-hf-d8c6b79c9c80fde9.png",
+      "original_name": "hf-d8c6b79c9c80fde9.png",
+      "mime_type": "image/png",
+      "bytes": 160880,
+      "width": 256,
+      "height": 256,
+      "sha256": "d8c6b79c9c80fde99c245d2cbc9ed3b460bdce539f62b65da194a7f781f2ca43",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00119.tar",
+        "member": "43156_1658428.png"
+      }
+    },
+    {
+      "path": "images/e7e709f1ef-hf-e7e709f1ef87868c.png",
+      "original_name": "hf-e7e709f1ef87868c.png",
+      "mime_type": "image/png",
+      "bytes": 148398,
+      "width": 256,
+      "height": 256,
+      "sha256": "e7e709f1ef87868c944e7c584acb7676a6b2b3b2643f1e9068434530bff4f002",
+      "source": {
+        "provider": "huggingface",
+        "intake": "huggingface_hub_dataset",
+        "dataset": "Phips/lucid-cc0-v2",
+        "revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+        "license": "cc0-1.0",
+        "shard": "shard-00094.tar",
+        "member": "02845_1635987.png"
+      }
+    }
+  ]
+}
