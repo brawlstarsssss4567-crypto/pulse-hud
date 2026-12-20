@@ -12,6 +12,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from astra_spatial_model import ASTRA_SPATIAL_ARCHITECTURE_VERSION
+
 TWENTY_X_MSE_REDUCTION = 20.0
 TWENTY_X_PSNR_GAIN_DB = 10.0 * math.log10(TWENTY_X_MSE_REDUCTION)
 RUNTIME_CONTROL_FIELDS = (
@@ -61,7 +63,7 @@ def _validate_quality_pair(v4: dict[str, Any], v5: dict[str, Any]) -> None:
             "PULSEReconstructionNet-x2"
             if label == "v4" else "PULSEAstraSpatialReconstructionNet-x2"
         )
-        expected_version = 4 if label == "v4" else 5
+        expected_version = 4 if label == "v4" else ASTRA_SPATIAL_ARCHITECTURE_VERSION
         if report.get("model") != expected_model or report.get("scale_factor") != 2:
             raise ValueError(f"{label} report is not for the expected PULSE x2 reconstruction model.")
         if report.get("model_architecture_version") != expected_version:
