@@ -21,6 +21,7 @@ from astra_temporal_model import (
     ASTRA_TEMPORAL_ARCHITECTURE_VERSION,
     PULSEAstraTemporalReconstructionNet,
 )
+from train_pulse_sr import build_adamw_optimizer, gradient_accumulation_window
 
 
 def choose_device(name: str) -> torch.device:
@@ -115,6 +116,7 @@ def run_training(
     batch_size: int = 1,
     patch_size: int = 64,
     learning_rate: float = 2e-4,
+    gradient_accumulation_steps: int = 1,
     num_workers: int = 0,
     device_name: str = "auto",
     amp: bool = False,
@@ -122,13 +124,20 @@ def run_training(
     seed: int = 20261220,
     ema_decay: float = 0.995,
     edge_weight: float = 0.0,
+    gradient_checkpointing: bool = True,
     max_train_samples: int = 0,
     max_validation_samples: int = 0,
     resume: Path | None = None,
     model: PULSEAstraTemporalReconstructionNet | None = None,
 ) -> dict[str, Any]:
-    if epochs < 1 or batch_size < 1 or patch_size < 1 or learning_rate <= 0 or num_workers < 0:
-        raise ValueError("epochs, batch_size, patch_size and learning_rate must be positive; workers cannot be negative.")
+    if (
+        epochs < 1 or batch_size < 1 or patch_size < 1 or learning_rate <= 0
+        or gradient_accumulation_steps < 1 or num_workers < 0
+    ):
+        raise ValueError(
+            "epochs, batch_size, patch_size, learning_rate and gradient_accumulation_steps "
+            "must be positive; workers cannot be negative."
+        )
     if max_train_samples < 0 or max_validation_samples < 0 or edge_weight < 0:
         raise ValueError("sample caps and edge_weight cannot be negative.")
     if not 0.0 <= ema_decay < 1.0:
@@ -175,12 +184,13 @@ def run_training(
     validation_loader = DataLoader(validation_data, shuffle=False, **loader_options)
 
     model = (model or PULSEAstraTemporalReconstructionNet()).to(device)
+    if hasattr(model, "set_gradient_checkpointing"):
+        model.set_gradient_checkpointing(gradient_checkpointing)
     ema_model = deepcopy(model).eval().requires_grad_(False)
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=learning_rate,
-        weight_decay=1e-5,
-        fused=(device.type == "cuda"),
+    if hasattr(ema_model, "set_gradient_checkpointing"):
+        ema_model.set_gradient_checkpointing(False)
+    optimizer, optimizer_implementation = build_adamw_optimizer(
+        model.parameters(), learning_rate, 1e-5, device
     )
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=epochs, eta_min=learning_rate * 0.05
@@ -188,8 +198,12 @@ def run_training(
     scaler = torch.amp.GradScaler("cuda", enabled=scaler_enabled)
     training_config = {
         "batch_size": batch_size,
+        "gradient_accumulation_steps": gradient_accumulation_steps,
+        "effective_batch_size": batch_size * gradient_accumulation_steps,
         "patch_size": patch_size,
         "learning_rate": learning_rate,
+        "gradient_checkpointing": bool(gradient_checkpointing),
+        "optimizer_implementation": optimizer_implementation,
         "amp_enabled": use_amp,
         "amp_dtype": amp_name,
         "ema_decay": ema_decay,
@@ -241,9 +255,17 @@ def run_training(
         loss_total = torch.zeros((), dtype=torch.float32, device=device)
         sample_total = 0
 
-        for batch in train_loader:
+        for step, batch in enumerate(train_loader, start=1):
             current, previous, flow, confidence, guides, target = _batch_inputs(batch, device)
-            optimizer.zero_grad(set_to_none=True)
+            window_samples, should_step = gradient_accumulation_window(
+                step,
+                len(train_loader),
+                gradient_accumulation_steps,
+                batch_size,
+                len(train_data),
+            )
+            if (step - 1) % gradient_accumulation_steps == 0:
+                optimizer.zero_grad(set_to_none=True)
             autocast = (
                 torch.autocast(device_type="cuda", dtype=amp_torch_dtype)
                 if use_amp else torch.autocast(device_type="cpu", enabled=False)
@@ -264,15 +286,16 @@ def run_training(
                     loss = mse + edge_weight * edge
                 else:
                     loss = mse
-            scaler.scale(loss).backward()
-            scaler.unscale_(optimizer)
-            nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-            scale_before = scaler.get_scale()
-            scaler.step(optimizer)
-            scaler.update()
-            if scaler.get_scale() >= scale_before:
-                update_ema(ema_model, model, ema_decay)
             batch_size_actual = int(target.shape[0])
+            scaler.scale(loss * (batch_size_actual / window_samples)).backward()
+            if should_step:
+                scaler.unscale_(optimizer)
+                nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+                scale_before = scaler.get_scale()
+                scaler.step(optimizer)
+                scaler.update()
+                if scaler.get_scale() >= scale_before:
+                    update_ema(ema_model, model, ema_decay)
             loss_total += loss.detach().float() * batch_size_actual
             sample_total += batch_size_actual
 
@@ -303,6 +326,9 @@ def run_training(
             "epoch_duration_seconds": duration,
             "amp_enabled": use_amp,
             "amp_dtype": amp_name,
+            "effective_batch_size": batch_size * gradient_accumulation_steps,
+            "optimizer_implementation": optimizer_implementation,
+            "gradient_checkpointing": bool(gradient_checkpointing),
         }
         history.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -377,12 +403,14 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--patch-size", type=int, default=64)
     parser.add_argument("--learning-rate", type=float, default=2e-4)
+    parser.add_argument("--gradient-accumulation-steps", type=int, default=1)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--amp", action="store_true")
     parser.add_argument("--amp-dtype", choices=("auto", "fp16", "bf16"), default="auto")
     parser.add_argument("--ema-decay", type=float, default=0.995)
     parser.add_argument("--edge-weight", type=float, default=0.0)
+    parser.add_argument("--no-gradient-checkpointing", action="store_false", dest="gradient_checkpointing")
     parser.add_argument("--max-train-samples", type=int, default=0)
     parser.add_argument("--max-validation-samples", type=int, default=0)
     parser.add_argument("--seed", type=int, default=20261220)
@@ -395,6 +423,7 @@ def main() -> None:
         batch_size=args.batch_size,
         patch_size=args.patch_size,
         learning_rate=args.learning_rate,
+        gradient_accumulation_steps=args.gradient_accumulation_steps,
         num_workers=args.num_workers,
         device_name=args.device,
         amp=args.amp,
@@ -402,6 +431,7 @@ def main() -> None:
         seed=args.seed,
         ema_decay=args.ema_decay,
         edge_weight=args.edge_weight,
+        gradient_checkpointing=args.gradient_checkpointing,
         max_train_samples=args.max_train_samples,
         max_validation_samples=args.max_validation_samples,
         resume=args.resume,
