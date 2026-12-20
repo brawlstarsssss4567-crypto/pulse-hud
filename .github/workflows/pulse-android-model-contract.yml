@@ -1,0 +1,48 @@
+name: PULSE Android model manifest contract
+
+on:
+  push:
+    branches: [pulse-black-hole-foundation]
+    paths:
+      - "payload/part4/PulseModelManifestContract.java"
+      - "payload/part4/PulseModelManifestContractTest.java"
+      - ".github/workflows/pulse-android-model-contract.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-android-model-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manifest-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout PULSE branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Compile strict model manifest contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pulse-model-contract-classes"
+          javac -Xlint:all -Werror \
+            -d "$RUNNER_TEMP/pulse-model-contract-classes" \
+            payload/part4/PulseModelManifestContract.java \
+            payload/part4/PulseModelManifestContractTest.java
+
+      - name: Run V4, V5 and V6 manifest contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -cp "$RUNNER_TEMP/pulse-model-contract-classes" \
+            ru.pulse.hud.PulseModelManifestContractTest
