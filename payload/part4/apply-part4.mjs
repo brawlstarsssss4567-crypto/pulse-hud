@@ -25,6 +25,8 @@ const replaceOnce = (content, search, replacement, label) => {
 
 await write('native/android/vulkan/CMakeLists.txt', await readPayload('vulkan/CMakeLists.txt'));
 await write('native/android/vulkan/pulse_vulkan_probe.cpp', await readPayload('vulkan/pulse_vulkan_probe.cpp'));
+await write('native/android/vulkan/pulse_vulkan_compute.cpp', await readPayload('vulkan/pulse_vulkan_compute.cpp'));
+await write('native/android/vulkan/pulse_vulkan_compute.h', await readPayload('vulkan/pulse_vulkan_compute.h'));
 await write('native/android/vulkan/pulse_vector_add.comp', await readPayload('vulkan/pulse_vector_add.comp'));
 await write('native/android/vulkan/embed_spirv.cmake', await readPayload('vulkan/embed_spirv.cmake'));
 
