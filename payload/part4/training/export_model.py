@@ -33,6 +33,14 @@ def main()->None:
         )
     provenance=str(training.get("dataset_provenance","")).strip()
     if len(provenance)<12: p.error("training metadata must include documented dataset provenance")
+    audit_name=training.get("dataset_audit")
+    if audit_name != "dataset_audit.json": p.error("training metadata references an unexpected dataset audit path")
+    audit_path=a.metrics.parent/audit_name
+    if not audit_path.is_file(): p.error("the dataset audit report is missing")
+    audit_hash=sha256_file(audit_path)
+    if audit_hash != training.get("dataset_audit_sha256"): p.error("dataset audit report hash mismatch")
+    audit=json.loads(audit_path.read_text(encoding="utf-8"))
+    lucid=audit.get("lucid_ingestion",{})
     streaming_contract = audit.get("streaming_index_schema") == 1
     if streaming_contract:
         from quality_gate import ALLOWED_STREAMING_LICENSES
@@ -52,14 +60,6 @@ def main()->None:
             p.error("Training metrics do not confirm source-group split verification.")
     elif training.get("train_sample_unit") != "LUCID_TILE":
         p.error("PULSE Android package requires audited LUCID_TILE or verified SQLite source-image training.")
-    audit_name=training.get("dataset_audit")
-    if audit_name != "dataset_audit.json": p.error("training metadata references an unexpected dataset audit path")
-    audit_path=a.metrics.parent/audit_name
-    if not audit_path.is_file(): p.error("the dataset audit report is missing")
-    audit_hash=sha256_file(audit_path)
-    if audit_hash != training.get("dataset_audit_sha256"): p.error("dataset audit report hash mismatch")
-    audit=json.loads(audit_path.read_text(encoding="utf-8"))
-    lucid=audit.get("lucid_ingestion",{})
     if streaming_contract:
         source_images_used = training.get("train_source_images_used")
         training_tiles_used = training.get("train_images_used")
