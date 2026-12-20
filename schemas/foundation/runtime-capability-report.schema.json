@@ -42,7 +42,7 @@
         },
         "apiLevel": {
           "type": "integer",
-          "minimum": 26
+          "minimum": 22
         },
         "abi": {
           "enum": [
