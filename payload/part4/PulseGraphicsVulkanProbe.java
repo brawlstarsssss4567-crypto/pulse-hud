@@ -32,6 +32,14 @@ public final class PulseGraphicsVulkanProbe {
             fallback.put("deviceCount", 0);
             fallback.put("computeQueueVerified", false);
             fallback.put("commandSubmissionVerified", false);
+            JSONObject imageFormat = new JSONObject();
+            imageFormat.put("format", "VK_FORMAT_R8G8B8A8_UNORM");
+            imageFormat.put("status", "not_probed");
+            imageFormat.put("queried", false);
+            imageFormat.put("storageImageSupported", false);
+            imageFormat.put("transferSourceSupported", false);
+            imageFormat.put("transferDestinationSupported", false);
+            fallback.put("imageComputeFormat", imageFormat);
             JSONObject compute = new JSONObject();
             compute.put("shaderId", "PULSE_VECTOR_ADD_COMPUTE_SHADER_V1");
             compute.put("status", "not_run");
@@ -59,7 +67,7 @@ public final class PulseGraphicsVulkanProbe {
             JSONObject result = new JSONObject(probeJson());
             if (!result.has("probeStatus") || !result.has("computeQueueVerified")
                 || !result.has("commandSubmissionVerified") || !result.has("computeShader")
-                || !result.has("rayTracing")) {
+                || !result.has("imageComputeFormat") || !result.has("rayTracing")) {
                 cachedResult = fallback;
                 return cachedResult;
             }
