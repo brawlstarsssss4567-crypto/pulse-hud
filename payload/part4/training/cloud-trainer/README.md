@@ -1,13 +1,13 @@
 # PULSE Recursive Learning v4 — Cloud data loader
 
-This directory contains a browser-side, bounded-memory WebDataset loader, one-click Vision/SR sample preparation, and a metadata-only GitHub experiment-report publisher. It does not train neural weights in the browser.
+This directory contains a browser-side, bounded-memory WebDataset loader, one-click Vision/SR sample preparation, a training-data publisher, and a GitHub experiment-report publisher. It does not train neural weights in the browser.
 
 ## Data path
 
 1. pulse-cloud-trainer-v2.mjs owns the interface, one-click auto-selection, image checks and Recursive Learning v4 manifest.
 2. pulse-webdataset-loader.mjs uses the official @huggingface/hub 2.18.1 SDK: datasetInfo pins an immutable dataset revision, listFiles discovers TAR shards, and downloadFile reads lazy Blob slices.
 3. pulse-webdataset-core.mjs validates USTAR headers/checksums and builds a standards-compliant TAR package.
-4. pulse-github-publisher.mjs commits a compact JSON experiment report; the browser UI also supports explicit user-selected file/folder uploads into payload/part4/training/web-uploads/. Uploads are limited to 8 MiB per file, 30 MiB per batch and 50 files; common secret filenames/key files and .git/node_modules folders are excluded. The GitHub token remains in page memory only.
+4. pulse-github-publisher.mjs commits selected training images, a manifest, attribution and a compact JSON experiment report. Explicit local file/folder uploads remain available as an additional action. GitHub writes are sequential and use a Fine-grained token held only in page memory.
 5. The manifest describes Vision/SR v3, RTX Neural Denoising and Motion/FrameGen, plus Active Learning, Quality Lab, Evolution Gate and Experiment Ledger.
 
 The loader deliberately does not call datasets-server.huggingface.co, /splits or /rows. It therefore avoids the Dataset Viewer generation path that returned HTTP 501 for WebDataset TAR repositories.
@@ -55,3 +55,14 @@ The browser preselector is a quality/diversity heuristic. The actual prioritized
 ## User-selected GitHub file uploads
 
 The GitHub panel provides two actions: select multiple files, or select a folder (Chromium directory picker). After the user chooses files, the page uploads them sequentially to a timestamped directory under `payload/part4/training/web-uploads/` on the configured branch. The browser does not scan the user's disk automatically; the user must explicitly choose the files or folder. Files over 8 MiB, batches over 30 MiB or 50 files, and common credential/key files are rejected or skipped. Large model checkpoints should use a model artifact store or Git LFS rather than the GitHub Contents API.
+
+
+## Automatic data loading and GitHub publishing
+
+When the page opens, the browser automatically connects to the configured public Hugging Face dataset, pins its immutable revision, samples one bounded TAR batch, runs image checks, selects up to 12 diverse train images and prepares the manifest. If the first sample window contains no usable images, the page displays a retry message and the manual “Загрузить ещё” action remains available.
+
+The separate **Отправить подготовленные данные в GitHub** button publishes the selected train images, `pulse_training_manifest.json`, and `ATTRIBUTION.txt` under a timestamped folder in `payload/part4/training/web-uploads/`. The button is enabled only after validation. The one-click automatic run also publishes the data files and then the experiment report when a GitHub token is supplied.
+
+GitHub publishing limits: 5–32 images, no image larger than 8 MiB, and no more than 30 MiB of image bytes per run. Contents API writes are deliberately sequential to avoid concurrent commit conflicts. If a batch fails after some files were committed, the error reports how many files GitHub accepted so far. The report is still metadata only; the prepared-data action is the one that uploads image bytes.
+
+GitHub token input is normalized by removing pasted whitespace and zero-width formatting marks, then validated as ASCII before it is used in an HTTP header. Tokens are never written to browser storage. The auto-loader does not publish to GitHub by itself; publishing requires the explicit button or the one-click run with a valid token.
