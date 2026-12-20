@@ -6,6 +6,7 @@ from contextlib import closing
 import json
 import os
 import random
+import re
 import sqlite3
 from pathlib import Path
 
@@ -36,6 +37,13 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
         meta = {row["key"]: row["value"] for row in connection.execute("SELECT key, value FROM corpus_meta")}
         if int(meta.get("schema_version", -1)) != SCHEMA_VERSION:
             raise RuntimeError("Unsupported streaming corpus index schema.")
+        if not re.fullmatch(r"[a-f0-9]{64}", meta.get("index_fingerprint", "")):
+            raise RuntimeError("Streaming index is incomplete or has no finalized fingerprint.")
+        pending = int(connection.execute(
+            "SELECT COUNT(*) FROM source_files WHERE processed=0"
+        ).fetchone()[0])
+        if pending:
+            raise RuntimeError(f"Streaming index has {pending} unprocessed provenance records.")
         counts = {
             split: int(connection.execute("SELECT COUNT(*) FROM images WHERE split=?", (split,)).fetchone()[0])
             for split in ("train", "val", "test")
@@ -51,8 +59,13 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
                 )
             }
             source_counts[split] = int(
-                connection.execute("SELECT COUNT(*) FROM source_registry WHERE split=?", (split,)).fetchone()[0]
+                connection.execute(
+                    "SELECT COUNT(DISTINCT source_id) FROM images WHERE split=?", (split,)
+                ).fetchone()[0]
             )
+        total_original_source_groups = int(connection.execute(
+            "SELECT COUNT(DISTINCT source_id) FROM images"
+        ).fetchone()[0])
         fingerprints = {}
         for split in ("train", "val", "test"):
             value = meta.get(f"{split}_content_sha256")
@@ -74,7 +87,6 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
         "streaming_index_schema": SCHEMA_VERSION,
         "index_fingerprint": meta.get("index_fingerprint", ""),
         "parent_index_fingerprint": meta.get("parent_index_fingerprint", ""),
-        "streaming_index_schema": SCHEMA_VERSION,
         "train_sample_unit": "SOURCE_IMAGE_RANDOM_PATCH",
         "train_license_counts": license_counts["train"],
         "validation_license_counts": license_counts["val"],
@@ -82,7 +94,7 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
         "train_source_groups": source_counts["train"],
         "validation_source_groups": source_counts["val"],
         "test_source_groups": source_counts["test"],
-        "total_original_source_groups": int(connection.execute("SELECT COUNT(*) FROM source_registry").fetchone()[0]),
+        "total_original_source_groups": total_original_source_groups,
         "target_original_source_groups": 13_000_000,
         "source_group_split_verified": True,
     }
