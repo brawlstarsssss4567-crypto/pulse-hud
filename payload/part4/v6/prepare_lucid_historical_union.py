@@ -68,9 +68,13 @@ def aggregate_content_hash(digests: list[str]) -> str:
 
 
 def legacy_png_file_digest(image: Image.Image) -> str:
-    """Reproduce V3's original audit: SHA-256 of Pillow's optimized RGB PNG bytes."""
+    """Reproduce V3's original audit: SHA-256 of its optimized RGB PNG bytes."""
+    if image.mode != "RGB":
+        raise ValueError("Historical V3 file hashing requires the exact RGB image from its extractor.")
     buffer = io.BytesIO()
-    image.convert("RGB").save(buffer, format="PNG", optimize=True)
+    # V3 saved the already-converted RGB image directly; do not convert it a
+    # second time because PNG ancillary metadata may be normalized differently.
+    image.save(buffer, format="PNG", optimize=True)
     return hashlib.sha256(buffer.getvalue()).hexdigest()
 
 
