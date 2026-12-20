@@ -118,6 +118,13 @@ class SQLiteImagePatchDataset(Dataset):
             self.image_count = min(count, max_images) if max_images else count
         if self.image_count < 1:
             raise RuntimeError(f"No indexed images available for split {split!r}")
+        with closing(connect_index(self.index_path)) as connection:
+            self.source_group_count = int(connection.execute(
+                "SELECT COUNT(DISTINCT source_id) FROM images WHERE split=? AND ordinal < ?",
+                (split, self.image_count),
+            ).fetchone()[0])
+        if self.source_group_count < 1:
+            raise RuntimeError(f"No original source groups are available for split {split!r}")
         self.sample_count = self.image_count * self.patches_per_image
 
     def __len__(self) -> int:
