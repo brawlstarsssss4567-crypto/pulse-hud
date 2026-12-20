@@ -44,12 +44,21 @@ def iter_images(folder: Path):
                 yield path
 
 
-def build_index(data_root: Path, index_path: Path, provenance_jsonl: Path, *, commit_every: int = 1000) -> dict:
+def build_index(
+    data_root: Path,
+    index_path: Path,
+    provenance_jsonl: Path,
+    *,
+    commit_every: int = 1000,
+    append: bool = False,
+) -> dict:
     data_root = data_root.resolve()
     index_path = index_path.resolve()
     provenance_jsonl = provenance_jsonl.resolve()
-    if index_path.exists():
-        raise RuntimeError(f"Index already exists; choose a new path or explicitly remove it: {index_path}")
+    if index_path.exists() and not append:
+        raise RuntimeError(f"Index already exists; choose a new path or use --append: {index_path}")
+    if append and not index_path.is_file():
+        raise RuntimeError("--append requires an existing SQLite index.")
     if not provenance_jsonl.is_file():
         raise RuntimeError(f"Per-image provenance JSONL does not exist: {provenance_jsonl}")
     for split in ("train", "val"):
@@ -62,38 +71,49 @@ def build_index(data_root: Path, index_path: Path, provenance_jsonl: Path, *, co
     connection.execute("PRAGMA synchronous=NORMAL")
     connection.execute("PRAGMA temp_store=FILE")
     connection.execute("PRAGMA cache_size=-65536")
-    connection.executescript("""
-        CREATE TABLE source_registry (
-            source_id TEXT PRIMARY KEY,
-            split TEXT NOT NULL CHECK(split IN ('train','val','test'))
-        );
-        CREATE TABLE source_files (
-            split TEXT NOT NULL,
-            relative_path TEXT NOT NULL,
-            source_id TEXT NOT NULL,
-            source_url TEXT NOT NULL,
-            license TEXT NOT NULL,
-            attribution TEXT NOT NULL,
-            processed INTEGER NOT NULL DEFAULT 0,
-            PRIMARY KEY(split, relative_path)
-        );
-        CREATE INDEX source_files_processed_idx ON source_files(processed);
-        CREATE TABLE images (
-            split TEXT NOT NULL CHECK(split IN ('train','val','test')),
-            ordinal INTEGER NOT NULL,
-            relative_path TEXT NOT NULL,
-            width INTEGER NOT NULL,
-            height INTEGER NOT NULL,
-            pixel_sha256 TEXT NOT NULL UNIQUE,
-            source_id TEXT NOT NULL,
-            source_url TEXT NOT NULL,
-            license TEXT NOT NULL,
-            attribution TEXT NOT NULL,
-            PRIMARY KEY(split, ordinal),
-            UNIQUE(split, relative_path)
-        );
-        CREATE TABLE corpus_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    """)
+    parent_fingerprint = ""
+    if append:
+        existing = dict(connection.execute("SELECT key, value FROM corpus_meta"))
+        if int(existing.get("schema_version", -1)) != SCHEMA_VERSION:
+            connection.close()
+            raise RuntimeError("Cannot append to an unsupported streaming index schema.")
+        parent_fingerprint = existing.get("index_fingerprint", "")
+        if not parent_fingerprint:
+            connection.close()
+            raise RuntimeError("Existing streaming index has no fingerprint; rebuild it before append.")
+    else:
+        connection.executescript("""
+            CREATE TABLE source_registry (
+                source_id TEXT PRIMARY KEY,
+                split TEXT NOT NULL CHECK(split IN ('train','val','test'))
+            );
+            CREATE TABLE source_files (
+                split TEXT NOT NULL,
+                relative_path TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                license TEXT NOT NULL,
+                attribution TEXT NOT NULL,
+                processed INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(split, relative_path)
+            );
+            CREATE INDEX source_files_processed_idx ON source_files(processed);
+            CREATE TABLE images (
+                split TEXT NOT NULL CHECK(split IN ('train','val','test')),
+                ordinal INTEGER NOT NULL,
+                relative_path TEXT NOT NULL,
+                width INTEGER NOT NULL,
+                height INTEGER NOT NULL,
+                pixel_sha256 TEXT NOT NULL UNIQUE,
+                source_id TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                license TEXT NOT NULL,
+                attribution TEXT NOT NULL,
+                PRIMARY KEY(split, ordinal),
+                UNIQUE(split, relative_path)
+            );
+            CREATE TABLE corpus_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        """)
     try:
         # First pass streams rights/provenance records directly into SQLite.
         with provenance_jsonl.open("r", encoding="utf-8") as stream:
@@ -127,29 +147,40 @@ def build_index(data_root: Path, index_path: Path, provenance_jsonl: Path, *, co
                     "INSERT OR IGNORE INTO source_registry(source_id, split) VALUES (?, ?)",
                     (source_id, split),
                 )
-                connection.execute(
-                    "INSERT INTO source_files(split, relative_path, source_id, source_url, license, attribution) VALUES (?, ?, ?, ?, ?, ?)",
-                    (split, relative_path, source_id, source_url, license_name, attribution),
-                )
+                try:
+                    connection.execute(
+                        "INSERT INTO source_files(split, relative_path, source_id, source_url, license, attribution) VALUES (?, ?, ?, ?, ?, ?)",
+                        (split, relative_path, source_id, source_url, license_name, attribution),
+                    )
+                except sqlite3.IntegrityError as error:
+                    raise RuntimeError(f"Provenance path already exists in index: {split}/{relative_path}") from error
                 if line_number % commit_every == 0:
                     connection.commit()
         connection.commit()
 
-        counts = {split: 0 for split in SPLITS}
+        counts = {
+            split: int(connection.execute("SELECT COUNT(*) FROM images WHERE split=?", (split,)).fetchone()[0])
+            for split in SPLITS
+        }
         duplicates = 0
         processed_total = 0
-        for split in SPLITS:
-            folder = data_root / split
-            if not folder.exists():
-                continue
-            for image_path in iter_images(folder):
-                relative_path = image_path.relative_to(folder).as_posix()
-                metadata = connection.execute(
-                    "SELECT source_id, source_url, license, attribution FROM source_files WHERE split=? AND relative_path=?",
-                    (split, relative_path),
-                ).fetchone()
-                if metadata is None:
-                    raise RuntimeError(f"Image has no source/license metadata: {split}/{relative_path}")
+        last_split = ""
+        last_path = ""
+        while True:
+            batch = connection.execute(
+                """SELECT split, relative_path, source_id, source_url, license, attribution
+                   FROM source_files
+                   WHERE processed=0 AND (split > ? OR (split = ? AND relative_path > ?))
+                   ORDER BY split, relative_path LIMIT ?""",
+                (last_split, last_split, last_path, commit_every),
+            ).fetchall()
+            if not batch:
+                break
+            for split, relative_path, source_id, source_url, license_name, attribution in batch:
+                last_split, last_path = split, relative_path
+                image_path = data_root / split / Path(*PurePosixPath(relative_path).parts)
+                if not image_path.is_file():
+                    raise RuntimeError(f"Provenance record has no corresponding image: {split}/{relative_path}")
                 try:
                     with Image.open(image_path) as image:
                         image.load()
@@ -177,19 +208,33 @@ def build_index(data_root: Path, index_path: Path, provenance_jsonl: Path, *, co
                 connection.execute(
                     """INSERT INTO images(split, ordinal, relative_path, width, height, pixel_sha256,
                        source_id, source_url, license, attribution) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (split, ordinal, relative_path, width, height, digest, *metadata),
+                    (split, ordinal, relative_path, width, height, digest, source_id, source_url, license_name, attribution),
                 )
                 counts[split] += 1
                 processed_total += 1
-                if processed_total % commit_every == 0:
-                    connection.commit()
-        connection.commit()
+            connection.commit()
 
         unmatched = int(connection.execute("SELECT COUNT(*) FROM source_files WHERE processed=0").fetchone()[0])
         if unmatched:
-            raise RuntimeError(f"{unmatched} provenance records do not match an image file under the selected splits")
+            raise RuntimeError(f"{unmatched} provenance records have not been processed")
         if counts["train"] < 1 or counts["val"] < 1:
             raise RuntimeError("Indexed corpus must contain at least one train and validation image")
+
+        # Verify that every supported image under the split directories has a provenance record.
+        discovered = {split: 0 for split in SPLITS}
+        for split in SPLITS:
+            folder = data_root / split
+            if folder.exists():
+                for directory, _, filenames in os.walk(folder):
+                    for filename in filenames:
+                        if Path(filename).suffix.lower() in IMAGE_EXTENSIONS:
+                            discovered[split] += 1
+        registered = {
+            split: int(connection.execute("SELECT COUNT(*) FROM source_files WHERE split=?", (split,)).fetchone()[0])
+            for split in SPLITS
+        }
+        if discovered != registered:
+            raise RuntimeError(f"Provenance coverage mismatch; discovered={discovered}, registered={registered}")
 
         fingerprints = {}
         for split in SPLITS:
@@ -209,13 +254,16 @@ def build_index(data_root: Path, index_path: Path, provenance_jsonl: Path, *, co
         metadata = {
             "schema_version": str(SCHEMA_VERSION),
             **{f"{split}_content_sha256": fingerprints[split] for split in SPLITS},
+            "parent_index_fingerprint": parent_fingerprint,
             "index_fingerprint": index_fingerprint,
-            "duplicate_images_removed": str(duplicates),
+            "duplicate_images_removed": str(
+                int(connection.execute("SELECT COUNT(*) FROM source_files WHERE processed=1").fetchone()[0])
+                - int(connection.execute("SELECT COUNT(*) FROM images").fetchone()[0])
+            ),
             "source_records": str(connection.execute("SELECT COUNT(*) FROM source_registry").fetchone()[0]),
         }
-        connection.executemany("INSERT INTO corpus_meta(key, value) VALUES (?, ?)", metadata.items())
-        connection.execute("CREATE INDEX images_split_ordinal_idx ON images(split, ordinal)")
-        connection.execute("CREATE INDEX images_source_id_idx ON images(source_id)")
+        connection.executemany("INSERT OR REPLACE INTO corpus_meta(key, value) VALUES (?, ?)", metadata.items())
+        connection.execute("CREATE INDEX IF NOT EXISTS images_source_id_idx ON images(source_id)")
         connection.commit()
         connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         report = {
@@ -226,11 +274,13 @@ def build_index(data_root: Path, index_path: Path, provenance_jsonl: Path, *, co
             "validation_images": counts["val"],
             "test_images": counts["test"],
             "train_tiles_at_one_patch_per_image": counts["train"],
-            "duplicate_images_removed": duplicates,
+            "new_images_indexed": processed_total,
+            "duplicate_images_removed_total": int(metadata["duplicate_images_removed"]),
             "source_records": int(metadata["source_records"]),
             "index_fingerprint": index_fingerprint,
+            "parent_index_fingerprint": parent_fingerprint or None,
             "content_sha256": fingerprints,
-            "memory_strategy": "SQLite streaming metadata; incremental directory walk; no corpus-sized Python path list",
+            "memory_strategy": "SQLite streaming metadata; batched sidecar ingestion; bounded-memory image indexing",
         }
         report_path = index_path.with_suffix(index_path.suffix + ".report.json")
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -245,10 +295,11 @@ def main() -> None:
     parser.add_argument("--index", type=Path, required=True, help="Output SQLite database path")
     parser.add_argument("--provenance-jsonl", type=Path, required=True, help="One rights/source record per image path")
     parser.add_argument("--commit-every", type=int, default=1000)
+    parser.add_argument("--append", action="store_true", help="Incrementally add new licensed images to an existing index.")
     args = parser.parse_args()
     if args.commit_every < 1:
         parser.error("--commit-every must be positive")
-    report = build_index(args.data_root, args.index, args.provenance_jsonl, commit_every=args.commit_every)
+    report = build_index(args.data_root, args.index, args.provenance_jsonl, commit_every=args.commit_every, append=args.append)
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
