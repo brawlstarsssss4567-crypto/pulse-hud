@@ -471,6 +471,58 @@ async function validateSelection() {
   setStatus("Набор проверен: " + count + " train-изображений, CC0-1.0, ревизия закреплена. Validation/test намеренно не смешиваются с train.", "good");
   log("Manifest v4 готов. Архив: " + formatBytes(state.archive.size) + "; PULSE SR v3 contract.");
 }
+
+const MAX_UPLOAD_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_UPLOAD_BATCH_BYTES = 30 * 1024 * 1024;
+async function uploadSelectedFiles(files) {
+  const token = $("githubToken").value.trim();
+  const status = $("githubUploadStatus");
+  if (!token) { status.className="status bad"; status.textContent="Сначала добавь GitHub Fine-grained token с Contents: Read and write."; return; }
+  const ignoredDirs = new Set([".git","node_modules","__pycache__"]);
+  const blockedNames = new Set([".env",".env.local",".env.production","id_rsa","id_ed25519"]);
+  const candidates = files.filter(file => {
+    const rel=file.webkitRelativePath || file.name;
+    return !rel.split("/").some(part=>ignoredDirs.has(part)) &&
+      !blockedNames.has(file.name.toLowerCase()) &&
+      ![".pem",".key",".p12",".pfx"].some(ext=>file.name.toLowerCase().endsWith(ext));
+  });
+  const oversized=candidates.filter(file=>file.size>MAX_UPLOAD_FILE_BYTES);
+  const accepted=candidates.filter(file=>file.size<=MAX_UPLOAD_FILE_BYTES);
+  const total=accepted.reduce((sum,file)=>sum+file.size,0);
+  if(!accepted.length){status.className="status warn";status.textContent="Нет подходящих файлов: секреты и файлы больше 8 MB пропускаются.";return;}
+  if(accepted.length>50 || total>MAX_UPLOAD_BATCH_BYTES){status.className="status warn";status.textContent="Лимит одной отправки: 50 файлов и 30 MB. Раздели папку на несколько отправок.";return;}
+  const buttons=["uploadFilesBtn","uploadFolderBtn"]; buttons.forEach(id=>$(id).disabled=true);
+  const stamp=new Date().toISOString().replace(/[:.]/g,"-");
+  const results=[];
+  try {
+    for(let i=0;i<accepted.length;i++){
+      const file=accepted[i]; status.textContent="Отправка "+(i+1)+"/"+accepted.length+": "+file.name;
+      const parts=(file.webkitRelativePath || file.name).split("/").filter(Boolean);
+      if(parts.length>1) parts.shift();
+      const safePath=parts.map(part=>part.replace(/[^A-Za-z0-9._-]/g,"_")).join("/");
+      if(!safePath || safePath.split("/").some(part=>part==="." || part==="..")) throw new Error("Недопустимый путь файла: "+file.name);
+      const path="payload/part4/training/web-uploads/"+stamp+"/"+safePath;
+      const bytes=new Uint8Array(await file.arrayBuffer()); let binary="";
+      for(let offset=0;offset<bytes.length;offset+=32768) binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(bytes.length,offset+32768)));
+      const response=await fetch("https://api.github.com/repos/brawlstarsssss4567-crypto/pulse-hud/contents/"+path.split("/").map(encodeURIComponent).join("/"),{
+        method:"PUT",
+        headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},
+        body:JSON.stringify({message:"data: upload selected PULSE training artifact "+file.name,content:btoa(binary),branch:$("githubBranch").value.trim()})
+      });
+      let result={}; try{result=await response.json();}catch(_){}
+      if(!response.ok) throw new Error("GitHub HTTP "+response.status+"."+ (result.message ? " GitHub: "+result.message : "")+" Файл: "+file.name);
+      if(!result.commit || !result.commit.sha || !result.content) throw new Error("GitHub не вернул подтверждение commit для "+file.name);
+      results.push(result);
+    }
+    status.className="status good";
+    status.textContent="Успешно отправлено "+results.length+" файлов в payload/part4/training/web-uploads/."+(oversized.length?" Пропущено больших файлов: "+oversized.length+".":"");
+    $("githubStatus").textContent="GitHub: загружено файлов — "+results.length+"; последний commit "+results[results.length-1].commit.sha.slice(0,7);
+    log("GitHub: отправлено "+results.length+" файлов из выбранного набора.");
+  } catch(error) {
+    status.className="status bad"; status.textContent=error.message || "Не удалось загрузить файлы."; log("GitHub file upload error: "+status.textContent);
+  } finally { buttons.forEach(id=>$(id).disabled=false); }
+}
+
 async function runAutomatic() {
   const button = $("autoRunBtn");
   if (currentTrack() !== "vision_sr" || state.loading) return;
@@ -579,6 +631,15 @@ async function boot() {
     $("githubToken").value = "";
     $("githubStatus").textContent = "GitHub token очищен из памяти страницы.";
   });
+  $("uploadFilesBtn").addEventListener("click", () => $("githubFilesInput").click());
+  $("uploadFolderBtn").addEventListener("click", () => $("githubFolderInput").click());
+  const onGitHubFilesSelected = event => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (files.length) uploadSelectedFiles(files);
+  };
+  $("githubFilesInput").addEventListener("change", onGitHubFilesSelected);
+  $("githubFolderInput").addEventListener("change", onGitHubFilesSelected);
   $("clearTokenBtn").addEventListener("click", () => {
     $("hfToken").value = "";
     state.token = "";
