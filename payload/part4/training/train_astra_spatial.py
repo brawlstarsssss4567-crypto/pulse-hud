@@ -663,6 +663,14 @@ def run_training(
                 "training_tiles": len(train_data),
                 "checkpoint_sha256": checkpoint_hash,
                 "device": str(device),
+                "warm_start_source_checkpoint_sha256": (
+                    warm_start_report.get("source_checkpoint_sha256")
+                    if warm_start_report else None
+                ),
+                "warm_start_target_parameter_coverage": (
+                    warm_start_report.get("target_parameter_coverage")
+                    if warm_start_report else None
+                ),
             },
             gate={
                 "status": "PENDING_INDEPENDENT_BENCHMARK",
