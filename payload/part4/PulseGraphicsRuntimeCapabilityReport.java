@@ -58,14 +58,18 @@ public final class PulseGraphicsRuntimeCapabilityReport {
         addProvider(providers, androidCapabilities, "xnnpackProviderAvailable",
             "XNNPACK", "not_claimed", null);
         if (nativeProbe.optBoolean("computeQueueVerified", false)) {
+            boolean commandSubmitted = nativeProbe.optBoolean("commandSubmissionVerified", false);
             JSObject vulkanProvider = new JSObject();
             vulkanProvider.put("name", "VULKAN_COMPUTE");
             vulkanProvider.put("detected", true);
             vulkanProvider.put("sessionSmokeTested", false);
-            vulkanProvider.put("source", "VULKAN_PHYSICAL_DEVICE_QUERY");
+            vulkanProvider.put("source", commandSubmitted
+                ? "VULKAN_COMMAND_SUBMISSION" : "VULKAN_PHYSICAL_DEVICE_QUERY");
             vulkanProvider.put("acceleratorGuarantee", "not_claimed");
             JSONArray limitations = new JSONArray();
-            limitations.put("A compute-capable queue family was found; no logical device, command submission, shader dispatch or renderer integration has been tested.");
+            limitations.put(commandSubmitted
+                ? "An empty command buffer was submitted and its fence completed. No compute shader, model inference or renderer integration has been tested."
+                : "A compute-capable queue family was found, but logical-device command submission has not been verified.");
             vulkanProvider.put("limitations", limitations);
             providers.put(vulkanProvider);
         }
@@ -83,6 +87,8 @@ public final class PulseGraphicsRuntimeCapabilityReport {
             ? JSONObject.NULL : nativeProbe.optString("apiVersion"));
         vulkan.put("deviceCount", nativeProbe.optInt("deviceCount", 0));
         vulkan.put("computeQueueVerified", nativeProbe.optBoolean("computeQueueVerified", false));
+        vulkan.put("commandSubmissionVerified",
+            nativeProbe.optBoolean("commandSubmissionVerified", false));
         if (nativeProbe.has("reason")) {
             vulkan.put("reason", nativeProbe.optString("reason"));
         }
