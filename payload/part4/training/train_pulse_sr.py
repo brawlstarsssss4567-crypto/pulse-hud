@@ -499,6 +499,8 @@ def main() -> None:
         val_data = HighResolutionPatches(
             args.data / "val", training=False, max_images=args.max_validation_images, already_audited=True
         )
+    train_source_images_used = int(getattr(train_data, "image_count", len(train_data)))
+    training_tiles_per_epoch = len(train_data)
     pin_memory = device.type == "cuda"
     loader_options: dict[str, object] = {
         "batch_size": args.batch_size,
@@ -850,7 +852,14 @@ def main() -> None:
             "train_images_audited": audit["train_images"],
             "validation_images_audited": audit["validation_images"],
             "train_images_used": len(train_data),
+            "train_source_images_used": train_source_images_used,
+            "training_tiles_per_epoch": training_tiles_per_epoch,
+            "patches_per_image": args.patches_per_image if args.index_db else 1,
             "train_sample_unit": sample_unit,
+            "streaming_index_schema": audit.get("streaming_index_schema"),
+            "index_fingerprint": audit.get("index_fingerprint"),
+            "train_license_counts": audit.get("train_license_counts", {}),
+            "source_group_split_verified": bool(audit.get("source_group_split_verified", False)),
             "validation_images_used": len(val_data),
             "seed": args.seed,
             "epochs": epoch,
@@ -893,7 +902,14 @@ def main() -> None:
         "train_images_audited": audit["train_images"],
         "validation_images_audited": audit["validation_images"],
         "train_images_used": len(train_data),
+        "train_source_images_used": train_source_images_used,
+        "training_tiles_per_epoch": training_tiles_per_epoch,
+        "patches_per_image": args.patches_per_image if args.index_db else 1,
         "train_sample_unit": sample_unit,
+        "streaming_index_schema": audit.get("streaming_index_schema"),
+        "index_fingerprint": audit.get("index_fingerprint"),
+        "train_license_counts": audit.get("train_license_counts", {}),
+        "source_group_split_verified": bool(audit.get("source_group_split_verified", False)),
         "validation_images_used": len(val_data),
         "seed": args.seed,
         "epochs": completed_epochs,
