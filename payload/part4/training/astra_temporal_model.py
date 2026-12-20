@@ -101,7 +101,10 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
             raise ValueError(f"{name} dimensions must be positive.")
         if not tensor.is_floating_point():
             raise ValueError(f"{name} must use a floating-point dtype.")
-        if not torch.isfinite(tensor).all():
+        # Dataset files are fully checked by the temporal auditor. Avoid a
+        # CUDA-to-CPU synchronization in every forward call; CPU smoke tests
+        # still fail fast on malformed tensors.
+        if tensor.device.type == "cpu" and not torch.isfinite(tensor).all():
             raise ValueError(f"{name} contains non-finite values.")
 
     @staticmethod
@@ -139,8 +142,10 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
             or backward_flow.shape[-2:] != previous_lr.shape[-2:]
         ):
             raise ValueError("backward_flow must be an N2HW tensor matching previous_lr.")
-        if not backward_flow.is_floating_point() or not torch.isfinite(backward_flow).all():
-            raise ValueError("backward_flow must contain finite floating-point values.")
+        if not backward_flow.is_floating_point():
+            raise ValueError("backward_flow must contain floating-point values.")
+        if backward_flow.device.type == "cpu" and not torch.isfinite(backward_flow).all():
+            raise ValueError("backward_flow contains non-finite values.")
         if backward_flow.device != previous_lr.device:
             raise ValueError("backward_flow and previous_lr must be on the same device.")
 
@@ -210,10 +215,11 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
                 raise ValueError("motion_confidence must have shape [N, 1, H, W].")
             if motion_confidence.device != current_lr.device or not motion_confidence.is_floating_point():
                 raise ValueError("motion_confidence must be floating point and on the current_lr device.")
-            if not torch.isfinite(motion_confidence).all():
-                raise ValueError("motion_confidence contains non-finite values.")
-            if bool(((motion_confidence < 0) | (motion_confidence > 1)).any()):
-                raise ValueError("motion_confidence values must be in [0, 1].")
+            if motion_confidence.device.type == "cpu":
+                if not torch.isfinite(motion_confidence).all():
+                    raise ValueError("motion_confidence contains non-finite values.")
+                if bool(((motion_confidence < 0) | (motion_confidence > 1)).any()):
+                    raise ValueError("motion_confidence values must be in [0, 1].")
             confidence = motion_confidence.to(dtype=current_lr.dtype)
 
         if scene_guides is None:
@@ -225,12 +231,15 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
                 )
             if scene_guides.device != current_lr.device or not scene_guides.is_floating_point():
                 raise ValueError("scene_guides must be floating point and on the current_lr device.")
-            if not torch.isfinite(scene_guides).all():
+            if scene_guides.device.type == "cpu" and not torch.isfinite(scene_guides).all():
                 raise ValueError("scene_guides contains non-finite values.")
             guides = scene_guides.to(dtype=current_lr.dtype)
 
-        warped = self.warp_previous(previous_lr, backward_flow)
-        normalized_flow = (backward_flow.to(dtype=current_lr.dtype) / self.max_motion_pixels).clamp(-1.0, 1.0)
+        bounded_flow = backward_flow.to(dtype=current_lr.dtype).clamp(
+            -self.max_motion_pixels, self.max_motion_pixels
+        )
+        warped = self.warp_previous(previous_lr, bounded_flow)
+        normalized_flow = bounded_flow / self.max_motion_pixels
         temporal_input = torch.cat(
             (current_lr, warped, normalized_flow, confidence, guides),
             dim=1,

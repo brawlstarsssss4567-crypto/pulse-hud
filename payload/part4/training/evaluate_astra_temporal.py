@@ -4,13 +4,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import hashlib
 from pathlib import Path
 from typing import Any
 
 import torch
 from torch.utils.data import DataLoader
 
-from astra_temporal_data import AstraTemporalDataset, audit_astra_temporal_dataset
+from astra_temporal_data import AstraTemporalDataset, audit_astra_temporal_dataset, sha256_file
 from astra_temporal_model import PULSEAstraTemporalReconstructionNet
 from train_astra_temporal import choose_device, _batch_inputs
 
@@ -62,7 +63,8 @@ def evaluate(
             temporal_psnr = -10.0 * math.log10(max(temporal_mse, 1e-12))
             spatial_psnr = -10.0 * math.log10(max(spatial_mse, 1e-12))
             per_sample.append({
-                "sample_index": len(per_sample),
+                "sample_id": batch["sample_id"][index],
+                "source_id": batch["source_id"][index],
                 "temporal_psnr_db": temporal_psnr,
                 "spatial_psnr_db": spatial_psnr,
                 "temporal_gain_db": temporal_psnr - spatial_psnr,
@@ -83,9 +85,9 @@ def evaluate(
         "benchmark_split": "test",
         "dataset_fingerprint": audit["dataset_fingerprint"],
         "dataset_provenance": audit["dataset_provenance"],
-        "checkpoint_sha256": __import__("hashlib").sha256(checkpoint.read_bytes()).hexdigest(),
+        "checkpoint_sha256": sha256_file(checkpoint),
         "samples_evaluated": len(per_sample),
-        "source_groups": audit["source_counts"]["test"],
+        "test_source_groups_available": audit["source_counts"]["test"],
         "temporal_global_psnr_db": temporal_psnr,
         "spatial_global_psnr_db": spatial_psnr,
         "temporal_gain_db": temporal_psnr - spatial_psnr,

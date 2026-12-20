@@ -143,9 +143,12 @@ def audit_astra_temporal_dataset(
             raise ValueError(f"Source {source_id} has an invalid split.")
         if not isinstance(source_sha256, str) or not SHA256_RE.fullmatch(source_sha256):
             raise ValueError(f"Source {source_id} needs a lowercase source SHA-256.")
-        previous_split = source_hash_splits.setdefault(source_sha256, split)
-        if previous_split != split:
-            raise ValueError("Identical source video hashes cross train/validation/test splits.")
+        previous_split = source_hash_splits.get(source_sha256)
+        if previous_split is not None:
+            if previous_split != split:
+                raise ValueError("Identical source video hashes cross train/validation/test splits.")
+            raise ValueError(f"Duplicate source video content is listed more than once: {source_id}")
+        source_hash_splits[source_sha256] = split
 
         required_text = ("title", "source_url", "license", "license_url", "attribution")
         for field in required_text:
@@ -339,4 +342,6 @@ class AstraTemporalDataset(Dataset):
             "motion_confidence": self._tensor(confidence),
             "scene_guides": self._tensor(guides),
             "target_hr": image_tensor(current_hr.crop(high_crop)),
+            "sample_id": record["id"],
+            "source_id": record["source_id"],
         }

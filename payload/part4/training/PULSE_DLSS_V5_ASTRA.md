@@ -62,7 +62,7 @@ The store is placed beside model artifacts, not inside the dataset directory. It
 
 The model warps the previous frame, encodes current/history/motion/scene cues, and predicts a confidence-gated x2 residual. Its temporal output layer is zero-initialized, so it exactly preserves the existing spatial model until trained. Supplying no history returns the original spatial model output exactly.
 
-This is an experimental architecture only. The existing `train_pulse_sr.py --astra` still trains the single-frame x2 v4 spatial network. The temporal model is not yet connected to a production renderer or mobile ABI and has no trained weights. Training it requires a licensed sequence corpus with aligned current/previous frames, high-resolution targets, motion vectors, confidence/occlusion information, and (where used) matching depth/normal/albedo guides. Do not substitute unrelated still photos or mix guide maps from different frames.
+This is an experimental architecture only. The existing `train_pulse_sr.py --astra` trains the single-frame x2 v4 spatial network; the separate `train_astra_temporal.py` now trains this temporal branch from an audited sequence dataset. It is not yet connected to a production renderer or mobile ABI and no trained temporal weights are included. Training requires a licensed sequence corpus with aligned current/previous frames, high-resolution targets, backward motion vectors, confidence/occlusion information, and (where used) matching depth/normal/albedo guides. The dedicated trainer checks source rights, file hashes, motion tensor shapes and whole-source train/validation/test separation. Do not substitute unrelated still photos or mix guide maps from different frames.
 
 ### 6. Existing accelerators remain available
 
