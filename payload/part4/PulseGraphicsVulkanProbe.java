@@ -6,6 +6,7 @@ import org.json.JSONObject;
 /** Optional native Vulkan loader/device probe; unavailable paths fail closed. */
 public final class PulseGraphicsVulkanProbe {
     private static final boolean NATIVE_LIBRARY_LOADED;
+    private static JSONObject cachedResult;
 
     static {
         boolean loaded = false;
@@ -20,7 +21,9 @@ public final class PulseGraphicsVulkanProbe {
 
     private PulseGraphicsVulkanProbe() { }
 
-    public static JSONObject read() {
+    public static synchronized JSONObject read() {
+        if (cachedResult != null) return cachedResult;
+
         JSONObject fallback = new JSONObject();
         try {
             fallback.put("probeStatus", "not_run");
@@ -37,19 +40,24 @@ public final class PulseGraphicsVulkanProbe {
             fallback.put("rayTracing", ray);
         } catch (JSONException ignored) { }
 
-        if (!NATIVE_LIBRARY_LOADED) return fallback;
+        if (!NATIVE_LIBRARY_LOADED) {
+            cachedResult = fallback;
+            return cachedResult;
+        }
         try {
             JSONObject result = new JSONObject(probeJson());
             if (!result.has("probeStatus") || !result.has("computeQueueVerified")
                 || !result.has("commandSubmissionVerified") || !result.has("rayTracing")) {
                 return fallback;
             }
-            return result;
+            cachedResult = result;
+            return cachedResult;
         } catch (UnsatisfiedLinkError | JSONException | RuntimeException error) {
             try {
                 fallback.put("reason", "NATIVE_PROBE_FAILED_" + error.getClass().getSimpleName());
             } catch (JSONException ignored) { }
-            return fallback;
+            cachedResult = fallback;
+            return cachedResult;
         }
     }
 
