@@ -77,10 +77,14 @@ jobs:
           "$ANDROID_HOME/cmake/3.22.1/bin/cmake" --build "$BUILD_DIR" --parallel 2
           LIB="$BUILD_DIR/libpulse_vulkan_probe.so"
           test -s "$LIB"
+          test -s "$BUILD_DIR/shaders/pulse_vector_add.comp.spv"
+          test -s "$BUILD_DIR/generated/pulse_vector_add_spv.h"
+          python3 -c 'from pathlib import Path; p=Path("'"$BUILD_DIR"'/shaders/pulse_vector_add.comp.spv"); b=p.read_bytes(); assert len(b) > 20 and len(b) % 4 == 0 and b[:4] == bytes.fromhex("03022307"); print(f"SPIR-V validated: {len(b)} bytes")'
           SYMBOLS="$("$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$LIB")"
           [[ "$SYMBOLS" == *"Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson"* ]]
           BINARY_STRINGS="$(strings "$LIB")"
           [[ "$BINARY_STRINGS" == *"VULKAN_LOADER_NOT_AVAILABLE"* ]]
+          [[ "$BINARY_STRINGS" == *"PULSE_VECTOR_ADD_COMPUTE_SHADER_V1"* ]]
 
   validate-android-java-capability-bridge:
     name: Compile Android capability bridge against API 34
@@ -129,6 +133,10 @@ jobs:
           grep -q "VK_QUEUE_COMPUTE_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "VK_KHR_RAY_QUERY_EXTENSION_NAME" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "vkQueueSubmit" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "vkCmdDispatch" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "VK_ACCESS_HOST_READ_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "local_size_x = 64" payload/part4/vulkan/pulse_vector_add.comp
+          grep -q "VULKAN_COMPUTE_SHADER" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
           grep -q "commandSubmissionVerified" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "VULKAN_COMMAND_SUBMISSION" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
           grep -q "PulseGraphicsCapabilityProbe" payload/part4/apply-part4.mjs
