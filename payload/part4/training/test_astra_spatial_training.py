@@ -12,7 +12,8 @@ from astra_benchmark import compare_v4_v5
 from astra_spatial_model import PULSEAstraSpatialReconstructionNet
 from evaluate_astra_spatial import evaluate
 from train_astra_spatial import build_astra_spatial_sampler, run_training
-from active_learning_sampler import ActiveLearningReplaySampler, BoundedShuffleSampler, SQLiteAdaptiveReplaySampler
+from active_learning_sampler import ActiveLearningReplaySampler, SQLiteAdaptiveReplaySampler
+from streaming_dataset import BoundedShuffleSampler
 
 
 class AstraSpatialTrainingTests(unittest.TestCase):
