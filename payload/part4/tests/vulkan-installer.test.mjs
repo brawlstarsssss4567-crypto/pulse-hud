@@ -69,6 +69,7 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(cpp, /VK_QUEUE_COMPUTE_BIT/);
     assert.match(cpp, /vkCreateInstance/);
     assert.match(cpp, /pulseRunVectorAddComputeSmokeTest/);
+    assert.doesNotMatch(cpp, /struct ComputeFunctions/);
     const cpuReferenceHeader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_compute_reference.h'), 'utf8');
     assert.match(cpuReferenceHeader, /pulseValidateVectorAddReferenceOutput/);
     const cpuReferenceSource = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_compute_reference.cpp'), 'utf8');
@@ -78,6 +79,8 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(computeHeader, /pulseRunVectorAddComputeSmokeTest/);
     const computeSource = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_compute.cpp'), 'utf8');
     assert.match(computeSource, /functions\.cmdDispatch/);
+    assert.match(computeSource, /pulseInitializeVectorAddReferenceBuffer/);
+    assert.match(computeSource, /pulseValidateVectorAddReferenceOutput/);
     assert.match(computeSource, /cpuValidationStart/);
     const probeAdapter = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_probe.cpp'), 'utf8');
     assert.match(probeAdapter, /pulseRunVectorAddComputeSmokeTest/);
