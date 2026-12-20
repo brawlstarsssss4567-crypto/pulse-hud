@@ -67,7 +67,10 @@ jobs:
           PYTHONPATH: .:../training
         run: python -m unittest -v test_pulse_v6_temporal_and_renderer
       - name: Verify V6 RTX training and independent test path
-        run: python -m unittest discover -s payload/part4/v6 -p "test_pulse_v6_rtx_training.py" -v
+        working-directory: payload/part4/v6
+        env:
+          PYTHONPATH: .:../training
+        run: python -m unittest -v test_pulse_v6_rtx_training
 
       - name: Verify the shared RTX denoiser and motion engine research models
         run: |
