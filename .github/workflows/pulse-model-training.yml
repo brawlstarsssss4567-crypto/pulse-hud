@@ -205,9 +205,10 @@ jobs:
             /tmp/pulse-model-artifacts/best.pt
             /tmp/pulse-model-artifacts/last_training_state.pt
             /tmp/pulse-model-artifacts/dataset_audit.json
-          key: pulse-x2-fullgpu-${{ github.ref }}-${{ github.run_id }}
+            /tmp/pulse-model-artifacts/astra_difficulty_*.sqlite*
+          key: pulse-x2-astra-v5-${{ github.ref }}-${{ github.run_id }}
           restore-keys: |
-            pulse-x2-fullgpu-${{ github.ref }}-
+            pulse-x2-astra-v5-${{ github.ref }}-
 
       - name: Prepare output directories
         shell: bash
@@ -370,7 +371,7 @@ jobs:
             --log-every-steps 500 \
             "${DEVICE_ARGS[@]}" "${AMP_ARGS[@]}" "${RESUME_ARGS[@]}" \
             --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded." \
-            "${CHECKPOINTING_ARGS[@]}"
+            "${CHECKPOINTING_ARGS[@]}" --astra
 
       - name: Save resumable full-GPU checkpoint
         if: always() && env.PROFILE == 'full_gpu'
@@ -380,7 +381,8 @@ jobs:
             /tmp/pulse-model-artifacts/best.pt
             /tmp/pulse-model-artifacts/last_training_state.pt
             /tmp/pulse-model-artifacts/dataset_audit.json
-          key: pulse-x2-fullgpu-${{ github.ref }}-${{ github.run_id }}
+            /tmp/pulse-model-artifacts/astra_difficulty_*.sqlite*
+          key: pulse-x2-astra-v5-${{ github.ref }}-${{ github.run_id }}
 
       - name: Evaluate held-out paired LUCID x2 images
         shell: bash
