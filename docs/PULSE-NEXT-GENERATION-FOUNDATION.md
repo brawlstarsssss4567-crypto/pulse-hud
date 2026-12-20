@@ -144,6 +144,8 @@ These products are references for publicly described capabilities and integratio
 - Native Vulkan probe decision: docs/foundation/ADR-0001-NATIVE-VULKAN-PROBE.md
 - Vulkan JNI probe source and build notes: payload/part4/vulkan/README.md
 - Compute dispatch/readback task contract: docs/foundation/PULSE-COMPUTE-EXECUTION-CONTRACT.md
+- Portable CPU reference implementation: payload/part4/vulkan/pulse_compute_reference.cpp
+- Vulkan compute execution module: payload/part4/vulkan/pulse_vulkan_compute.cpp
 
 These documents are normative design requirements for future work. Any intentional deviation must be recorded as an architecture decision with rationale, trade-offs and a migration plan.
 
