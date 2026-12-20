@@ -12,7 +12,7 @@ from torch import nn
 SOURCE_ARCHITECTURE = "PULSEReconstructionNet-x2"
 TARGET_ARCHITECTURE = "PULSEAstraSpatialReconstructionNet-x2"
 SOURCE_VERSION = 4
-TARGET_VERSION = 5
+TARGET_VERSION = 6
 INFERENCE_ABI = "PULSE_ANDROID_X2_TILE_64X64"
 
 
@@ -94,7 +94,7 @@ def warm_start_v4_to_astra(
     expected_validation_content_sha256: str,
     minimum_parameter_coverage: float = 0.35,
 ) -> dict[str, Any]:
-    """Copy only explicitly approved, same-shape V4 tensors into a V5 Astra model.
+    """Copy explicitly approved V4 tensors into the full-backbone-compatible Astra V5.1 model.
 
     Optimizer, scheduler, sampler, EMA and random states are intentionally not
     imported. The returned report is suitable for checkpoint provenance.
