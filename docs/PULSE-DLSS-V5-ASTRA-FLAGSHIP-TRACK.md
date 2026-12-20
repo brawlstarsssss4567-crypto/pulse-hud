@@ -24,8 +24,9 @@ Fresh Astra experiments now start from the best V4 checkpoint when it exists. Th
 - Each copied tensor must have an explicitly approved source/target mapping and an exact shape match.
 - The standard Astra backbone now uses four groups of three dense blocks, so all 12 V4 residual-dense blocks transfer one-to-one and the group boundaries align with V4's four feature-fusion stages.
 - The V4 `shallow` convolution, four-stage `feature_fusion`, local multi-scale fusion, cross-scale context, refinement, upsample and output weights are mapped directly.
-- Astra's local branches use the same dilation rates (1, 2, 3) and begin with unit branch weights; new channel gates and pointwise projections begin as identity paths.
-- Group-tail convolutions are initialized as identity. The learned V4 fusion matrix replaces the neutral fallback when the four stage boundaries align.
+- Astra's local branches use the same dilation rates (1, 2, 3) and begin with unit branch weights; new channel gates begin as identity paths.
+- Group boundaries use no-op identity modules rather than extra convolutions, and branch outputs feed the shared learned local fusion directly. This avoids spending mobile inference time on operations whose only role was to imitate identity.
+- The learned V4 fusion matrix replaces the neutral fallback when the four stage boundaries align.
 - Optimizer, scheduler, sampler, EMA and random-number-generator state are never imported from V4.
 - The report records both checkpoint hashes, the mapping list, copied parameter coverage, skipped tensors and the fact that validation data was not used for training.
 
