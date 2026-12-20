@@ -117,12 +117,12 @@ class AstraCrossScaleContext(nn.Module):
     def __init__(self, channels: int) -> None:
         super().__init__()
         self.local = AdaptiveReceptiveField(channels)
-        self.half = nn.Sequential(
+        self.half_context = nn.Sequential(
             nn.Conv2d(channels, channels, 3, padding=1, groups=channels),
             nn.Conv2d(channels, channels, 1),
             nn.LeakyReLU(0.1, inplace=False),
         )
-        self.quarter = nn.Sequential(
+        self.quarter_context = nn.Sequential(
             nn.Conv2d(channels, channels, 3, padding=1, groups=channels),
             nn.Conv2d(channels, channels, 1),
             nn.LeakyReLU(0.1, inplace=False),
@@ -144,8 +144,8 @@ class AstraCrossScaleContext(nn.Module):
     def forward(self, value: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         height, width = value.shape[-2:]
         local, receptive_weights = self.local(value)
-        half = self._pooled(value, 2, self.half)
-        quarter = self._pooled(value, 4, self.quarter)
+        half = self._pooled(value, 2, self.half_context)
+        quarter = self._pooled(value, 4, self.quarter_context)
         global_context = self.global_projection(
             F.adaptive_avg_pool2d(value, 1)
         ).expand(-1, -1, height, width)
