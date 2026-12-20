@@ -72,6 +72,19 @@ jobs:
           PYTHONPATH: .:../training
         run: python -m unittest -v test_pulse_v6_rtx_training
 
+      - name: Verify V6 export and unchanged production quality gates
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s payload/part4/training -p "test_export_model_support.py" -v
+          python -m unittest discover -s payload/part4/training -p "test_quality_gate.py" -v
+
+      - name: Compile and execute signed Android manifest contract tests
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pulse-v6-java-contract
+          javac -d /tmp/pulse-v6-java-contract payload/part4/PulseModelManifestContract.java payload/part4/PulseModelManifestContractTest.java
+          java -cp /tmp/pulse-v6-java-contract ru.pulse.hud.PulseModelManifestContractTest
+
       - name: Verify the shared RTX denoiser and motion engine research models
         run: |
           python -m unittest discover -s payload/part4/training -p "test_neural_denoiser.py" -v
