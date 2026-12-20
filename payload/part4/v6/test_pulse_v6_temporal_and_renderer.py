@@ -87,6 +87,14 @@ class PULSEV6TemporalAndRendererTests(unittest.TestCase):
                 learning_rate=1e-4, device_name="cpu", max_train_samples=1,
                 max_validation_samples=1, seed=9, gradient_checkpointing=False,
                 model_config=self.model_config(),
+                spatial_checkpoint=spatial_checkpoint,
+                freeze_spatial_backbone=True,
+            )
+            self.assertTrue(report["spatial_warm_start"]["verified"])
+            self.assertTrue(report["spatial_warm_start"]["backbone_frozen_during_temporal_warmup"])
+            self.assertEqual(
+                report["spatial_warm_start"]["checkpoint_sha256"],
+                __import__("hashlib").sha256(spatial_checkpoint.read_bytes()).hexdigest(),
             )
             self.assertEqual(report["engine"], "PULSE DLSS V6 Astra Temporal — experimental")
             self.assertEqual(report["epochs"], 1)
