@@ -56,4 +56,4 @@ The CI matrix compiles arm64-v8a, armeabi-v7a and x86_64 against the Android API
 
 ## Safety and privacy
 
-The probe collects only API version, physical-device count, queue-family availability, extension/feature booleans and typed failure reasons. It does not record GPU serials, frame pixels, game content or unique device identifiers. It never submits GPU work in this version.
+The probe collects only API version, physical-device count, queue-family availability, extension/feature booleans and typed failure reasons. It does not record GPU serials, frame pixels, game content or unique device identifiers. Its only submitted workload is an empty command buffer used to verify queue submission and fence completion; it does not dispatch a shader or run inference.
