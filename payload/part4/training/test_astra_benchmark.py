@@ -30,6 +30,7 @@ class AstraBenchmarkTests(unittest.TestCase):
             "model_architecture_version": architecture_version,
             "checkpoint_sha256": "a" * 64,
             "dataset_provenance": provenance or "LUCID held-out CC0 benchmark revision 123",
+            "benchmark_pairs_sha256": "c" * 64,
             "scale_factor": 2,
             "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
             "tile_size": 64,
@@ -116,6 +117,15 @@ class AstraBenchmarkTests(unittest.TestCase):
             model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=5,
         )
         with self.assertRaises(ValueError):
+            self.compare(v4_quality=report_v4, v5_quality=report_v5)
+
+    def test_benchmark_pair_content_hash_must_match(self):
+        report_v4 = self.make_quality(30.0)
+        report_v5 = self.make_quality(
+            31.0, model="PULSEAstraSpatialReconstructionNet-x2", architecture_version=5
+        )
+        report_v5["benchmark_pairs_sha256"] = "d" * 64
+        with self.assertRaisesRegex(ValueError, "byte-identical ordered"):
             self.compare(v4_quality=report_v4, v5_quality=report_v5)
 
     def test_benchmark_provenance_must_match(self):
