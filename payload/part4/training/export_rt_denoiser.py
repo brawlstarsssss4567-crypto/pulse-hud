@@ -35,6 +35,41 @@ def sha256_file(path: Path) -> str:
     return hasher.hexdigest()
 
 
+def assess_package_eligibility(
+    *,
+    training_tiles_used: int,
+    training_epochs: int,
+    test_manifest_sha256: str,
+    independent_test_metrics: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Gate signing/runtime eligibility separately from ONNX export success."""
+    reasons: list[str] = []
+    metrics = independent_test_metrics or {}
+    quality_gate = metrics.get("research_quality_gate", {})
+    if training_tiles_used < 1_000_000:
+        reasons.append("INSUFFICIENT_TRAINING_TILES")
+    if training_epochs < 20:
+        reasons.append("INSUFFICIENT_TRAINING_EPOCHS")
+    if not isinstance(test_manifest_sha256, str) or len(test_manifest_sha256) != 64:
+        reasons.append("MISSING_INDEPENDENT_TEST_MANIFEST")
+    if metrics.get("independent_benchmark") is not True or metrics.get("benchmark_split") != "test":
+        reasons.append("INDEPENDENT_TEST_NOT_VERIFIED")
+    if int(metrics.get("scenes_evaluated", 0)) < 100:
+        reasons.append("INSUFFICIENT_INDEPENDENT_TEST_SCENES")
+    if not isinstance(quality_gate, dict) or quality_gate.get("status") != "RESEARCH_QUALITY_PASS":
+        reasons.append("RESEARCH_QUALITY_GATE_NOT_PASSED")
+    for field, minimum in (("psnr_gain_over_noisy_db", 0.05), ("mean_ssim_gain", 0.0)):
+        value = metrics.get(field)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value < minimum:
+            reasons.append("INVALID_" + field.upper())
+    return {
+        "eligible": not reasons,
+        "quality_gate": "RESEARCH_QUALITY_PASS" if not reasons else "NOT_PASSED",
+        "reasons": reasons,
+        "production_eligible": False,
+    }
+
+
 def export_checkpoint(
     checkpoint_path: Path,
     output_dir: Path,
@@ -43,6 +78,10 @@ def export_checkpoint(
     depth_far: float,
     dataset_audit_sha256: str,
     version: str = "0.1.0",
+    training_tiles_used: int = 0,
+    training_epochs: int = 0,
+    independent_test_metrics: dict[str, Any] | None = None,
+    test_manifest_sha256: str = "",
 ) -> dict[str, Any]:
     """Export, structurally validate, run ONNX Runtime and write a non-release manifest."""
     if not checkpoint_path.is_file():
@@ -67,7 +106,7 @@ def export_checkpoint(
     example = torch.rand(1, INPUT_CHANNELS, TILE_SIZE, TILE_SIZE, dtype=torch.float32)
     example[:, 3:4].mul_(0.95)
     example[:, 4:7] = torch.nn.functional.normalize(example[:, 4:7] * 2.0 - 1.0, dim=1)
-    model_path = output_dir / "rtx_neural_denoiser.onnx"
+    model_path = output_dir / "model.onnx"
     with torch.no_grad():
         reference = model(example).cpu().numpy()
 
@@ -106,11 +145,21 @@ def export_checkpoint(
 
     model_hash = sha256_file(model_path)
     checkpoint_hash = sha256_file(checkpoint_path)
+    package_gate = assess_package_eligibility(
+        training_tiles_used=training_tiles_used,
+        training_epochs=training_epochs,
+        test_manifest_sha256=test_manifest_sha256,
+        independent_test_metrics=independent_test_metrics,
+    )
+    test_metrics = independent_test_metrics or {}
     manifest = {
         "schemaVersion": 1,
-        "status": "EXPERIMENTAL_ONLY",
-        "packageEligible": False,
-        "independentTestStatus": "NOT_EVALUATED",
+        "status": "RESEARCH_PACKAGE_READY" if package_gate["eligible"] else "EXPERIMENTAL_ONLY",
+        "packageEligible": package_gate["eligible"],
+        "productionEligible": False,
+        "independentTestStatus": package_gate["quality_gate"],
+        "qualityGate": package_gate["quality_gate"],
+        "packageGateReasons": package_gate["reasons"],
         "androidRuntimeIntegrated": False,
         "modelId": "pulse.rtx.neural_denoiser",
         "version": version,
@@ -136,19 +185,27 @@ def export_checkpoint(
         "depthFar": float(depth_far),
         "checkpointSha256": checkpoint_hash,
         "datasetAuditSha256": dataset_audit_sha256.lower(),
-        "fileName": model_path.name,
+        "testManifestSha256": test_manifest_sha256.lower() if len(test_manifest_sha256) == 64 else "",
+        "trainingTilesUsed": int(training_tiles_used),
+        "trainingEpochs": int(training_epochs),
+        "independentTestScenes": int(test_metrics.get("scenes_evaluated", 0)),
+        "psnrGainOverNoisyDb": float(test_metrics.get("psnr_gain_over_noisy_db", 0.0)),
+        "meanSsimGain": float(test_metrics.get("mean_ssim_gain", 0.0)),
+        "fileName": "model.onnx",
         "modelBytes": model_path.stat().st_size,
         "inputTensorBytesPerTile": INPUT_CHANNELS * TILE_SIZE * TILE_SIZE * 4,
         "outputTensorBytesPerTile": 3 * TILE_SIZE * TILE_SIZE * 4,
         "precision": "fp32",
         "onnxOpset": ONNX_OPSET,
         "onnxSha256": model_hash,
+        "sha256": model_hash,
         "onnxRuntimeParityMaxAbsError": max_abs_error,
         "onnxRuntimeProviders": ["CPUExecutionProvider"],
-        "promotionGate": "NOT_RUN",
+        "promotionGate": "RESEARCH_ONLY_NOT_PRODUCTION",
         "reason": (
-            "ONNX parity is only an export check. Independent held-out test scenes, "
-            "mobile latency/memory measurements, and Android runtime integration are still required."
+            "A passing research package gate permits signed experimental Android inference only. "
+            "It does not certify target-device latency, sustained thermal behavior, renderer integration, "
+            "hardware ray tracing, or production release eligibility."
         ),
     }
     manifest_path = output_dir / "manifest.json"
@@ -166,6 +223,7 @@ def main() -> None:
     parser.add_argument("--checkpoint", type=Path, default=Path("artifacts/rtx-neural/best.pt"))
     parser.add_argument("--output", type=Path, default=Path("artifacts/rtx-neural-export"))
     parser.add_argument("--version", default="0.1.0")
+    parser.add_argument("--independent-test", type=Path)
     args = parser.parse_args()
     if not args.training_metrics.is_file():
         parser.error("training-metrics JSON must exist.")
@@ -184,6 +242,16 @@ def main() -> None:
     if audit_hash != training.get("dataset_audit_sha256"):
         parser.error("training metrics dataset audit hash does not match dataset_audit.json.")
     manifest = json.loads((args.data / "rt_denoise_manifest.json").read_text(encoding="utf-8"))
+    independent_test = None
+    test_manifest_sha256 = ""
+    if args.independent_test is not None:
+        if not args.independent_test.is_file():
+            parser.error("independent-test JSON does not exist.")
+        independent_test = json.loads(args.independent_test.read_text(encoding="utf-8"))
+        if not isinstance(independent_test, dict):
+            parser.error("independent-test JSON must contain an object.")
+        test_manifest_sha256 = str(independent_test.get("dataset_manifest_sha256", ""))
+
     result = export_checkpoint(
         args.checkpoint,
         args.output,
@@ -191,6 +259,10 @@ def main() -> None:
         depth_far=float(manifest["depth_far"]),
         dataset_audit_sha256=audit_hash,
         version=args.version,
+        training_tiles_used=int(training.get("train_tiles_used", 0)),
+        training_epochs=int(training.get("epochs", 0)),
+        independent_test_metrics=independent_test,
+        test_manifest_sha256=test_manifest_sha256,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
