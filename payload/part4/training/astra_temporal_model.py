@@ -65,6 +65,14 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
         self.spatial_model = spatial_model or PULSEAstraSpatialReconstructionNet()
         self.max_motion_pixels = float(max_motion_pixels)
         self.gradient_checkpointing = False
+        spatial_config = getattr(self.spatial_model, "architecture_config", None)
+        self.architecture_config = {
+            "temporal_channels": int(channels),
+            "temporal_blocks": int(blocks),
+            "max_motion_pixels": self.max_motion_pixels,
+            "spatial_model": type(self.spatial_model).__name__,
+            "spatial_config": dict(spatial_config) if isinstance(spatial_config, dict) else None,
+        }
 
         # Current RGB + warped history RGB + XY motion + confidence + 7 scene guides.
         self.temporal_stem = nn.Sequential(
