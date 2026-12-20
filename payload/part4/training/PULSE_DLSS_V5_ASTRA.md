@@ -104,7 +104,7 @@ python payload/part4/training/astra_benchmark.py \
 The comparator rejects reports with different benchmark provenance, ordered image lists, scene counts, inference ABI, or SHA-256 fingerprints of the exact HR/LR file bytes used in the paired evaluation. It reports separately:
 
 - **Quality:** PSNR delta, SSIM delta, and MSE reduction factor. A 20x lower MSE requires a PSNR gain of `10 * log10(20) = 13.0103 dB`.
-- **Training throughput:** samples-per-second ratio, only counted as comparable when the dataset audit, device, PyTorch version, AMP settings, effective batch, worker/prefetch settings and gradient-checkpointing mode match.
+- **Training throughput:** samples-per-second ratio, only counted as comparable when the actual training and validation content fingerprints, device, PyTorch version, AMP settings, effective batch, worker/prefetch settings and gradient-checkpointing mode match. JSON audit-file formatting differences do not invalidate otherwise identical dataset content.
 
 A 20x throughput result does not mean 20x better image quality, and a 20x MSE reduction does not mean 20x faster training. The JSON report keeps those claims separate.
 
