@@ -41,6 +41,7 @@ def summarize(run_root: Path, reference_root: Path, output: Path, source_run_id:
             "spatial_fallback_psnr_db": temporal_test.get("spatial_global_psnr_db"),
             "temporal_gain_db": temporal_test.get("temporal_gain_db"),
             "regression_fraction": temporal_test.get("regression_fraction"),
+            "spatial_warm_start": temporal_train.get("spatial_warm_start"),
         },
         "neural_rtx": {
             "completed_epochs": rtx_train.get("epochs"),
@@ -64,12 +65,13 @@ def summarize(run_root: Path, reference_root: Path, output: Path, source_run_id:
             "regression_fraction": motion_test.get("triplet_regression_fraction"),
         },
         "interpretation": {
-            "training_scale": "small CPU research smoke (two epochs on 8 source groups per split)",
+            "training_scale": "small CPU research run (two epochs on 8 source groups per split; Temporal Spatial backbone warm-started from frozen 40-epoch V6 Spatial checkpoint)",
             "deployment_status": "EXPERIMENTAL_ONLY",
             "production_quality_established": False,
             "android_device_performance_established": False,
             "note": (
                 "All test metrics are limited to the small synthetic single-bounce direct-light reference corpus. "
+                "Temporal was warm-started from a frozen pretrained V6 Spatial checkpoint. RTX and Motion remain small research runs. "
                 "These runs validate the train/validation/test data paths and provide early research signals only."
             ),
         },
