@@ -34,7 +34,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pulse-v6-spatial-training-\${{ github.ref }}
+  group: pulse-v6-spatial-training-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -44,9 +44,9 @@ jobs:
     env:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
-      TRAIN_SHARDS: \${{ inputs.train_shards || '5' }}
-      MAX_TRAIN_IMAGES: \${{ inputs.max_train_images || '256' }}
-      EPOCHS: \${{ inputs.epochs || '10' }}
+      TRAIN_SHARDS: ${{ inputs.train_shards || '5' }}
+      MAX_TRAIN_IMAGES: ${{ inputs.max_train_images || '256' }}
+      EPOCHS: ${{ inputs.epochs || '10' }}
       DATASET_ROOT: /tmp/pulse-v6-dataset
       ARTIFACT_ROOT: /tmp/pulse-v6-artifacts
       HF_CACHE_DIR: /tmp/pulse-v6-hf-cache
@@ -91,8 +91,8 @@ jobs:
         with:
           name: pulse-graphics-x2-50622947786
           path: /tmp/pulse-v5-reference
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           run-id: 50622947786
 
       - name: Verify the V5 reference package
@@ -186,7 +186,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-v6-spatial-\${{ github.run_id }}
+          name: pulse-v6-spatial-${{ github.run_id }}
           path: |
             /tmp/pulse-v6-artifacts/
             /tmp/pulse-v6-dataset/lucid_ingestion.json
