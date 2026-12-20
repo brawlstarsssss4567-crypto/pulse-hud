@@ -48,7 +48,14 @@ def build_export_model(
         if any(isinstance(config.get(key), bool) or not isinstance(config.get(key), int) for key in required):
             raise ValueError("PULSE DLSS v6 architecture_config contains missing or invalid values.")
         try:
-            model = PULSEDLSSV6ReconstructionNet(channels=config["channels"], blocks=config["blocks"])
+            residual_scale = config.get("detail_residual_scale", 0.10)
+            confidence_bias = config.get("confidence_bias_init", 0.0)
+            model = PULSEDLSSV6ReconstructionNet(
+                channels=config["channels"],
+                blocks=config["blocks"],
+                detail_residual_scale=residual_scale,
+                confidence_bias_init=confidence_bias,
+            )
         except (TypeError, ValueError) as error:
             raise ValueError(f"Invalid PULSE DLSS v6 architecture_config: {error}") from error
         return model, architecture, version

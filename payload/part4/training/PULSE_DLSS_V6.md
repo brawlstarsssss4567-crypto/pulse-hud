@@ -11,6 +11,12 @@ V6 is a separately versioned spatial x2 research candidate. V5 Astra remains unc
 
 The existing Android x2 tensor contract remains NCHW RGB 64×64 to RGB 128×128.
 
+## Residual-head calibration experiment
+
+The first 40×8 CPU run used a zero-initialized confidence head. Its initial confidence was 0.5, so the detail-head gradient was multiplied by only 0.05 (0.1 residual scale × 0.5 confidence), half the v5 residual scale. The paired 136-scene comparison measured v5 at 28.951931 dB / 0.905008 SSIM and v6 at 28.819475 dB / 0.903011 SSIM. V6 was faster to train (15.18 vs 13.21 samples/s) but had lower PSNR and SSIM on the matched test set; it remains experimental.
+
+The next isolated hypothesis keeps the zero detail head and exact bicubic initialization, but uses `detail_residual_scale=0.15` and `confidence_bias_init=1.0`. That makes the initial confidence approximately 0.731 and the effective detail-head scale approximately 0.110, close to the v5 0.1 scale. This is intended to improve early gradient flow, not a measured quality claim. Both values are stored in `architecture_config`, restored by the exporter, and bounded by constructor validation. Older v6 checkpoint configs without those fields retain their legacy 0.1/0.0 settings.
+
 ## Training
 The V6 CLI reuses the audited Astra data pipeline, curriculum, active-learning sampler, EMA, checkpointing and loss implementation while tagging checkpoint and metrics metadata as architecture version 6.
 

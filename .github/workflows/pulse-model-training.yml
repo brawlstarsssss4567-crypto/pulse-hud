@@ -148,8 +148,8 @@ jobs:
       MKL_NUM_THREADS: "4"
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
       TRAIN_V6: ${{ (inputs.train_v6 || (github.event_name == 'push' && contains(github.event.head_commit.message, '[train-v6]'))) && 'true' || 'false' }}
-      TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || (github.event_name == 'push' && contains(github.event.head_commit.message, '[data-grow]') && '4') || '1' }}
-      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || (github.event_name == 'push' && contains(github.event.head_commit.message, '[data-grow]') && '1024') || '256' }}
+      TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || (github.event_name == 'push' && contains(github.event.head_commit.message, '[data-grow-1536]') && '6') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[data-grow]') && '4') || '1' }}
+      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || (github.event_name == 'push' && contains(github.event.head_commit.message, '[data-grow-1536]') && '1536') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[data-grow]') && '1024') || '256' }}
       EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '10') || '5' }}
       RESUME_RUN_ID: ${{ inputs.resume_run_id || '' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '1' }}

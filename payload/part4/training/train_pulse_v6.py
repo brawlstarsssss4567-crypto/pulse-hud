@@ -40,8 +40,14 @@ def main():
     # 40x8 configuration while keeping the default parameter budget below 200k.
     p.add_argument("--channels",type=int,default=40)
     p.add_argument("--blocks",type=int,default=8)
+    p.add_argument("--detail-residual-scale",type=float,default=0.15)
+    p.add_argument("--confidence-bias-init",type=float,default=1.0)
     a=p.parse_args()
-    model=PULSEDLSSV6ReconstructionNet(channels=a.channels,blocks=a.blocks)
+    model=PULSEDLSSV6ReconstructionNet(
+        channels=a.channels,blocks=a.blocks,
+        detail_residual_scale=a.detail_residual_scale,
+        confidence_bias_init=a.confidence_bias_init,
+    )
     result=run_training(a.data,a.output,epochs=a.epochs,batch_size=a.batch_size,
         gradient_accumulation_steps=a.gradient_accumulation_steps,learning_rate=a.learning_rate,
         num_workers=a.num_workers,prefetch_factor=a.prefetch_factor,device_name=a.device,amp=a.amp,

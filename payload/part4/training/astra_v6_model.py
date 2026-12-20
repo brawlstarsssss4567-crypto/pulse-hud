@@ -1,5 +1,6 @@
 """PULSE DLSS v6 candidate: compact adaptive multi-scale x2 reconstruction."""
 from __future__ import annotations
+import math
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -77,11 +78,20 @@ class PULSEDLSSV6ReconstructionNet(nn.Module):
     ARCHITECTURE_VERSION=PULSE_DLSS_V6_ARCHITECTURE_VERSION
     ARCHITECTURE_NAME=PULSE_DLSS_V6_ARCHITECTURE_NAME
     TRAINING_ENGINE_NAME="PULSE DLSS v6 Spatial Candidate"
-    def __init__(self,channels=32,blocks=6):
+    def __init__(self,channels=32,blocks=6,detail_residual_scale=0.15,confidence_bias_init=1.0):
         super().__init__()
         if isinstance(channels,bool) or not isinstance(channels,int) or channels<8: raise ValueError("channels must be an integer >= 8.")
         if isinstance(blocks,bool) or not isinstance(blocks,int) or not 1<=blocks<=12: raise ValueError("blocks must be an integer in [1, 12].")
-        self.architecture_config={"channels":channels,"blocks":blocks}; self.gradient_checkpointing=False
+        if isinstance(detail_residual_scale,bool) or not isinstance(detail_residual_scale,(int,float)) or not math.isfinite(float(detail_residual_scale)) or not 0.01<=float(detail_residual_scale)<=1.0:
+            raise ValueError("detail_residual_scale must be finite and in [0.01, 1.0].")
+        if isinstance(confidence_bias_init,bool) or not isinstance(confidence_bias_init,(int,float)) or not math.isfinite(float(confidence_bias_init)) or not -4.0<=float(confidence_bias_init)<=4.0:
+            raise ValueError("confidence_bias_init must be finite and in [-4.0, 4.0].")
+        self.detail_residual_scale=float(detail_residual_scale)
+        self.confidence_bias_init=float(confidence_bias_init)
+        self.architecture_config={"channels":channels,"blocks":blocks,
+            "detail_residual_scale":self.detail_residual_scale,
+            "confidence_bias_init":self.confidence_bias_init}
+        self.gradient_checkpointing=False
         self.frequency=V6FrequencyStem(); self.stem=nn.Conv2d(12,channels,3,padding=1)
         self.conditioner=V6ImageConditioner(channels)
         self.blocks=nn.ModuleList(V6AdaptiveKernelBlock(channels) for _ in range(blocks))
@@ -91,7 +101,8 @@ class PULSEDLSSV6ReconstructionNet(nn.Module):
         self.refine=nn.Sequential(nn.Conv2d(channels,channels,3,padding=1,groups=channels),nn.Conv2d(channels,channels,1),nn.LeakyReLU(0.1))
         self.detail_head=nn.Conv2d(channels,3,3,padding=1); self.confidence_head=nn.Conv2d(channels,1,3,padding=1)
         nn.init.zeros_(self.detail_head.weight); nn.init.zeros_(self.detail_head.bias)
-        nn.init.zeros_(self.confidence_head.weight); nn.init.zeros_(self.confidence_head.bias)
+        nn.init.zeros_(self.confidence_head.weight)
+        nn.init.constant_(self.confidence_head.bias,self.confidence_bias_init)
     def set_gradient_checkpointing(self,enabled): self.gradient_checkpointing=bool(enabled)
     def forward_with_aux(self,low):
         if not isinstance(low,torch.Tensor) or low.ndim!=4 or low.shape[1]!=3: raise ValueError("PULSE v6 expects an NCHW RGB tensor.")
@@ -108,7 +119,10 @@ class PULSEDLSSV6ReconstructionNet(nn.Module):
         aggregated=self.block_fusion(torch.cat(snapshots,dim=1)); context,scale_weights=self.context(aggregated)
         features=self.upsample(self.refine(conditioned+self.body_tail(context)))
         confidence=torch.sigmoid(self.confidence_head(features))
-        residual=0.1*confidence*self.detail_head(features)
+        # The previous pilot started with an effective head scale of 0.05
+        # (0.1 * sigmoid(0)). Match v5's 0.1 residual scale at initialization
+        # without changing exact bicubic identity (detail_head remains zero).
+        residual=self.detail_residual_scale*confidence*self.detail_head(features)
         prediction=torch.clamp(base+residual,0.0,1.0)
         return {"prediction":prediction,"bicubic_base":base,"residual":residual,"confidence":confidence,
                 "scale_weights":scale_weights,"kernel_weights":torch.stack(kernel_weights,dim=1)}

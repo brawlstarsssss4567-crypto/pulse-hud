@@ -129,6 +129,8 @@ public final class PulseGraphicsInferenceRuntime {
             out.put("modelPackage","MODEL_WEIGHTS_NOT_BUNDLED");
             out.put("signatureVerifierAvailable",false);
             out.put("inferenceRuntimeStatus","ONNX_RUNTIME_LOAD_FAILED");
+            out.put("spatialModelLoaded",false);
+            out.put("rtxDenoiserModelLoaded",false);
             out.put("inferenceRuntimeError",error.getClass().getSimpleName());
         }
         return out;

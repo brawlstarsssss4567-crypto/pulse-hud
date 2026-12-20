@@ -6,13 +6,22 @@ from compare_pulse_v5_v6 import compare_v5_v6
 from export_model_support import V6_ARCHITECTURE,build_export_model
 class PulseV6Tests(unittest.TestCase):
     def model(self): return PULSEDLSSV6ReconstructionNet(channels=16,blocks=2)
-    def test_identity_version_and_default_capacity(self):
+    def test_identity_version_and_mobile_capacity(self):
         model=PULSEDLSSV6ReconstructionNet(); self.assertEqual(PULSE_DLSS_V6_ARCHITECTURE_VERSION,6)
         self.assertLess(sum(p.numel() for p in model.parameters()),200_000)
-    def test_zero_head_is_exact_bicubic_baseline_and_x2(self):
+        mobile=PULSEDLSSV6ReconstructionNet(channels=40,blocks=8)
+        self.assertLess(sum(p.numel() for p in mobile.parameters()),200_000)
+        self.assertAlmostEqual(mobile.architecture_config["detail_residual_scale"],0.15)
+        self.assertAlmostEqual(mobile.architecture_config["confidence_bias_init"],1.0)
+    def test_zero_head_is_exact_bicubic_and_confidence_starts_trainable(self):
         model=self.model().eval(); low=torch.rand(2,3,13,17)
-        with torch.no_grad(): out=model(low); base=F.interpolate(low,scale_factor=2,mode="bicubic",align_corners=False).clamp(0,1)
-        torch.testing.assert_close(out,base,rtol=0,atol=0); self.assertEqual(tuple(out.shape),(2,3,26,34))
+        with torch.no_grad():
+            aux=model.forward_with_aux(low); out=aux["prediction"]
+            base=F.interpolate(low,scale_factor=2,mode="bicubic",align_corners=False).clamp(0,1)
+        torch.testing.assert_close(out,base,rtol=0,atol=0)
+        self.assertEqual(tuple(out.shape),(2,3,26,34))
+        expected=torch.sigmoid(torch.tensor(1.0))
+        torch.testing.assert_close(aux["confidence"].mean(),expected,rtol=1e-5,atol=1e-5)
     def test_adaptive_weights_are_normalized(self):
         with torch.no_grad(): out=self.model().eval().forward_with_aux(torch.rand(2,3,8,11))
         torch.testing.assert_close(out["scale_weights"].sum(1),torch.ones(2,1,1),rtol=1e-6,atol=1e-6)
@@ -24,9 +33,18 @@ class PulseV6Tests(unittest.TestCase):
         with self.assertRaises(ValueError): self.model()(torch.rand(1,4,8,8))
         with self.assertRaises(ValueError): PULSEDLSSV6ReconstructionNet(channels=4)
         with self.assertRaises(ValueError): PULSEDLSSV6ReconstructionNet(blocks=13)
-    def test_export_factory_restores_v6_architecture(self):
-        cfg={"channels":16,"blocks":2}; model,name,ver=build_export_model({"architecture":V6_ARCHITECTURE,"model_architecture_version":6,"architecture_config":cfg})
-        self.assertIsInstance(model,PULSEDLSSV6ReconstructionNet); self.assertEqual(model.architecture_config,cfg)
+        with self.assertRaises(ValueError): PULSEDLSSV6ReconstructionNet(detail_residual_scale=0.0)
+        with self.assertRaises(ValueError): PULSEDLSSV6ReconstructionNet(confidence_bias_init=9.0)
+    def test_export_factory_restores_legacy_and_retuned_v6_configs(self):
+        legacy={"channels":16,"blocks":2}
+        old_model,name,ver=build_export_model({"architecture":V6_ARCHITECTURE,"model_architecture_version":6,"architecture_config":legacy})
+        self.assertIsInstance(old_model,PULSEDLSSV6ReconstructionNet)
+        self.assertAlmostEqual(old_model.architecture_config["detail_residual_scale"],0.10)
+        self.assertAlmostEqual(old_model.architecture_config["confidence_bias_init"],0.0)
+        self.assertEqual(name,V6_ARCHITECTURE); self.assertEqual(ver,6)
+        retuned={"channels":40,"blocks":8,"detail_residual_scale":0.15,"confidence_bias_init":1.0}
+        new_model,name,ver=build_export_model({"architecture":V6_ARCHITECTURE,"model_architecture_version":6,"architecture_config":retuned})
+        self.assertEqual(new_model.architecture_config,retuned)
         self.assertEqual(name,V6_ARCHITECTURE); self.assertEqual(ver,6)
     def test_comparator_requires_same_frozen_pairs(self):
         base={"dataset_provenance":"Pinned CC0 evaluation corpus","benchmark_pairs_sha256":"a"*64,"checkpoint_sha256":"c"*64,
