@@ -12,6 +12,7 @@ on:
       - "payload/part4/apply-part4.mjs"
       - "payload/part4/PulseGraphicsVulkanProbe.java"
       - "payload/part4/vulkan/**"
+      - "payload/part4/tests/vulkan-installer.test.mjs"
   pull_request:
     branches: [pulse-nextgen-foundation]
     paths:
@@ -21,6 +22,9 @@ on:
       - ".github/workflows/pulse-foundation-contracts.yml"
       - "payload/part4/PulseGraphicsRuntimeCapabilityReport.java"
       - "payload/part4/apply-part4.mjs"
+      - "payload/part4/PulseGraphicsVulkanProbe.java"
+      - "payload/part4/vulkan/**"
+      - "payload/part4/tests/vulkan-installer.test.mjs"
   workflow_dispatch:
 
 permissions:
@@ -101,5 +105,6 @@ jobs:
           grep -q "src/main/cpp/CMakeLists.txt" payload/part4/apply-part4.mjs
           grep -q "VK_QUEUE_COMPUTE_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "VK_KHR_RAY_QUERY_EXTENSION_NAME" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          node --test payload/part4/tests/vulkan-installer.test.mjs
       - name: Validate foundation contracts
         run: python scripts/validate_pulse_foundation.py
