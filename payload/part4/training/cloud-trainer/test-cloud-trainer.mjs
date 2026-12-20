@@ -18,20 +18,18 @@ function makeGitHubGitDataMock({ raceFirstRefUpdate = false } = {}) {
     const method = options.method || "GET";
     const body = options.body ? JSON.parse(options.body) : null;
     state.calls.push({ url, method, body, options });
-    if (url.endsWith("/git/ref/heads/pulse-black-hole-foundation")) {
-      if (method === "GET") {
-        state.refReads++;
-        return response(true, 200, { object: { sha: state.head } });
+    if (url.endsWith("/git/ref/heads/pulse-black-hole-foundation") && method === "GET") {
+      state.refReads++;
+      return response(true, 200, { object: { sha: state.head } });
+    }
+    if (url.endsWith("/git/refs/heads/pulse-black-hole-foundation") && method === "PATCH") {
+      state.patchAttempts++;
+      if (raceFirstRefUpdate && state.patchAttempts === 1) {
+        state.head = "c".repeat(40);
+        return response(false, 422, { message: "is at a newer commit than expected" });
       }
-      if (method === "PATCH") {
-        state.patchAttempts++;
-        if (raceFirstRefUpdate && state.patchAttempts === 1) {
-          state.head = "c".repeat(40);
-          return response(false, 422, { message: "is at a newer commit than expected" });
-        }
-        state.head = body.sha;
-        return response(true, 200, { object: { sha: state.head } });
-      }
+      state.head = body.sha;
+      return response(true, 200, { object: { sha: state.head } });
     }
     if (url.endsWith("/git/blobs") && method === "POST") {
       state.blobs.push(body);
