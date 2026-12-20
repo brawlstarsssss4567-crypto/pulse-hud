@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T16:45:38.404Z",
+  "checked_at_utc": "2026-12-20T16:45:00Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -139,13 +139,12 @@
     "historical_reconstruction_workflow_run_id": 50632653152
   },
   "next_evidence_required": [
-    "Actual 512-scene LPIPS comparison for completed 2048/512 V6 versus V5 run 50629517470",
-    "Finish 40-epoch 4734-image historical union run and compare V5/V6 on identical 512 scenes",
-    "Finish 20-epoch 6782-image expanded MSE run and compare V5/V6 on identical 512 scenes",
-    "Finish 20-epoch 6782-image detail-aware challenger and compare against both V5 and MSE-only V6",
-    "Measure V6 versus V5 latency and peak memory on the same inference ABI",
-    "Implement and train production-quality Temporal, Neural RTX and Motion tracks on source-isolated datasets",
-    "Physical Android testing, real renderer integration, secure model signing and release APK"
+    "Complete paired detail-aware V5/V6 evaluation by Sobel-detail tertiles on exact 512 scenes.",
+    "Add 3D direct-light renderer audit test to CI and validate Temporal/FrameGen/RTX dataset manifests.",
+    "Finish 4,734 and 6,782 source-photo Spatial runs and measure paired independent PSNR/SSIM.",
+    "Train Temporal, Neural RTX and Motion on larger diverse source-isolated data and beat independent baselines.",
+    "Connect signed native Android multi-track sessions to a real renderer; run Android SDK/Gradle APK and physical devices.",
+    "Verify performance, memory, thermals, camera cut/occlusion fallback, signatures and final release gates."
   ],
   "expanded_training": {
     "branch": "pulse-v6-expanded-hc512-4096",
@@ -367,7 +366,7 @@
   ],
   "roadmap_integration": {
     "branch": "pulse-v6-roadmap-integration",
-    "head_commit": "07ec37ba7e6bd80da25b0ab37cf95b06e65cd1e8",
+    "head_commit": "d036f46fcb56b36ea1e992116a22a44262a641df",
     "latest_workflow_run_id": 50649537223,
     "latest_workflow_status": "queued",
     "last_successful_full_ci": {
@@ -417,19 +416,15 @@
         "run_id": 50632653152,
         "status": "in_progress",
         "track": "historical union + 2048 new photos",
-        "training_photos": 4734
-      },
-      {
-        "run_id": 50629517470,
-        "status": "in_progress",
-        "track": "new-data-only control",
-        "training_photos": 2048
+        "training_photos": 4734,
+        "epochs": 40
       },
       {
         "run_id": 50638720418,
         "status": "in_progress",
         "track": "historical union + 4096 new HC512 photos",
-        "training_photos": 6782
+        "training_photos": 6782,
+        "epochs": 20
       }
     ],
     "remaining": [
@@ -442,7 +437,42 @@
       "renderer integration and release APK after all gates pass"
     ],
     "main_branch_changed": false,
-    "production_release_created": false
+    "production_release_created": false,
+    "latest_full_integration_ci": {
+      "run_id": 50651930149,
+      "status": "success",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651930149"
+    },
+    "latest_3d_renderer_ci": {
+      "run_id": 50652338390,
+      "status": "in_progress",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50652338390",
+      "note": "Current workflow does not yet include the new 3D renderer audit test."
+    },
+    "exact_detail_diagnostics": {
+      "run_id": 50651763446,
+      "status": "in_progress",
+      "current_step": "paired V5/V6 detail-aware evaluation",
+      "validation_scenes_rebuilt": 512,
+      "source_ids_unique": 512,
+      "train_validation_source_overlap": 0,
+      "shard_hashes_verified": true,
+      "hr_lr_hashes_verified": true,
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651763446"
+    },
+    "renderer_3d": {
+      "file": "payload/part4/v6/pulse_v6_reference_renderer_3d.py",
+      "test": "payload/part4/v6/test_pulse_v6_reference_renderer_3d.py",
+      "renderer_commit": "7b330b66c8c96e66feca23b8ac35c09bfc6e3a2b",
+      "test_commit": "d036f46fcb56b36ea1e992116a22a44262a641df",
+      "status": "implemented, dedicated test not yet in CI",
+      "kind": "CPU 3D sphere/floor ray renderer with stochastic single-bounce direct lighting",
+      "limitations": [
+        "not multi-bounce path tracing",
+        "not production game renderer",
+        "synthetic data for research warm-up and pipeline audits only"
+      ]
+    }
   },
   "first_verified_v6_benchmark": {
     "source_run_id": 50629517470,
@@ -455,26 +485,22 @@
     "epochs": 40,
     "benchmark_pair_sha256": "ff10a92da8aa80ce17553fd835d563e8bf4abe9c9bb13118003de3883a2607b6",
     "v5": {
-      "checkpoint_sha256": "6693631c2e7f82811230d722ce6c20ceb321c0b2c21ec9012e13cdae197384b0",
       "psnr_db": 26.30121802672494,
       "mean_ssim": 0.8772761842701584
     },
     "v6": {
-      "checkpoint_sha256": "ff32f81d57fbe81224a818885c120ec318da52519adb5c76287ec184b02e8156",
       "psnr_db": 26.976028142794007,
       "mean_ssim": 0.8894683681428432,
-      "best_validation_psnr_db": 26.634735115337413,
-      "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
       "average_inference_ms_per_scene_cpu": 447.14241837299437
     },
     "delta": {
       "psnr_db": 0.674810116069068,
       "mean_ssim": 0.012192183872684836,
       "scenes_v6_better_psnr": 507,
-      "scenes_v6_worse_psnr": 5,
-      "mse_reduction_factor_v5_over_v6": 1.1681026565038768
+      "scenes_v6_worse_psnr": 5
     },
-    "interpretation": "V6 is measurably better than V5 on this exact independent 512-scene HC512 benchmark. This is a research-quality win, not production release approval: V6 PSNR remains below 35 dB; LPIPS, latency-vs-V5, peak memory, physical Android and renderer integration are outstanding."
+    "interpretation": "V6 is measurably better than V5 on this exact independent 512-scene HC512 benchmark. This is a research-quality win, not production release approval: V6 PSNR remains below 35 dB; LPIPS, latency-vs-V5, peak memory, physical Android and renderer integration are outstanding.",
+    "status": "research-quality improvement; not release-ready"
   },
   "lpips_evaluation": {
     "evaluator": "payload/part4/v6/evaluate_pulse_v6_lpips.py",
