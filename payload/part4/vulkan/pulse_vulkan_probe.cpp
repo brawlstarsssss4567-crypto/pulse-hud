@@ -4,6 +4,7 @@
 
 #include <dlfcn.h>
 #include <cstdint>
+#include <chrono>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -22,6 +23,9 @@ struct ProbeResult {
     bool computeDispatchCompleted = false;
     bool computeReadbackVerified = false;
     uint32_t computeElementsValidated = 0;
+    uint64_t computeBufferBytes = 0;
+    uint64_t hostSubmitToFenceDurationNs = 0;
+    uint64_t cpuReferenceValidationDurationNs = 0;
     std::string rayStatus = "not_probed";
     bool bufferDeviceAddress = false;
     bool accelerationStructure = false;
@@ -53,7 +57,10 @@ std::string toJson(const ProbeResult& result) {
         << "\"reason\":\"" << result.computeReason << "\","
         << "\"dispatchCompleted\":" << (result.computeDispatchCompleted ? "true" : "false") << ","
         << "\"readbackVerified\":" << (result.computeReadbackVerified ? "true" : "false") << ","
-        << "\"elementsValidated\":" << result.computeElementsValidated
+        << "\"elementsValidated\":" << result.computeElementsValidated << ","
+        << "\"bufferBytes\":" << result.computeBufferBytes << ","
+        << "\"hostSubmitToFenceDurationNs\":" << result.hostSubmitToFenceDurationNs << ","
+        << "\"cpuReferenceValidationDurationNs\":" << result.cpuReferenceValidationDurationNs
         << "},\"rayTracing\":{"
         << "\"status\":\"" << result.rayStatus << "\","
         << "\"bufferDeviceAddress\":" << (result.bufferDeviceAddress ? "true" : "false") << ","
@@ -195,6 +202,7 @@ bool runVectorAddComputeSmokeTest(
 
     result->computeStatus = "failed";
     result->computeReason = "COMPUTE_TEST_NOT_INITIALIZED";
+    result->computeBufferBytes = kBufferBytes;
 
     auto createDevice = reinterpret_cast<PFN_vkCreateDevice>(
         getProcAddress(instance, "vkCreateDevice"));
@@ -607,16 +615,26 @@ bool runVectorAddComputeSmokeTest(
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submitInfo.commandBufferCount = 1;
     submitInfo.pCommandBuffers = &commandBuffer;
+    const auto hostSubmitStart = std::chrono::steady_clock::now();
     operationResult = functions.queueSubmit(queue, 1, &submitInfo, resources.fence);
     if (operationResult != VK_SUCCESS) {
+        const auto submitEnd = std::chrono::steady_clock::now();
+        result->hostSubmitToFenceDurationNs = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                submitEnd - hostSubmitStart).count());
         result->computeReason = "VK_COMPUTE_QUEUE_SUBMIT_FAILED";
         return false;
     }
 
+    // This is host-observed submit-to-fence latency, not a GPU timestamp query.
     // Capability probing is bounded to one second; a timeout quarantines all
     // potentially in-flight objects instead of freeing resources under the driver.
     operationResult = functions.waitForFences(
         resources.device, 1, &resources.fence, VK_TRUE, 1000000000ULL);
+    const auto hostSubmitEnd = std::chrono::steady_clock::now();
+    result->hostSubmitToFenceDurationNs = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            hostSubmitEnd - hostSubmitStart).count());
     if (operationResult != VK_SUCCESS) {
         resources.keepAliveUntilProcessExit = true;
         *quarantineNativeContext = true;
@@ -646,6 +664,7 @@ bool runVectorAddComputeSmokeTest(
         }
     }
 
+    const auto cpuValidationStart = std::chrono::steady_clock::now();
     bool allElementsMatch = true;
     for (uint32_t index = 0; index < kElementCount; ++index) {
         const uint32_t a = values[index];
@@ -657,6 +676,11 @@ bool runVectorAddComputeSmokeTest(
             break;
         }
     }
+
+    const auto cpuValidationEnd = std::chrono::steady_clock::now();
+    result->cpuReferenceValidationDurationNs = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            cpuValidationEnd - cpuValidationStart).count());
 
     if (!allElementsMatch) {
         result->computeStatus = "readback_mismatch";
