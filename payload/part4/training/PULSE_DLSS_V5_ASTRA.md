@@ -38,7 +38,7 @@ The former large-corpus path used bounded shuffle only because an in-memory erro
 - Per-example MSE difficulty scores live in a separate SQLite file named from the index fingerprint.
 - The sampler tracks a deterministic, evenly spaced subset capped at 500,000 source-image groups by default.
 - Score updates are buffered and flushed in bounded batches.
-- The candidate pool is capped at 8,192 hard examples.
+- The replay candidate pool selects from the hardest 10% of observed source images, capped at 8,192 candidates.
 - Every base dataset index is still visited once per epoch; extra hard-example draws are randomly interleaved without materializing a second epoch-sized index list.
 - When `patches_per_image` is greater than one, difficulty is tracked by source image and replay selects a fresh virtual crop slot.
 - Checkpoints verify the dataset fingerprint, sampler configuration, and that the matching difficulty database is present and at least as current as the checkpoint.
