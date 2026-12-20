@@ -384,6 +384,35 @@ jobs:
             --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded." \
             "${CHECKPOINTING_ARGS[@]}" --astra
 
+      - name: PULSE DLSS v5 Astra spatial CPU smoke and paired evaluation
+        if: env.PROFILE == 'cpu_smoke'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASTRA_OUTPUT="$MODEL_ARTIFACTS/astra-v5-spatial"
+          DATA_PROVENANCE="Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
+          python payload/part4/training/train_astra_spatial.py \
+            --data "$DATASET_ROOT" \
+            --output "$ASTRA_OUTPUT" \
+            --epochs 1 \
+            --batch-size 1 \
+            --gradient-accumulation-steps 1 \
+            --num-workers 0 \
+            --device cpu \
+            --no-gradient-checkpointing \
+            --max-train-images 8 \
+            --max-validation-images 8 \
+            --dataset-provenance "$DATA_PROVENANCE"
+          python payload/part4/training/evaluate_astra_spatial.py \
+            --checkpoint "$ASTRA_OUTPUT/best.pt" \
+            --training-metrics "$ASTRA_OUTPUT/training_metrics.json" \
+            --hr-dir "$DATASET_ROOT/val" \
+            --lr-dir "$DATASET_ROOT/benchmark/x2" \
+            --dataset-provenance "$DATA_PROVENANCE" \
+            --max-images 1 \
+            --device cpu \
+            --output "$ASTRA_OUTPUT/paired_smoke_metrics.json"
+
       - name: Save resumable full-GPU checkpoint
         if: always() && env.PROFILE == 'full_gpu'
         uses: actions/cache/save@v4
