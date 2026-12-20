@@ -193,6 +193,12 @@ class AstraTemporalPipelineTests(unittest.TestCase):
                 model=model,
             )
             self.assertEqual(report["epochs"], 1)
+            self.assertEqual(
+                report["training_config"]["architecture_config"]["spatial_model"],
+                "PULSEReconstructionNet",
+            )
+            self.assertEqual(report["training_config"]["gradient_accumulation_steps"], 1)
+            self.assertTrue(report["training_config"]["gradient_checkpointing"])
             self.assertFalse(report["test_split_used_for_training"])
             self.assertFalse(report["test_split_used_for_checkpoint_selection"])
             self.assertTrue((output / "best.pt").is_file())
