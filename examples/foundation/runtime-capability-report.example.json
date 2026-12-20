@@ -58,7 +58,15 @@
       "computeReason": "COMPUTE_SHADER_NOT_RUN",
       "computeBufferBytes": 0,
       "hostSubmitToFenceDurationNs": 0,
-      "cpuReferenceValidationDurationNs": 0
+      "cpuReferenceValidationDurationNs": 0,
+      "imageComputeFormat": {
+        "format": "VK_FORMAT_R8G8B8A8_UNORM",
+        "status": "not_probed",
+        "queried": false,
+        "storageImageSupported": false,
+        "transferSourceSupported": false,
+        "transferDestinationSupported": false
+      }
     },
     "rayTracing": {
       "status": "not_probed",
