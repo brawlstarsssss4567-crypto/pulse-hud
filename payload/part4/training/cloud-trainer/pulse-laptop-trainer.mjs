@@ -305,6 +305,7 @@ async function publish() {
       repository: REPOSITORY,
       branch: BRANCH,
       token,
+      uploadConcurrency: MOBILE_MODE ? 2 : 4,
       files: state.files.map(item => ({
         file: item.file,
         path: item.path,
@@ -319,9 +320,13 @@ async function publish() {
         platform: state.platform,
         browser: browserName(info.userAgent)
       },
-      onProgress: (done, total, label) => {
-        setProgress(done, total, "Отправляю: " + label);
-        setStatus("publishStatus", "GitHub получает данные. " + done + " из " + total + " объектов.");
+      onProgress: (done, total, label, details = {}) => {
+        const transferred = Number(details.bytesUploaded) || 0;
+        const total = Number(details.totalBytes) || state.totalBytes;
+        setProgress(done, total, "Отправлено: " + formatBytes(transferred) + " / " + formatBytes(total));
+        setStatus("publishStatus",
+          "GitHub получает изображения: " + formatBytes(transferred) + " из " +
+          formatBytes(total) + " · " + done + " / " + total + " шагов.");
       }
     });
     setProgress(1, 1, "Загрузка завершена");
@@ -377,7 +382,14 @@ function initialize() {
     addFiles(event.target.files);
     event.target.value = "";
   });
+  const hfBatchSelect = $("hfBatchSize");
+  for (const option of hfBatchSelect.options) {
+    if (Number(option.value) > MAX_FILES) option.disabled = true;
+  }
+  if (Number(hfBatchSelect.value) > MAX_FILES) hfBatchSelect.value = String(MAX_FILES);
+
   mountHuggingFaceIntake({
+    maxParallelShards: MOBILE_MODE ? 1 : 3,
     addFiles: (files, sourceProvider) => addFiles(files, sourceProvider),
     publishBatch: () => publish(),
     validatePublisher: () => normalizeGitHubToken($("githubToken").value),
