@@ -83,7 +83,12 @@
         "inputImageAllocationBytes": 0,
         "outputImageAllocationBytes": 0,
         "hostSubmitToFenceDurationNs": 0,
-        "cpuReferenceValidationDurationNs": 0
+        "cpuReferenceValidationDurationNs": 0,
+        "gpuTimestampStatus": "not_available",
+        "gpuTimestampReason": "GPU_TIMESTAMP_NOT_ATTEMPTED",
+        "gpuTimestampDurationNs": 0,
+        "timestampValidBits": 0,
+        "timestampPeriodNs": 0
       }
     },
     "rayTracing": {
