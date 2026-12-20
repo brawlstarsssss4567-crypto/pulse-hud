@@ -4,7 +4,7 @@ const MAX_SELECTED = 32;
 const MAX_ARCHIVE_BYTES = 48 * 1024 * 1024;
 const $ = id => document.getElementById(id);
 const state = {
-  loader: null, connected: false, token: "", currentRows: [], selected: new Map(),
+  loader: null, publisher: null, connected: false, token: "", currentRows: [], selected: new Map(),
   previewUrls: new Map(), controller: null, manifest: null, archive: null,
   validated: false, loading: false
 };
@@ -207,13 +207,14 @@ function currentTrack() { return $("trackSelect").value; }
 function updateTrackState() {
   const supported = currentTrack() === "vision_sr";
   $("trackNotice").textContent = supported
-    ? "Совместимо: LUCID RGB-фотографии подходят для PULSE SR v3. Валидацию и тест нужно хранить отдельно."
+    ? "Vision / SR активен: LUCID CC0 RGB-тайлы подходят для пространственного x2. Внутри Python-тренера работают ActiveLearningReplaySampler и журнал экспериментов."
     : currentTrack() === "rtx_neural_denoise"
-      ? "RTX Neural требует пары noisy/clean HDR-рендеров и depth/normals/albedo. Обычные фотографии не подходят."
-      : "FrameGen требует последовательности кадров, motion vectors и depth. Одиночные фотографии не подходят.";
+      ? "RTX Neural пока не запускается из этого RGB-источника: нужны синхронные noisy/clean HDR-рендеры одной сцены и 10-канальные guides (depth, normals, albedo)."
+      : "Motion / FrameGen пока не запускается из одиночных фото: нужны изолированные видео-последовательности, depth и motion vectors.";
   $("loadPageBtn").disabled = !state.connected || !supported || state.loading;
-  $("randomBtn").disabled = !state.currentRows.length || !supported;
+  $("randomBtn").disabled = !state.currentRows.length || !supported || state.loading;
   $("trainBtn").disabled = state.selected.size < 5 || !supported || state.loading;
+  $("autoRunBtn").disabled = !supported || state.loading;
   if (!supported) resetPrepared();
 }
 async function connectDataset() {
@@ -243,18 +244,20 @@ async function connectDataset() {
     log("Hub подключён. Revision " + result.revision + "; TAR shards: " + result.shardCount + ".");
     updateTrackState();
     updateSelection();
+    return true;
   } catch (error) {
     state.connected = false;
     setConnection(false, "ОШИБКА HUB API");
     setStatus(state.loader.formatError(error), "bad");
     $("datasetHint").textContent = "Проверь ID, доступ к датасету и соединение.";
     log("Ошибка подключения: " + state.loader.formatError(error));
+    return false;
   } finally {
     $("connectBtn").disabled = false;
   }
 }
 async function loadSamples() {
-  if (!state.connected || currentTrack() !== "vision_sr" || state.loading) return;
+  if (!state.connected || currentTrack() !== "vision_sr" || state.loading) return 0;
   state.loading = true;
   state.controller = new AbortController();
   $("loadPageBtn").disabled = true;
@@ -296,6 +299,7 @@ async function loadSamples() {
     updateSelection();
     setStatus("Загружено " + accepted + " новых изображений. Исходные данные остаются в памяти вкладки.", "good");
     log("Загрузка завершена: " + accepted + " изображений; передано " + formatBytes(state.loader.stats.sessionBytes) + ".");
+    return accepted;
   } catch (error) {
     if (error.name === "AbortError") {
       setStatus("Загрузка остановлена. Уже полученные изображения сохранены в текущем наборе.", "warn");
@@ -304,22 +308,24 @@ async function loadSamples() {
       setStatus(state.loader.formatError(error), "bad");
       log("Ошибка TAR: " + state.loader.formatError(error));
     }
+    return 0;
   } finally {
     state.loading = false;
     state.controller = null;
     $("stopBtn").disabled = true;
     $("loadPageBtn").disabled = !state.connected || currentTrack() !== "vision_sr";
-    $("randomBtn").disabled = !state.currentRows.length;
+    $("randomBtn").disabled = !state.currentRows.length || currentTrack() !== "vision_sr";
     $("trainBtn").disabled = state.selected.size < 5 || currentTrack() !== "vision_sr";
+    $("autoRunBtn").disabled = currentTrack() !== "vision_sr";
   }
 }
-function autoPick() {
-  if (currentTrack() !== "vision_sr") return;
+function autoPick(requestedCount = 12) {
+  if (currentTrack() !== "vision_sr") return 0;
   const candidates = state.currentRows.filter(item => !state.selected.has(item.key));
-  const count = Math.min(12, MAX_SELECTED - state.selected.size, candidates.length);
+  const count = Math.min(Math.max(1, Number(requestedCount) || 12), MAX_SELECTED - state.selected.size, candidates.length);
   if (!count) {
     setStatus("Нет новых изображений для автоподбора. Загрузи ещё TAR-фрагменты.", "warn");
-    return;
+    return 0;
   }
   const picked = selectDiverse(candidates, count);
   for (const item of picked) state.selected.set(item.key, item);
@@ -328,6 +334,7 @@ function autoPick() {
   updateSelection();
   setStatus("Автоподбор завершён: выбраны изображения с деталями и перцептивным разнообразием. Это эвристика, не модельный active learning.", "good");
   log("Автоподбор: " + picked.length + " изображений.");
+  return picked.length;
 }
 async function validateSelection() {
   if (currentTrack() !== "vision_sr") throw new Error("Выбранный тип данных не поддерживается этим датасетом.");
@@ -353,20 +360,28 @@ async function validateSelection() {
     });
   }
   const manifest = {
-    schema_version: 4,
-    format: "pulse.training.dataset.v4",
-    track: "vision_sr",
+    schema_version: 5,
+    format: "pulse.recursive-learning.dataset.v5",
+    project: "PULSE: Black Hole",
     architecture: {
-      name: "PULSEReconstructionNet",
-      version: 3,
-      channels: 48,
-      residual_dense_blocks: 12,
-      growth_channels: 24,
-      scale: 2,
-      input: "RGB NCHW 64x64",
-      target: "RGB NCHW 128x128",
+      controller: "PULSE Recursive Learning Architecture v4",
+      shared_quality_control_plane: true,
+      tracks: [
+        { id: "vision_sr", name: "Vision / Super Resolution", model: "PULSEReconstructionNet", version: 3, input: "RGB NCHW 64x64", output: "RGB NCHW 128x128", scale: 2, channels: 48, residual_dense_blocks: 12, growth_channels: 24 },
+        { id: "rtx_neural_denoise", name: "RTX Neural Denoising", model: "guide-conditioned linear-HDR reconstruction", version: 1, input_channels: 10, output_channels: 3, tile: "64x64", required_guides: ["view_depth", "view_normals", "diffuse_albedo"], data_requirement: "paired low-SPP noisy and high-SPP clean renders from the same scene" },
+        { id: "motion_framegen", name: "Motion / Frame Generation", model: "motion-compensated frame synthesis", version: 2, data_requirement: "source-isolated video sequences with depth and motion vectors" }
+      ],
+      selected_track: "vision_sr",
       trainer: "payload/part4/training/train_pulse_sr.py"
     },
+    learning_cycle: [
+      "data_intelligence",
+      "train_only_active_learning",
+      "candidate_model_evolution",
+      "independent_quality_lab",
+      "evolution_gate",
+      "experiment_ledger"
+    ],
     source: {
       provider: "Hugging Face Hub",
       repo_id: state.loader.dataset,
@@ -379,7 +394,39 @@ async function validateSelection() {
       included_split: "train",
       validation_included: false,
       test_included: false,
-      note: "This is a small train-only sample pack, not a full audited training dataset. Use the independent Phips/lucid-val-512 benchmark for evaluation. Preserve original-photo groups when building full splits."
+      no_source_group_mixing: true,
+      note: "This browser pack is a small train-only sample. Keep source groups isolated and use separate validation/test datasets for all quality decisions."
+    },
+    data_intelligence: {
+      sha256_per_sample: true,
+      dimensions_checked: true,
+      perceptual_duplicate_hint: "dHash used only for browser preselection; full source/hash audit remains in the Python dataset audit."
+    },
+    active_learning: {
+      browser_preselection: "quality-and-perceptual-diversity-heuristic",
+      browser_preselection_is_model_active_learning: false,
+      training_sampler: "ActiveLearningReplaySampler",
+      replay_fraction: 0.10,
+      warmup_epochs: 2,
+      difficulty_signal: "training-only per-sample MSE EMA",
+      validation_and_test_used_for_sampling: false
+    },
+    quality_control: {
+      independent_test_scenes_required: 100,
+      minimum_psnr_gain_db: 0.05,
+      ssim_regression_allowed: false,
+      lpips_regression_allowed: false,
+      maximum_latency_regression_fraction: 0.05,
+      maximum_memory_regression_fraction: 0.05,
+      production_minimum_psnr_db: 35.0,
+      status: "NOT_EVALUATED",
+      measured_metrics: null
+    },
+    experiment_ledger: {
+      format: "JSONL",
+      status: "PENDING_REAL_TRAINING_AND_INDEPENDENT_BENCHMARK",
+      checkpoint_sha256: null,
+      gate_decision: null
     },
     sampler: {
       method: "quality-and-perceptual-diversity-heuristic",
@@ -397,14 +444,14 @@ async function validateSelection() {
     })),
     { path: "pulse_training_manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) },
     { path: "ATTRIBUTION.txt", data: new TextEncoder().encode(
-      "PULSE SR v3 training sample pack\n" +
+      "PULSE Recursive Learning v4 · Vision SR v3 train-only sample pack\n" +
       "Dataset: " + state.loader.dataset + "\nRevision: " + state.loader.revision + "\n" +
       "License: CC0-1.0 as declared by the Hugging Face dataset card.\n" +
       "This archive contains train-only sample images and is not a full audited dataset.\n" +
       "Independent validation/test scenes must remain separate.\n"
     ) },
     { path: "HOW_TO_USE.txt", data: new TextEncoder().encode(
-      "PULSE Training Core v4 / PULSEReconstructionNet v3\n\n" +
+      "PULSE Recursive Learning Architecture v4 / PULSEReconstructionNet v3\n\n" +
       "1. Extract this archive into a dataset workspace; its images are in train/.\n" +
       "2. Prepare a separate val/ directory from the independent Phips/lucid-val-512 dataset.\n" +
       "3. Run payload/part4/training/audit_dataset.py before training.\n" +
@@ -423,6 +470,58 @@ async function validateSelection() {
   setProgress(100, "Набор проверен · пакет готов к экспорту");
   setStatus("Набор проверен: " + count + " train-изображений, CC0-1.0, ревизия закреплена. Validation/test намеренно не смешиваются с train.", "good");
   log("Manifest v4 готов. Архив: " + formatBytes(state.archive.size) + "; PULSE SR v3 contract.");
+}
+async function runAutomatic() {
+  const button = $("autoRunBtn");
+  if (currentTrack() !== "vision_sr" || state.loading) return;
+  button.disabled = true;
+  $("connectBtn").disabled = true;
+  setProgress(0, "Автоматический запуск…");
+  try {
+    if (!state.connected) {
+      setStatus("Шаг 1/4: подключаю Hugging Face и фиксирую ревизию датасета…");
+      const connected = await connectDataset();
+      if (!connected) throw new Error("Не удалось подключить Hugging Face. Проверь ID датасета и доступ.");
+    }
+
+    let attempts = 0;
+    while (state.selected.size < MAX_SELECTED && attempts < 4) {
+      attempts++;
+      setStatus("Шаг 2/4: автоматически просматриваю TAR-фрагменты · цикл " + attempts + "/4…");
+      const loaded = await loadSamples();
+      const picked = autoPick(Math.min(12, MAX_SELECTED - state.selected.size));
+      if (!loaded && !picked) log("В цикле " + attempts + " не найдено подходящих изображений; проверю следующий набор TAR.");
+      if (state.selected.size >= MAX_SELECTED) break;
+    }
+    if (state.selected.size < 5) throw new Error("Не удалось автоматически набрать минимум 5 подходящих изображений. Попробуй ещё раз или проверь доступность датасета.");
+
+    setStatus("Шаг 3/4: проверяю лицензирование, размеры, SHA-256 и train-only манифест…");
+    await validateSelection();
+
+    const githubToken = $("githubToken").value.trim();
+    if (githubToken) {
+      setStatus("Шаг 4/4: отправляю метаданные эксперимента в GitHub…");
+      const pushed = await state.publisher({
+        repository: "brawlstarsssss4567-crypto/pulse-hud",
+        branch: $("githubBranch").value.trim(),
+        token: githubToken,
+        manifest: state.manifest
+      });
+      $("githubStatus").textContent = "Отчёт опубликован: " + pushed.path + " · commit " + pushed.commitSha.slice(0, 7);
+      setStatus("Готово: автоматически выбраны и проверены " + state.selected.size + " изображений; отчёт сохранён в GitHub. TAR-пакет готов к экспорту.", "good");
+      log("GitHub report committed: " + pushed.path + " (" + pushed.commitSha.slice(0, 7) + ").");
+    } else {
+      $("githubStatus").textContent = "Пакет готов; для автоматической публикации добавь Fine-grained token с Contents: Read and write.";
+      setStatus("Готово: автоматически выбраны и проверены " + state.selected.size + " изображений. TAR-пакет готов; GitHub-пропуск — токен ещё не добавлен.", "warn");
+    }
+  } catch (error) {
+    setStatus(error.message || "Автоматический запуск завершился ошибкой.", "bad");
+    $("githubStatus").textContent = "GitHub: " + (error.message || "публикация не выполнена");
+    log("Автозапуск остановлен: " + (error.message || String(error)));
+  } finally {
+    $("connectBtn").disabled = false;
+    button.disabled = currentTrack() !== "vision_sr" || state.loading;
+  }
 }
 async function onValidate() {
   $("trainBtn").disabled = true;
@@ -465,6 +564,8 @@ async function boot() {
     const module = await import("./pulse-webdataset-loader.mjs");
     state.loader = new module.PulseWebDatasetLoader();
     state.loader.formatError = module.formatHubError;
+    const publisher = await import("./pulse-github-publisher.mjs");
+    state.publisher = publisher.publishExperimentReport;
   } catch (error) {
     setConnection(false, "HUB SDK НЕ ЗАГРУЖЕН");
     setStatus("Не удалось загрузить официальный Hugging Face SDK из CDN. Проверь соединение и разрешение cdn.jsdelivr.net: " + error.message, "bad");
@@ -473,6 +574,11 @@ async function boot() {
     return;
   }
   $("connectBtn").addEventListener("click", connectDataset);
+  $("autoRunBtn").addEventListener("click", runAutomatic);
+  $("clearGithubTokenBtn").addEventListener("click", () => {
+    $("githubToken").value = "";
+    $("githubStatus").textContent = "GitHub token очищен из памяти страницы.";
+  });
   $("clearTokenBtn").addEventListener("click", () => {
     $("hfToken").value = "";
     state.token = "";
@@ -498,6 +604,6 @@ async function boot() {
   $("hfToken").addEventListener("input", () => { state.token = $("hfToken").value.trim(); });
   updateSelection();
   updateTrackState();
-  log("PULSE Training Core v4 online. Browser TAR loader ready.");
+  log("PULSE Recursive Learning v4 online. Three model tracks; Vision/SR browser data path ready.");
 }
 boot();
