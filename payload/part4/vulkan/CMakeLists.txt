@@ -40,13 +40,42 @@ add_custom_command(
     COMMAND "${CMAKE_COMMAND}"
             "-DINPUT_SPV=${PULSE_SHADER_BINARY}"
             "-DOUTPUT_HEADER=${PULSE_SHADER_HEADER}"
+            "-DSYMBOL_PREFIX=PulseVectorAdd"
+            "-DSHADER_ID=PULSE_VECTOR_ADD_COMPUTE_SHADER_V1"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_spirv.cmake"
     DEPENDS "${PULSE_SHADER_BINARY}" "${CMAKE_CURRENT_SOURCE_DIR}/embed_spirv.cmake"
     COMMENT "Validating and embedding PULSE SPIR-V module"
     VERBATIM
 )
 add_custom_target(pulse_vulkan_shader DEPENDS "${PULSE_SHADER_HEADER}")
-add_dependencies(pulse_vulkan_probe pulse_vulkan_shader)
+
+set(PULSE_IMAGE_SHADER_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/pulse_image_transform.comp")
+set(PULSE_IMAGE_SHADER_BINARY "${CMAKE_CURRENT_BINARY_DIR}/shaders/pulse_image_transform.comp.spv")
+set(PULSE_IMAGE_SHADER_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/pulse_image_transform_spv.h")
+
+add_custom_command(
+    OUTPUT "${PULSE_IMAGE_SHADER_BINARY}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+    COMMAND "${PULSE_GLSLC}" --target-env=vulkan1.0 -O
+            "${PULSE_IMAGE_SHADER_SOURCE}" -o "${PULSE_IMAGE_SHADER_BINARY}"
+    DEPENDS "${PULSE_IMAGE_SHADER_SOURCE}"
+    COMMENT "Compiling PULSE RGBA8 image transform shader to SPIR-V"
+    VERBATIM
+)
+add_custom_command(
+    OUTPUT "${PULSE_IMAGE_SHADER_HEADER}"
+    COMMAND "${CMAKE_COMMAND}"
+            "-DINPUT_SPV=${PULSE_IMAGE_SHADER_BINARY}"
+            "-DOUTPUT_HEADER=${PULSE_IMAGE_SHADER_HEADER}"
+            "-DSYMBOL_PREFIX=PulseImageTransform"
+            "-DSHADER_ID=PULSE_IMAGE_TRANSFORM_COMPUTE_SHADER_V1"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_spirv.cmake"
+    DEPENDS "${PULSE_IMAGE_SHADER_BINARY}" "${CMAKE_CURRENT_SOURCE_DIR}/embed_spirv.cmake"
+    COMMENT "Validating and embedding PULSE image-transform SPIR-V module"
+    VERBATIM
+)
+add_custom_target(pulse_vulkan_image_shader DEPENDS "${PULSE_IMAGE_SHADER_HEADER}")
+add_dependencies(pulse_vulkan_probe pulse_vulkan_shader pulse_vulkan_image_shader)
 target_include_directories(pulse_vulkan_probe PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 find_library(android-log log)
