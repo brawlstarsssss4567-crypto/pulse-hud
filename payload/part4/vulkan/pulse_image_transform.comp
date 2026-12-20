@@ -1,0 +1,17 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, rgba8) readonly uniform image2D inputImage;
+layout(set = 0, binding = 1, rgba8) writeonly uniform image2D outputImage;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 extent = imageSize(inputImage);
+    if (pixel.x >= extent.x || pixel.y >= extent.y) {
+        return;
+    }
+
+    vec4 source = imageLoad(inputImage, pixel);
+    imageStore(outputImage, pixel, vec4(vec3(1.0) - source.rgb, source.a));
+}
