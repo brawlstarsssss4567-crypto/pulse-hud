@@ -47,7 +47,8 @@ public final class PulseGraphicsVulkanProbe {
         try {
             JSONObject result = new JSONObject(probeJson());
             if (!result.has("probeStatus") || !result.has("computeQueueVerified")
-                || !result.has("commandSubmissionVerified") || !result.has("rayTracing")) {
+                || !result.has("commandSubmissionVerified") || !result.has("computeShader")
+                || !result.has("rayTracing")) {
                 return fallback;
             }
             cachedResult = result;
