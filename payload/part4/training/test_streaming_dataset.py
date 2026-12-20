@@ -75,6 +75,24 @@ class StreamingDatasetTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Provenance coverage mismatch"):
                 build_index(root, root / "index.sqlite", sidecar)
 
+    def test_append_adds_new_rows_and_records_parent_fingerprint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sidecar = self._corpus(root)
+            index = root / "index.sqlite"
+            first = build_index(root, index, sidecar)
+            new_image = Image.new("RGB", (192, 160), (120, 130, 140))
+            new_image.save(root / "train" / "new.png")
+            extra = root / "new-batch.jsonl"
+            extra.write_text(json.dumps({
+                "split": "train", "path": "new.png", "source_id": "photo-new",
+                "source_url": "https://example.org/new", "license": "CC0-1.0"
+            }) + "\\n", encoding="utf-8")
+            second = build_index(root, index, extra, append=True)
+            self.assertEqual(second["train_images"], 3)
+            self.assertEqual(second["parent_index_fingerprint"], first["index_fingerprint"])
+            self.assertNotEqual(second["index_fingerprint"], first["index_fingerprint"])
+
     def test_bounded_sampler_covers_dataset_without_duplicates(self):
         sampler = BoundedShuffleSampler(10000, buffer_size=127, seed=3)
         sampler.set_epoch(1)
