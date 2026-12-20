@@ -38,6 +38,45 @@ test("laptop publisher writes images, manifest and attribution under laptop-inbo
   const manifest=Buffer.from(state.blobs[1].content,"base64").toString("utf8");
   assert.match(manifest,/PULSE DLSS v5 Astra/); assert.match(manifest,/image_training_batch/);
 });
+
+test("laptop publisher uploads image blobs with bounded concurrency and preserves manifest order", async () => {
+  const { state, fetchImpl } = makeGitHubMock();
+  let active = 0;
+  let maxActive = 0;
+  const delayedFetch = async (url, options = {}) => {
+    if (url.endsWith("/git/blobs") && options.method === "POST") {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise(resolve => setTimeout(resolve, 8));
+      try {
+        return await fetchImpl(url, options);
+      } finally {
+        active -= 1;
+      }
+    }
+    return fetchImpl(url, options);
+  };
+  const files = Array.from({ length: 8 }, (_, index) => {
+    const item = makeItem("images/train/scene-" + index + ".png");
+    item.file = makeImageFile("scene-" + index + ".png", Uint8Array.from([137, 80, 78, 71, index + 1]));
+    item.sha256 = index.toString(16).padStart(64, "0");
+    return item;
+  });
+  const result = await publishLaptopBatch({
+    repository: "brawlstarsssss4567-crypto/pulse-hud",
+    branch: "pulse-black-hole-foundation",
+    token: "github_pat_exampletoken123",
+    batchId: "desktop-test-parallel-001",
+    files,
+    fetchImpl: delayedFetch
+  });
+  assert.equal(result.imageCount, 8);
+  assert.ok(maxActive > 1, "several image uploads should run at the same time");
+  assert.ok(maxActive <= 4, "publisher must cap concurrent GitHub requests at four");
+  const manifest = JSON.parse(Buffer.from(state.blobs[8].content, "base64").toString("utf8"));
+  assert.deepEqual(manifest.samples.map(sample => sample.original_name), files.map(item => item.file.name));
+});
+
 test("Hugging Face provenance is written into the manifest with immutable dataset revision", async () => {
   const { state, fetchImpl } = makeGitHubMock();
   const source = {
