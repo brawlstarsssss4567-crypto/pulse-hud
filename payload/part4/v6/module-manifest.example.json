@@ -1,0 +1,36 @@
+{
+  "schema_version": "pulse.v6.model-manifest/1.0",
+  "model_id": "pulse-v6-spatial-example",
+  "version": "0.1.0-foundation",
+  "track": "spatial_sr",
+  "abi_version": "pulse.v6.frame/1",
+  "format": "onnx",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "size_bytes": 1,
+  "minimum_android_api": 26,
+  "supported_backends": [
+    "nnapi",
+    "xnnpack",
+    "cpu"
+  ],
+  "signed": false,
+  "signature": {
+    "algorithm": "ECDSA_P256_SHA256",
+    "key_id": "UNSET-NOT-FOR-DEPLOYMENT",
+    "value": "UNSIGNED-PLACEHOLDER"
+  },
+  "training": {
+    "dataset_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "recipe_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "seed": 0
+  },
+  "quality": {
+    "benchmark_protocol_id": "NOT-VALIDATED",
+    "test_content_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "unique_scenes": 0,
+    "psnr_db": 0,
+    "ssim": 0,
+    "latency_ms": 0.001,
+    "peak_memory_bytes": 1
+  }
+}

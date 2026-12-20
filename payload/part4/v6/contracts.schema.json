@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pulse.invalid/schemas/pulse-v6-model-manifest-1.0.json",
+  "title": "PULSE DLSS V6 model manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "model_id",
+    "version",
+    "track",
+    "abi_version",
+    "format",
+    "sha256",
+    "size_bytes",
+    "minimum_android_api",
+    "supported_backends",
+    "signed",
+    "signature",
+    "training",
+    "quality"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "pulse.v6.model-manifest/1.0"
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9._-]+$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "track": {
+      "enum": [
+        "spatial_sr",
+        "temporal_sr",
+        "rtx_denoise",
+        "frame_generation"
+      ]
+    },
+    "abi_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "format": {
+      "enum": [
+        "onnx"
+      ]
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "minimum_android_api": {
+      "type": "integer",
+      "minimum": 22
+    },
+    "supported_backends": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "vulkan",
+          "nnapi",
+          "xnnpack",
+          "cpu"
+        ]
+      }
+    },
+    "signed": {
+      "type": "boolean"
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "enum": [
+            "ECDSA_P256_SHA256"
+          ]
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "training": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dataset_manifest_sha256",
+        "recipe_sha256",
+        "seed"
+      ],
+      "properties": {
+        "dataset_manifest_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "recipe_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "benchmark_protocol_id",
+        "test_content_sha256",
+        "unique_scenes",
+        "psnr_db",
+        "ssim",
+        "latency_ms",
+        "peak_memory_bytes"
+      ],
+      "properties": {
+        "benchmark_protocol_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test_content_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "unique_scenes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "psnr_db": {
+          "type": "number"
+        },
+        "ssim": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "lpips": {
+          "type": "number",
+          "minimum": 0
+        },
+        "latency_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "peak_memory_bytes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

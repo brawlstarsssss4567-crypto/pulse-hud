@@ -1,0 +1,43 @@
+name: PULSE V6 foundation contracts
+
+on:
+  push:
+    branches:
+      - pulse-dlss-v6-foundation
+    paths:
+      - "payload/part4/v6/**"
+      - "docs/PULSE-DLSS-V6-FOUNDATION.md"
+      - ".github/workflows/pulse-v6-foundation-validation.yml"
+  pull_request:
+    paths:
+      - "payload/part4/v6/**"
+      - "docs/PULSE-DLSS-V6-FOUNDATION.md"
+      - ".github/workflows/pulse-v6-foundation-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-v6-foundation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: false
+      - name: Compile contracts
+        run: python -m py_compile payload/part4/v6/contracts.py payload/part4/v6/test_contracts.py
+      - name: Run CPU-only contract tests
+        working-directory: payload/part4/v6
+        run: python -m unittest -v test_contracts
+      - name: Validate JSON files
+        run: |
+          python -m json.tool payload/part4/v6/contracts.schema.json > /dev/null
+          python -m json.tool payload/part4/v6/module-manifest.example.json > /dev/null
