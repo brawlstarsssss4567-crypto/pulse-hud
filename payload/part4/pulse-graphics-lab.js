@@ -152,6 +152,19 @@
     model.append(modelLoad, modelUnload);
     grid.appendChild(model);
 
+    const rtxModel = el('section', { className: 'pulse-graphics-card', id: 'pulseGraphicsRtxDenoiser' });
+    rtxModel.append(el('h3', {}, 'PULSE RTX Neural Denoiser'),
+      el('div', { id: 'pulseGraphicsRtxDenoiserState', className: 'pulse-graphics-muted' },
+        'Проверяем отдельный подписанный RTX denoiser-пакет…'));
+    const rtxLoad = el('button', { id: 'pulseGraphicsRtxDenoiserLoad', type: 'button', className: 'pulse-graphics-action primary' }, 'Загрузить RTX Denoiser');
+    rtxLoad.addEventListener('click', loadRtxDenoiserModel);
+    const rtxUnload = el('button', { id: 'pulseGraphicsRtxDenoiserUnload', type: 'button', className: 'pulse-graphics-action' }, 'Выгрузить RTX Denoiser');
+    rtxUnload.addEventListener('click', unloadRtxDenoiserModel);
+    rtxLoad.disabled = true;
+    rtxUnload.disabled = true;
+    rtxModel.append(rtxLoad, rtxUnload);
+    grid.appendChild(rtxModel);
+
     const integration = el('section', { className: 'pulse-graphics-card' });
     integration.append(el('h3', {}, 'Статус интеграции'),
       el('div', { id: 'pulseGraphicsPipeline', className: 'pulse-graphics-muted' },
@@ -308,6 +321,81 @@
     unload.disabled = !Boolean(modelState.loaded);
   }
 
+  function renderRtxDenoiserState() {
+    const node = document.getElementById('pulseGraphicsRtxDenoiserState');
+    const load = document.getElementById('pulseGraphicsRtxDenoiserLoad');
+    const unload = document.getElementById('pulseGraphicsRtxDenoiserUnload');
+    if (!node || !load || !unload) return;
+    const state = capability && capability.rtxDenoiserModelState || {};
+    const present = state.packagePresent === true;
+    if (state.loaded) {
+      node.textContent = 'Отдельная RTX Neural модель проверена и загружена через ' +
+        (state.provider || 'неизвестный provider') +
+        '. ABI: 10×64×64 HDR/depth/normals/albedo → RGB 64×64. Модель остаётся исследовательской; production и игровой renderer не активированы.';
+    } else if (state.state === 'MODEL_PACKAGE_REJECTED') {
+      node.textContent = 'RTX пакет отклонён: не прошли pin ключа, ECDSA подпись, SHA-256 или ABI. Запуск запрещён.';
+    } else if (state.state === 'THERMAL_GUARD_BLOCKED') {
+      node.textContent = 'Загрузка RTX модели заблокирована Thermal Guard. Дайте устройству остыть и повторите попытку.';
+    } else if (state.state === 'MEMORY_BUDGET_EXCEEDED') {
+      node.textContent = 'Свободной памяти недостаточно для безопасной загрузки RTX модели.';
+    } else if (state.state === 'MODEL_LOAD_FAILED' || state.state === 'NO_COMPATIBLE_INFERENCE_PROVIDER') {
+      node.textContent = 'RTX пакет найден, но inference session не запущена: ' + (state.reason || state.state) + '.';
+    } else if (present) {
+      node.textContent = 'RTX пакет найден. Перед загрузкой будут проверены владелец ключа, ECDSA подпись, SHA-256, 10-канальный ABI и исследовательские метрики.';
+    } else {
+      node.textContent = 'Подписанные RTX веса пока не добавлены. Пространственная x2 модель не используется как подмена RTX denoiser.';
+    }
+    load.disabled = !present || Boolean(state.loaded);
+    unload.disabled = !Boolean(state.loaded);
+  }
+
+  async function loadRtxDenoiserModel() {
+    const bridge = window.PulseGraphicsNative;
+    if (!bridge || typeof bridge.loadRtxDenoiserModel !== 'function') {
+      setStatus('Нативная загрузка RTX Denoiser недоступна в этой сборке.', true);
+      return;
+    }
+    const button = document.getElementById('pulseGraphicsRtxDenoiserLoad');
+    if (button) button.disabled = true;
+    setStatus('Проверяем отдельный RTX пакет и открываем ONNX inference session…');
+    try {
+      const result = await bridge.loadRtxDenoiserModel();
+      capability.rtxDenoiserModelState = await bridge.getRtxDenoiserModelState();
+      capability.rtxDenoiserModelLoaded = capability.rtxDenoiserModelState.loaded === true;
+      if (result && result.loaded) {
+        setStatus('RTX Neural Denoiser загружен через ' + result.provider +
+          '. Это подтверждает работу модели на одном tile ABI, но не подключение игрового renderer или аппаратного ray tracing.');
+      } else {
+        setStatus('RTX Denoiser не загружен: ' + (result && result.state || 'ошибка') +
+          (result && result.reason ? ' (' + result.reason + ')' : ''), true);
+      }
+    } catch (error) {
+      setStatus('Ошибка загрузки RTX Denoiser: ' + (error && error.message || 'неизвестная ошибка'), true);
+    }
+    renderRtxDenoiserState();
+    renderDevice();
+    updateFeatureStatuses();
+  }
+
+  async function unloadRtxDenoiserModel() {
+    const bridge = window.PulseGraphicsNative;
+    if (!bridge || typeof bridge.unloadRtxDenoiserModel !== 'function') {
+      setStatus('Нативная выгрузка RTX Denoiser недоступна в этой сборке.', true);
+      return;
+    }
+    try {
+      await bridge.unloadRtxDenoiserModel();
+      capability.rtxDenoiserModelState = await bridge.getRtxDenoiserModelState();
+      capability.rtxDenoiserModelLoaded = capability.rtxDenoiserModelState.loaded === true;
+      renderRtxDenoiserState();
+      renderDevice();
+      updateFeatureStatuses();
+      setStatus('RTX Denoiser выгружен; ONNX inference session закрыта.');
+    } catch (error) {
+      setStatus('Не удалось выгрузить RTX Denoiser: ' + (error && error.message || 'ошибка'), true);
+    }
+  }
+
   async function loadModel() {
     const bridge = window.PulseGraphicsNative;
     if (!bridge || typeof bridge.loadModel !== 'function') {
@@ -389,12 +477,17 @@
         capability.modelState = await bridge.getModelState();
         capability.spatialModelLoaded = capability.modelState.loaded === true;
       }
+      if (bridge && typeof bridge.getRtxDenoiserModelState === 'function') {
+        capability.rtxDenoiserModelState = await bridge.getRtxDenoiserModelState();
+        capability.rtxDenoiserModelLoaded = capability.rtxDenoiserModelState.loaded === true;
+      }
     } catch (error) {
       setStatus('Нативная диагностика недоступна: ' + (error && error.message ? error.message : 'ошибка моста') +
         '. Показаны только возможности WebView; данные не подменяются.', true);
     }
     renderDevice();
     renderModelState();
+    renderRtxDenoiserState();
     updateFeatureStatuses();
     syncControls();
     const connected = Boolean(capability.rendererIntegrated);
