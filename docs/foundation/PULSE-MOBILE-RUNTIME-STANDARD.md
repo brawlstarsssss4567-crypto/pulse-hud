@@ -54,7 +54,7 @@ Ray-query evidence is intentionally stricter:
 - `features_verified` is emitted only when buffer device address, acceleration structures and ray query feature bits all report true;
 - extension presence alone remains `extensions_present`.
 
-This probe does **not** create a logical device, allocate resources, submit compute work, build an acceleration structure, render a frame or run an inference model. It proves device/queue capability discovery only. The next runtime gate is a minimal command-buffer submission and then an owned renderer integration test. Older devices or failed loaders keep a typed unavailable/not-run state; the host renderer remains unaffected.
+This probe does **not** allocate graphics resources, submit a compute shader, build an acceleration structure, render a frame or run an inference model. A successful empty-command submission proves only that the selected logical device and compute queue accepted a minimal command buffer and completed its fence. It is not proof of shader execution or renderer readiness. The next runtime gate is a minimal command-buffer submission and then an owned renderer integration test. Older devices or failed loaders keep a typed unavailable/not-run state; the host renderer remains unaffected.
 
 ## 4. Provider capability matrix
 
