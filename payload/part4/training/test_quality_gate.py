@@ -81,6 +81,43 @@ class QualityGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "LUCID_TILE"):
             assess_quality_gate(self.metrics(), "a" * 64, training)
 
+    def streaming_training(self):
+        training = self.training()
+        training.update({
+            "train_images_audited": MIN_TRAIN_IMAGES,
+            "train_source_images_used": MIN_TRAIN_IMAGES,
+            "train_images_used": MIN_TRAIN_IMAGES,
+            "train_sample_unit": "SOURCE_IMAGE_RANDOM_PATCH",
+            "dataset_provenance": "SQLite streaming corpus; per-image rights and source IDs verified.",
+            "streaming_index_schema": 1,
+            "index_fingerprint": "c" * 64,
+            "train_license_counts": {"CC0-1.0": MIN_TRAIN_IMAGES},
+            "source_group_split_verified": True,
+        })
+        return training
+
+    def test_accepts_audited_streaming_training_contract_at_the_same_scale_gate(self):
+        result = assess_quality_gate(self.metrics(), "a" * 64, self.streaming_training())
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["training_source_type"], "streaming")
+        self.assertEqual(result["train_images"], MIN_TRAIN_IMAGES)
+
+    def test_virtual_crops_do_not_inflate_unique_source_image_gate(self):
+        training = self.streaming_training()
+        training["train_images_audited"] = 1000
+        training["train_source_images_used"] = 1000
+        training["train_images_used"] = MIN_TRAIN_IMAGES
+        training["train_corpus_images_audited"] = 1000
+        result = assess_quality_gate(self.metrics(), "a" * 64, training)
+        self.assertEqual(result["status"], "INSUFFICIENT_TRAINING_SCALE")
+        self.assertEqual(result["train_images"], 1000)
+
+    def test_rejects_unapproved_streaming_license(self):
+        training = self.streaming_training()
+        training["train_license_counts"] = {"UNKNOWN-LICENSE": MIN_TRAIN_IMAGES}
+        with self.assertRaisesRegex(ValueError, "Unapproved streaming training license"):
+            assess_quality_gate(self.metrics(), "a" * 64, training)
+
     def test_rejects_missing_dataset_audit_digest(self):
         training = self.training()
         training["dataset_audit_sha256"] = "not-a-hash"
