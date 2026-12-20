@@ -3,9 +3,6 @@ import { mountHuggingFaceIntake } from "./pulse-huggingface-intake.mjs";
 
 const REPOSITORY = "brawlstarsssss4567-crypto/pulse-hud";
 const BRANCH = "pulse-black-hole-foundation";
-const MAX_FILES = 32;
-const MAX_FILE_BYTES = 8 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 48 * 1024 * 1024;
 const ALLOWED = new Set(["png", "jpg", "jpeg", "webp", "bmp"]);
 const $ = id => document.getElementById(id);
 
@@ -16,7 +13,7 @@ const state = {
   duplicates: 0,
   busy: false,
   automationBusy: false,
-  platform: "desktop"
+  platform: DEVICE_INFO.platform
 };
 
 function detectDesktop() {
@@ -26,8 +23,16 @@ function detectDesktop() {
     /Android|iPhone|iPad|iPod|Mobile|Tablet|Windows Phone/i.test(ua) ||
     (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
   const desktop = /Windows|Win32|Macintosh|MacIntel|Linux|X11|CrOS|Chrome OS/i.test(platform + " " + ua);
-  return { ok: !mobile && desktop, platform: String(platform).slice(0, 80), userAgent: ua };
+  return { ok: !mobile && desktop, mobile, platform: String(platform).slice(0, 80), userAgent: ua };
 }
+
+const DEVICE_INFO = detectDesktop();
+const MOBILE_MODE = !DEVICE_INFO.ok;
+const MAX_FILES = MOBILE_MODE ? 8 : 32;
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_TOTAL_BYTES = MOBILE_MODE ? 16 * 1024 * 1024 : 48 * 1024 * 1024;
+const VALIDATION_CONCURRENCY = MOBILE_MODE ? 1 : 3;
+const MAX_PIXELS = 40_000_000;
 
 function browserName(ua) {
   if (/Edg\//.test(ua)) return "Edge";
@@ -62,7 +67,7 @@ function updateButtons() {
   $("publishBtn").disabled = locked || state.files.length === 0 || !$("githubToken").value.trim();
   $("clearQueueBtn").disabled = locked || state.files.length === 0;
   $("pickFilesBtn").disabled = locked;
-  $("pickFolderBtn").disabled = locked;
+  $("pickFolderBtn").disabled = locked || MOBILE_MODE;
   $("githubToken").disabled = locked;
   $("clearTokenBtn").disabled = locked;
 }
@@ -91,6 +96,10 @@ function renderFiles() {
     const image = document.createElement("img");
     image.className = "thumb";
     image.alt = "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.width = 45;
+    image.height = 45;
     image.src = item.previewUrl;
     const info = document.createElement("div");
     info.className = "file-info";
@@ -153,20 +162,23 @@ async function inspectFile(file) {
   if (!ALLOWED.has(extension)) throw new Error("Формат не поддерживается: " + file.name);
   if (file.size <= 0) throw new Error("Файл пустой: " + file.name);
   if (file.size > MAX_FILE_BYTES) throw new Error("Файл больше 8 MiB: " + file.name);
-  if (state.totalBytes + file.size > MAX_TOTAL_BYTES) throw new Error("Партия превысит 48 MiB: " + file.name);
-  if (state.files.length >= MAX_FILES) throw new Error("В партии максимум 32 изображения.");
 
   let bitmap;
+  let width;
+  let height;
   try {
     bitmap = await createImageBitmap(file);
+    width = bitmap.width;
+    height = bitmap.height;
   } catch (_) {
     throw new Error("Изображение повреждено или не читается: " + file.name);
+  } finally {
+    if (bitmap && typeof bitmap.close === "function") bitmap.close();
   }
-  const width = bitmap.width;
-  const height = bitmap.height;
-  bitmap.close();
   if (width < 128 || height < 128) throw new Error("Слишком маленькое изображение (минимум 128×128): " + file.name);
-  if (width > 16384 || height > 16384) throw new Error("Слишком большое разрешение: " + file.name);
+  if (width > 16384 || height > 16384 || width * height > MAX_PIXELS) {
+    throw new Error("Слишком большое разрешение (максимум 40 Мп): " + file.name);
+  }
   if (!crypto.subtle || typeof crypto.subtle.digest !== "function") {
     throw new Error("Для проверки SHA-256 нужен современный браузер с HTTPS.");
   }
@@ -174,59 +186,98 @@ async function inspectFile(file) {
   const bytes = await file.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const sha256 = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
-  if (state.hashes.has(sha256)) {
-    state.duplicates++;
-    return null;
-  }
-  return {
-    file,
-    width,
-    height,
-    sha256,
-    path: makeRepositoryPath(file, sha256),
-    previewUrl: URL.createObjectURL(file)
-  };
+  return { file, width, height, sha256, path: makeRepositoryPath(file, sha256) };
 }
-
 async function addFiles(fileList, sourceProvider = { provider: "local", intake: "user_selected_local_files" }) {
-  if (state.busy) return;
-  const files = Array.from(fileList || []);
-  if (!files.length) return;
+  if (state.busy) return 0;
+  const incoming = Array.from(fileList || []);
+  if (!incoming.length) return 0;
+
   state.busy = true;
   updateButtons();
   let accepted = 0;
   let skipped = 0;
   const issues = [];
-  setStatus("scanStatus", "Проверяю изображения и считаю SHA-256…");
+  const candidates = [];
+  let reservedBytes = state.totalBytes;
+  const remainingSlots = MAX_FILES - state.files.length;
+
+  for (const file of incoming) {
+    if (candidates.length >= remainingSlots) {
+      if (issues.length < 5) issues.push("Достигнут лимит в " + MAX_FILES + " файлов для этого устройства.");
+      skipped += 1;
+      continue;
+    }
+    const extension = String(file.name || "").split(".").pop().toLowerCase();
+    if (!ALLOWED.has(extension) || file.size <= 0 || file.size > MAX_FILE_BYTES) {
+      skipped += 1;
+      if (issues.length < 5) issues.push(!ALLOWED.has(extension)
+        ? "Формат не поддерживается: " + file.name
+        : file.size <= 0 ? "Файл пустой: " + file.name : "Файл больше 8 MiB: " + file.name);
+      continue;
+    }
+    if (reservedBytes + file.size > MAX_TOTAL_BYTES) {
+      skipped += 1;
+      if (issues.length < 5) issues.push("Партия превысит лимит " + formatBytes(MAX_TOTAL_BYTES) + ": " + file.name);
+      continue;
+    }
+    candidates.push(file);
+    reservedBytes += file.size;
+  }
+
+  setStatus("scanStatus", candidates.length
+    ? "Проверяю изображения параллельно: 0 / " + candidates.length + "…"
+    : "Нет файлов, подходящих под ограничения этого устройства.", candidates.length ? "" : "warn");
+
   try {
-    for (const file of files) {
-      if (state.files.length >= MAX_FILES) {
-        issues.push("Достигнут лимит в 32 файла.");
-        break;
-      }
-      try {
-        const item = await inspectFile(file);
-        if (!item) {
-          skipped++;
-          continue;
+    const inspected = new Array(candidates.length);
+    let cursor = 0;
+    let completed = 0;
+    const worker = async () => {
+      while (cursor < candidates.length) {
+        const index = cursor++;
+        try {
+          inspected[index] = await inspectFile(candidates[index]);
+        } catch (error) {
+          inspected[index] = { error: error && error.message ? error.message : "Не удалось проверить файл." };
         }
-        item.source = typeof sourceProvider === "function" ? sourceProvider(file) : sourceProvider;
-        state.files.push(item);
-        state.hashes.add(item.sha256);
-        state.totalBytes += file.size;
-        accepted++;
-        renderFiles();
-      } catch (error) {
-        skipped++;
-        if (issues.length < 5) issues.push(error.message);
+        completed += 1;
+        setStatus("scanStatus", "Проверка изображений: " + completed + " / " + candidates.length + "…");
       }
+    };
+    const workerCount = Math.min(VALIDATION_CONCURRENCY, candidates.length);
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+    for (let index = 0; index < inspected.length; index += 1) {
+      const item = inspected[index];
+      if (!item || item.error) {
+        skipped += 1;
+        if (issues.length < 5) issues.push(item && item.error ? item.error : "Не удалось проверить файл.");
+        continue;
+      }
+      if (state.hashes.has(item.sha256)) {
+        state.duplicates += 1;
+        skipped += 1;
+        continue;
+      }
+      item.source = typeof sourceProvider === "function" ? sourceProvider(item.file) : sourceProvider;
+      item.previewUrl = URL.createObjectURL(item.file);
+      state.files.push(item);
+      state.hashes.add(item.sha256);
+      state.totalBytes += item.file.size;
+      accepted += 1;
     }
+
     if (accepted) {
-      setStatus("scanStatus", "Готово: добавлено " + accepted + ", пропущено " + skipped + ". Набор проверен локально.", "good");
+      setStatus("scanStatus", "Готово: добавлено " + accepted + ", пропущено " + skipped +
+        ". SHA-256 и размеры проверены.", issues.length ? "warn" : "good");
     } else if (skipped) {
-      setStatus("scanStatus", "Подходящих новых изображений нет. " + (issues[0] || "Повторяющиеся изображения пропущены автоматически."), "warn");
+      setStatus("scanStatus", "Новых подходящих изображений нет. " +
+        (issues[0] || "Повторяющиеся изображения пропущены автоматически."), "warn");
     }
-    if (issues.length) setStatus("scanStatus", "Добавлено " + accepted + ", пропущено " + skipped + ". " + issues.join(" "), accepted ? "warn" : "error");
+    if (issues.length) {
+      setStatus("scanStatus", "Добавлено " + accepted + ", пропущено " + skipped + ". " + issues.join(" "), accepted ? "warn" : "error");
+    }
   } finally {
     state.busy = false;
     renderFiles();
@@ -300,18 +351,21 @@ async function publish() {
 }
 
 function initialize() {
-  const device = detectDesktop();
-  const ua = navigator.userAgent || "";
+  const device = DEVICE_INFO;
   state.platform = device.platform;
   if (!device.ok) {
-    $("appRoot").classList.add("hidden");
-    $("deviceBlocked").classList.remove("hidden");
-    $("deviceBadge").textContent = "НУЖЕН НОУТБУК";
-    $("deviceDot").classList.add("bad");
-    return;
+    $("deviceNotice").classList.remove("hidden");
+    $("deviceNoticeTitle").textContent = device.mobile ? "Мобильный режим включён" : "Включён компактный режим";
+    $("deviceNoticeText").textContent = "Автосбор из Hugging Face и отправка в GitHub доступны. Для стабильной работы партия ограничена " +
+      MAX_FILES + " файлами и " + formatBytes(MAX_TOTAL_BYTES) + ". Выбор целой папки доступен на компьютере.";
+    $("deviceBadge").textContent = device.mobile ? "МОБИЛЬНЫЙ РЕЖИМ" : "КОМПАКТНЫЙ РЕЖИМ";
+    $("deviceDot").classList.add("good");
+    $("pickFolderBtn").classList.add("hidden");
+    $("fileCountLimitLabel").textContent = "до " + MAX_FILES + " файлов за раз";
+  } else {
+    $("deviceBadge").textContent = "DESKTOP / LAPTOP";
+    $("deviceDot").classList.add("good");
   }
-  $("deviceBadge").textContent = "DESKTOP / LAPTOP";
-  $("deviceDot").classList.add("good");
 
   $("pickFilesBtn").addEventListener("click", () => $("fileInput").click());
   $("pickFolderBtn").addEventListener("click", () => $("folderInput").click());
@@ -354,7 +408,7 @@ function initialize() {
   window.addEventListener("beforeunload", () => {
     for (const item of state.files) URL.revokeObjectURL(item.previewUrl);
   });
-  setStatus("scanStatus", "Настольный браузер подтверждён. Выбери изображения или папку с ноутбука.", "good");
+  setStatus("scanStatus", MOBILE_MODE ? "Компактный режим: выбери отдельные изображения или запусти сбор из Hugging Face." : "Компьютерный режим: выбери изображения или папку с ноутбука.", "good");
   updateButtons();
 }
 
