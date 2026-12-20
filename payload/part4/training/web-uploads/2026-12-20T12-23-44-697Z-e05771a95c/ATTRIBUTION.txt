@@ -1,0 +1,6 @@
+PULSE Recursive Learning v4 — train-only dataset sample
+Dataset: Phips/lucid-cc0-v2
+Revision: b074d1c83ce156ea4cfac762a1090d02c9b52545
+License: cc0-1.0
+This is a selected training sample, not a full audited dataset.
+Validation and test data must remain independent.
