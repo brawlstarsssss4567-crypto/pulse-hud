@@ -47,5 +47,6 @@ jobs:
           node --check payload/part4/training/cloud-trainer/pulse-webdataset-core.mjs
           node --check payload/part4/training/cloud-trainer/pulse-webdataset-loader.mjs
           node --check payload/part4/training/cloud-trainer/pulse-cloud-trainer-v2.mjs
+          node --check payload/part4/training/cloud-trainer/pulse-github-publisher.mjs
       - name: Run cloud trainer tests
         run: node --test payload/part4/training/cloud-trainer/test-cloud-trainer.mjs
