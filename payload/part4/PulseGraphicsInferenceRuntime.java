@@ -15,6 +15,9 @@ import java.security.*;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 
 /** ONNX Runtime Android provider probe and signed PULSE x2 model runner. */
 public final class PulseGraphicsInferenceRuntime {
@@ -212,6 +215,32 @@ public final class PulseGraphicsInferenceRuntime {
         }
     }
 
+    private static Map<String, Long> readLicenseCounts(JSONObject manifest, String field) {
+        JSONObject counts = manifest.optJSONObject(field);
+        if (counts == null) return Collections.emptyMap();
+        Map<String, Long> result = new HashMap<>();
+        Iterator<String> keys = counts.keys();
+        while (keys.hasNext()) {
+            String license = keys.next();
+            Object value = counts.opt(license);
+            if (!(value instanceof Number)) return Collections.emptyMap();
+            result.put(license, ((Number) value).longValue());
+        }
+        return result;
+    }
+
+    private static boolean hasSupportedTrainingManifest(JSONObject manifest) {
+        return PulseModelManifestContract.isValidTrainingContract(
+            manifest.optString("trainingSampleUnit", ""),
+            manifest.optBoolean("trainingSourceSplitVerified", false),
+            manifest.optString("trainingCorpusFingerprint", ""),
+            manifest.optLong("trainingIndexedTilesUsed", 0L),
+            manifest.optLong("trainingOriginalSourceGroupsUsed", 0L),
+            readLicenseCounts(manifest, "trainingDataLicenseAudit"),
+            readLicenseCounts(manifest, "validationDataLicenseAudit")
+        );
+    }
+
     private static File verifyAndStage(Context context) throws Exception {
         byte[] manifestBytes;
         byte[] signatureBytes;
@@ -241,7 +270,9 @@ public final class PulseGraphicsInferenceRuntime {
             || m.optInt("outputHeight",-1)!=HIGH || !"fp32".equals(m.optString("precision",""))
             || !m.optString("sha256","").matches("[a-fA-F0-9]{64}")
             || !"PASS".equals(m.optString("qualityGate",""))
-            || !"LUCID_TILE".equals(m.optString("trainingSampleUnit",""))
+            || !PulseModelManifestContract.isSupportedArchitecture(
+                m.optString("modelArchitecture",""), m.optInt("modelArchitectureVersion",-1))
+            || !hasSupportedTrainingManifest(m)
             || !"PULSE_ANDROID_X2_TILE_64X64".equals(m.optString("benchmarkInferenceAbi",""))
             || m.optInt("benchmarkTileSize",-1)!=64
             || !m.optString("datasetAuditSha256","").matches("[a-fA-F0-9]{64}")

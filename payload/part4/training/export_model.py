@@ -201,6 +201,7 @@ def main() -> None:
         "trainingFilesUsed": training["train_images_used"],
         "trainingSampleUnit": training["train_sample_unit"],
         "trainingDataLicenseAudit": training.get("train_license_counts", {}),
+        "validationDataLicenseAudit": audit.get("validation_license_counts", training.get("validation_license_counts", {})),
         "trainingSourceSplitVerified": training.get("source_group_split_verified", False),
         "trainingCorpusFingerprint": training.get("index_fingerprint", ""),
         "trainingIndexedTilesUsed": training.get("train_index_tiles_used", training.get("train_images_used", 0)),

@@ -12,6 +12,7 @@ The opt-in `train_pulse_sr.py --astra` mode retains the v4-compatible spatial gr
 - `astra_spatial_model.py` is the new single-frame x2 v5 backbone used by the temporal model; it retains bicubic identity at initialization and the same RGB x2 tensor ABI.
 - `train_astra_spatial.py` is the standalone still-image v5 trainer for the audited image/SQLite SR corpus; `evaluate_astra_spatial.py` evaluates its checkpoint through the same 64x64 Android x2 tile ABI.
 - `export_model.py` now selects the v4 or v5 spatial architecture from training metadata, applies the shared independent quality gate, exports ONNX and checks ONNX Runtime CPU parity.
+- Android accepts the SQLite `SOURCE_IMAGE_RANDOM_PATCH` sample unit only when the signed manifest carries a valid corpus fingerprint, split-exclusive source groups, >=1M indexed tiles/source groups, and approved train/validation licence counts.
 - [Astra temporal data format, manifest example and training commands](ASTRA_TEMPORAL_DATASET.md)
 - Experimental temporal model: `astra_temporal_model.py` (current/previous LR frames, backward motion, confidence and depth/normal/albedo guides; no production weights or runtime integration yet).
 - Enable it with `--astra` on `train_pulse_sr.py`.
