@@ -8,6 +8,8 @@ on:
       - "examples/foundation/**"
       - "scripts/validate_pulse_foundation.py"
       - ".github/workflows/pulse-foundation-contracts.yml"
+      - "payload/part4/PulseGraphicsRuntimeCapabilityReport.java"
+      - "payload/part4/apply-part4.mjs"
   pull_request:
     branches: [pulse-nextgen-foundation]
     paths:
@@ -34,5 +36,15 @@ jobs:
           python-version: "3.11"
       - name: Install JSON Schema validator
         run: python -m pip install --disable-pip-version-check "jsonschema>=4.23,<5"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Validate Part 4 bridge patch wiring
+        run: |
+          node --check payload/part4/apply-part4.mjs
+          grep -q "PulseGraphicsRuntimeCapabilityReport.java" payload/part4/apply-part4.mjs
+          grep -q "getGraphicsCapabilityReport(PluginCall call)" payload/part4/apply-part4.mjs
+          grep -q "getCapabilityReport: () => native.getGraphicsCapabilityReport()" payload/part4/apply-part4.mjs
       - name: Validate foundation contracts
         run: python scripts/validate_pulse_foundation.py
