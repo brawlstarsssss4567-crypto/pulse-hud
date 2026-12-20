@@ -56,7 +56,17 @@ function classify(text){
 }
 function observeStatus(id,title){
   const node=$(id);if(!node)return;
-  const read=()=>{const value=(node.textContent||"").trim();if(!value||lastMessages.get(id)===value)return;lastMessages.set(id,value);addLog(title+": "+value,classify(value));};
+  let scheduled=false;
+  const read=()=>{
+    if(scheduled)return;
+    scheduled=true;
+    setTimeout(()=>{
+      scheduled=false;
+      const value=(node.textContent||"").trim();
+      if(!value||lastMessages.get(id)===value)return;
+      lastMessages.set(id,value);addLog(title+": "+value,classify(value));
+    },140);
+  };
   read();new MutationObserver(read).observe(node,{childList:true,characterData:true,subtree:true});
 }
 function setHealth(prefix,value,detail,state){
