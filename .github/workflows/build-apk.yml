@@ -225,6 +225,25 @@ jobs:
           grep -q 'pulseGraphicsOpen' pulsehud_work/www/js/graphics/pulse-graphics-lab.js
           test -f pulsehud_work/tests/graphics-engine.test.mjs
           test -f pulsehud_work/graphics-sdk/v1/include/pulse_graphics.h\n          test -f pulsehud_work/native/android/PulseRtxDenoiserRuntime.java\n          grep -q 'loadRtxDenoiserModel(PluginCall call)' pulsehud_work/native/android/PulseTelemetryPlugin.java
+          grep -q 'loadRtxDenoiserModel: () => native.loadRtxDenoiserModel()' pulsehud_work/www/js/native-controls.js
+
+
+      - name: Pin owner-trusted RTX Neural model key when a signed package is bundled
+        if: ${{ hashFiles('payload/part4/models/rtx-neural/model.onnx') != '' }}
+        shell: bash
+        env:
+          PULSE_RTX_MODEL_PUBLIC_KEY_SHA256: ${{ vars.PULSE_RTX_MODEL_PUBLIC_KEY_SHA256 }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$PULSE_RTX_MODEL_PUBLIC_KEY_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::Set PULSE_RTX_MODEL_PUBLIC_KEY_SHA256 to the SHA-256 fingerprint of the owner-held RTX P-256 public key."
+            exit 1
+          fi
+          test -s pulsehud_work/native/android/assets/pulse-models/rtx-neural/model.onnx
+          test -s pulsehud_work/native/android/assets/pulse-models/rtx-neural/manifest.json
+          python3 payload/part4/training/pin_rtx_model_key.py \
+            pulsehud_work/native/android/PulseRtxDenoiserRuntime.java \
+            "$PULSE_RTX_MODEL_PUBLIC_KEY_SHA256"
 
       - name: Apply Part 5 — What's New and PULSE AI Lab
         shell: bash
@@ -361,10 +380,12 @@ jobs:
             pulsehud_work/native/android/PulseUsageEventState.java \
             pulsehud_work/native/android/PulseGraphicsEngine.java \
             pulsehud_work/native/android/PulseModelManifestContract.java \
+            payload/part4/PulseRtxDenoiserContract.java \
             payload/part3/PulseGamingEngineTest.java \
             payload/part3/PulseUsageEventStateTest.java \
             payload/part4/PulseGraphicsEngineTest.java \
-            payload/part4/PulseModelManifestContractTest.java
+            payload/part4/PulseModelManifestContractTest.java \
+            payload/part4/PulseRtxDenoiserContractTest.java
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseGamingEngineTest
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseUsageEventStateTest
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseGraphicsEngineTest
