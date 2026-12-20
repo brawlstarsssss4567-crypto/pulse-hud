@@ -38,7 +38,7 @@ class TemporalVideoPreparationTests(unittest.TestCase):
         self.assertLessEqual(float(confidence.max()), 1.0)
 
     def test_unlicensed_training_source_is_rejected(self) -> None:
-        with self.assertRaisesRegex(ValueError, "rights-cleared"):
+        with self.assertRaisesRegex(ValueError, "explicitly training-"):
             MODULE.build_source(
                 Path("missing.mp4"), Path("unused"), source_id="test-source",
                 split="train", source_url="https://example.org/source",
