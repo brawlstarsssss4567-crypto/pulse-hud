@@ -5,8 +5,8 @@ const MAX_TRAINING_BATCH_BYTES = 30 * 1024 * 1024;
 const MAX_TRAINING_IMAGES = 32;
 
 export function normalizeGitHubToken(value) {
-  if (typeof value !== "string") {
-    throw new TypeError("Вставь GitHub Fine-grained token.");
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error("Add a GitHub Fine-grained token with Contents: Read and write.");
   }
   const token = Array.from(value).filter(character => {
     const code = character.codePointAt(0);
