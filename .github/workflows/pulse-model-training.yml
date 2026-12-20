@@ -403,8 +403,8 @@ jobs:
             --num-workers 0 \
             --device cpu \
             --no-gradient-checkpointing \
-            --max-train-images 8 \
-            --max-validation-images 8 \
+            --max-train-images "$MAX_TRAIN_IMAGES" \
+            --max-validation-images 0 \
             --dataset-provenance "$DATA_PROVENANCE"
           python payload/part4/training/evaluate_astra_spatial.py \
             --checkpoint "$ASTRA_OUTPUT/best.pt" \
