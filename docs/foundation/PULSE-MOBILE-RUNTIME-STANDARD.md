@@ -1,6 +1,6 @@
 # PULSE Mobile Runtime and Integration Standard
 
-**Status:** normative target architecture; the Android capability report and first-stage JNI Vulkan loader/device/queue probe exist on the foundation branch. Native renderer dispatch, command submission and physical-device validation remain future engineering work.
+**Status:** normative target architecture; the foundation branch contains a JNI Vulkan loader/device/queue probe and a deterministic vector-add compute-shader smoke test with CPU readback parity. Physical-device execution, renderer integration and sustained performance/thermal validation remain pending.
 
 ## 1. Runtime priorities
 
@@ -46,7 +46,9 @@ Never infer a feature from the Android API level alone. Query the actual physica
 
 ## 3.1 Native Vulkan capability probe
 
-The Part 4 Android bridge now includes an optional JNI probe built with Android NDK r27c. See [the Vulkan probe implementation notes](../../payload/part4/vulkan/README.md) and [ADR-0001](ADR-0001-NATIVE-VULKAN-PROBE.md). It dynamically loads the system Vulkan loader so the library can still be packaged on the legacy Android API 22 baseline without a hard link to `libvulkan.so`. On API 24+ devices where the loader is present, it creates a Vulkan instance, enumerates physical devices, reads their API versions, and inspects queue families for a queue with the compute capability bit.
+The Part 4 Android bridge includes an optional JNI probe built with Android NDK r27c. See [the Vulkan compute implementation notes](../../payload/part4/vulkan/README.md), [the compute execution contract](PULSE-COMPUTE-EXECUTION-CONTRACT.md) and [ADR-0001](ADR-0001-NATIVE-VULKAN-PROBE.md). It dynamically loads the system Vulkan loader so the library can still be packaged on the legacy Android API 22 baseline without a hard link to `libvulkan.so`. On API 24+ devices where the loader is present, it creates a Vulkan instance, enumerates physical devices and selects one with a compute-capable queue.
+
+The native build compiles a minimal GLSL vector-add kernel with the NDK's `glslc`, validates the SPIR-V module and embeds it into the shared library. When invoked on a compatible device, the probe creates a storage buffer and compute pipeline, dispatches four 64-thread workgroups, synchronizes host/GPU access, waits on a fence and compares all 256 output elements against the CPU reference. The report marks `computeReadbackVerified` only after every element matches exactly.
 
 Ray-query evidence is intentionally stricter:
 - extension names for ray query, acceleration structures, deferred host operations and buffer device address are checked independently;
@@ -54,7 +56,7 @@ Ray-query evidence is intentionally stricter:
 - `features_verified` is emitted only when buffer device address, acceleration structures and ray query feature bits all report true;
 - extension presence alone remains `extensions_present`.
 
-This probe does **not** allocate graphics resources, submit a compute shader, build an acceleration structure, render a frame or run an inference model. A successful empty-command submission proves only that the selected logical device and compute queue accepted a minimal command buffer and completed its fence. It is not proof of shader execution or renderer readiness. The next runtime gate is a minimal command-buffer submission and then an owned renderer integration test. Older devices or failed loaders keep a typed unavailable/not-run state; the host renderer remains unaffected.
+This smoke test proves only that one small integer compute shader can execute and pass CPU readback on the tested device. It is not proof of image processing, tensor operators, DLSS/RTX inference, rendering, presentation, performance, power or thermal behavior. CI currently compiles the JNI library and shader for three Android ABIs and compiles the Java bridge; physical-device execution remains a separate release gate. Older devices or failed loaders keep a typed unavailable/not-run state; the host renderer remains unaffected.
 
 ## 4. Provider capability matrix
 
