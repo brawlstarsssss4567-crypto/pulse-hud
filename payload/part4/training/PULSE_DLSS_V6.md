@@ -7,7 +7,7 @@ V6 is a separately versioned spatial x2 research candidate. V5 Astra remains unc
 - Adaptive local and dilated depthwise 3×3 paths with per-image softmax selection.
 - Four-scale evidence fusion: native, half, quarter and global context.
 - Confidence-gated high-resolution residual over a bicubic skip; zero-initialized detail head exactly preserves bicubic output before training.
-- Compact default research capacity: 32 channels and 6 adaptive blocks.
+- Capacity-retuned research configuration: 40 channels and 8 adaptive blocks (about 170k trainable parameters; still below the 200k model-budget test). The initial 32×6 pilot trailed V5 by 0.051 dB PSNR and 0.000893 mean SSIM on 136 identical scenes, so 40×8 is an explicit follow-up experiment rather than a claimed quality improvement.
 
 The existing Android x2 tensor contract remains NCHW RGB 64×64 to RGB 128×128.
 
