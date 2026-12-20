@@ -42,8 +42,18 @@ public final class PulseModelManifestContract {
             || originalSourceGroups < 1_000_000L) {
             return false;
         }
+        if (LUCID_SOURCE_PHOTO.equals(sampleUnit)) {
+            return hasOnlyCc0License(trainingLicenseCounts)
+                && hasOnlyCc0License(validationLicenseCounts);
+        }
         return hasApprovedLicenses(trainingLicenseCounts)
             && hasApprovedLicenses(validationLicenseCounts);
+    }
+
+    private static boolean hasOnlyCc0License(Map<String, Long> counts) {
+        if (counts == null || counts.size() != 1) return false;
+        Long count = counts.get("CC0-1.0");
+        return count != null && count > 0L;
     }
 
     private static boolean hasApprovedLicenses(Map<String, Long> counts) {
