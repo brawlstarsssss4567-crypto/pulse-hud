@@ -55,6 +55,8 @@ jobs:
           python -m py_compile payload/part4/training/neural_denoiser.py
       - name: Validate versioned contracts and V6 architecture
         working-directory: payload/part4/v6
+        env:
+          PYTHONPATH: .:../training
         run: |
           python -m json.tool contracts.schema.json > /dev/null
           python -m json.tool architecture-manifest.json > /dev/null
