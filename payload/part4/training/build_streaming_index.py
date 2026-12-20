@@ -78,14 +78,21 @@ def build_index(
             connection.close()
             raise RuntimeError("Cannot append to an unsupported streaming index schema.")
         parent_fingerprint = existing.get("index_fingerprint", "")
-        if not parent_fingerprint:
+        # An empty fingerprint means the very first build was interrupted.
+        # The source_files table below makes a repeat of the same JSONL idempotent.
+        if not connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='source_files'"
+        ).fetchone():
             connection.close()
-            raise RuntimeError("Existing streaming index has no fingerprint; rebuild it before append.")
+            raise RuntimeError("Existing SQLite file is not a PULSE streaming index.")
     else:
         connection.executescript("""
             CREATE TABLE source_registry (
                 source_id TEXT PRIMARY KEY,
-                split TEXT NOT NULL CHECK(split IN ('train','val','test'))
+                split TEXT NOT NULL CHECK(split IN ('train','val','test')),
+                source_url TEXT NOT NULL,
+                license TEXT NOT NULL,
+                attribution TEXT NOT NULL
             );
             CREATE TABLE source_files (
                 split TEXT NOT NULL,
@@ -114,6 +121,10 @@ def build_index(
             );
             CREATE TABLE corpus_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """)
+        connection.execute(
+            "INSERT INTO corpus_meta(key, value) VALUES ('schema_version', ?)",
+            (str(SCHEMA_VERSION),),
+        )
     try:
         # First pass streams rights/provenance records directly into SQLite.
         with provenance_jsonl.open("r", encoding="utf-8") as stream:
@@ -139,21 +150,35 @@ def build_index(
                 if license_name.startswith("CC-BY") and not attribution:
                     raise RuntimeError(f"Attribution is required for {license_name} on line {line_number}")
                 registered = connection.execute(
-                    "SELECT split FROM source_registry WHERE source_id=?", (source_id,)
+                    "SELECT split, source_url, license, attribution FROM source_registry WHERE source_id=?",
+                    (source_id,),
                 ).fetchone()
-                if registered and registered[0] != split:
-                    raise RuntimeError(f"Source-group leakage: {source_id!r} appears in {registered[0]} and {split}")
-                connection.execute(
-                    "INSERT OR IGNORE INTO source_registry(source_id, split) VALUES (?, ?)",
-                    (source_id, split),
-                )
-                try:
+                if registered:
+                    if registered[0] != split:
+                        raise RuntimeError(f"Source-group leakage: {source_id!r} appears in {registered[0]} and {split}")
+                    if tuple(registered[1:]) != (source_url, license_name, attribution):
+                        raise RuntimeError(
+                            f"Conflicting source rights metadata for {source_id!r}; keep source URL, license and attribution consistent."
+                        )
+                else:
                     connection.execute(
-                        "INSERT INTO source_files(split, relative_path, source_id, source_url, license, attribution) VALUES (?, ?, ?, ?, ?, ?)",
-                        (split, relative_path, source_id, source_url, license_name, attribution),
+                        "INSERT INTO source_registry(source_id, split, source_url, license, attribution) VALUES (?, ?, ?, ?, ?)",
+                        (source_id, split, source_url, license_name, attribution),
                     )
-                except sqlite3.IntegrityError as error:
-                    raise RuntimeError(f"Provenance path already exists in index: {split}/{relative_path}") from error
+                existing_path = connection.execute(
+                    "SELECT source_id, source_url, license, attribution FROM source_files WHERE split=? AND relative_path=?",
+                    (split, relative_path),
+                ).fetchone()
+                expected_metadata = (source_id, source_url, license_name, attribution)
+                if existing_path:
+                    if tuple(existing_path) != expected_metadata:
+                        raise RuntimeError(f"Conflicting provenance for existing image path: {split}/{relative_path}")
+                    # Idempotent re-ingestion: this sidecar row was committed by an earlier attempt.
+                    continue
+                connection.execute(
+                    "INSERT INTO source_files(split, relative_path, source_id, source_url, license, attribution) VALUES (?, ?, ?, ?, ?, ?)",
+                    (split, relative_path, source_id, source_url, license_name, attribution),
+                )
                 if line_number % commit_every == 0:
                     connection.commit()
         connection.commit()
