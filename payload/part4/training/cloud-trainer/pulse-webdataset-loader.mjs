@@ -185,7 +185,7 @@ export class PulseWebDatasetLoader {
         }
         if (shardFound) break;
       }
-      if (shardFound) this.usedShards.add(file.path);
+      this.usedShards.add(file.path);
     }
     if (!candidates.length) {
       throw new Error("В выбранных TAR-окнах не нашлись целые изображения. Нажми «Загрузить ещё» для других фрагментов; весь архив не скачивается.");
