@@ -68,7 +68,7 @@ def _update_ema(ema_model: nn.Module, model: nn.Module, decay: float) -> None:
     for ema_parameter, parameter in zip(ema_model.parameters(), model.parameters()):
         ema_parameter.mul_(decay).add_(parameter.detach(), alpha=1.0 - decay)
     for ema_buffer, buffer in zip(ema_model.buffers(), model.buffers()):
-        buffer.copy_(buffer.detach())
+        ema_buffer.copy_(buffer.detach())
 
 
 def run_training(
@@ -155,7 +155,9 @@ def run_training(
         loader_options["persistent_workers"] = True
         loader_options["prefetch_factor"] = 2
     train_loader = DataLoader(train_data, sampler=sampler, generator=generator, **loader_options)
-    validation_loader = DataLoader(validation_data, shuffle=False, **loader_options)
+    validation_loader_options = dict(loader_options)
+    validation_loader_options["batch_size"] = 1
+    validation_loader = DataLoader(validation_data, shuffle=False, **validation_loader_options)
 
     model_config = dict(model_config or {
         "channels": 48, "depth": 4, "heads": 4, "window_size": 8
