@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T16:00:10Z",
+  "checked_at_utc": "2026-12-20T18:45:00Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -262,5 +262,63 @@
     "total_steps": 19,
     "tests": "Full V6 architecture, data and training test suite completed successfully; exact test count not yet confirmed from downloadable job logs.",
     "dataset_preparation_status": "in_progress"
-  }
+  },
+  "completion_branch": {
+    "branch": "pulse-v6-completion",
+    "commit": "082e10fa3780da579f119ab933e6df5bb5949a54",
+    "base_branch": "pulse-v6-roadmap-integration",
+    "status": "validation_queued",
+    "workflow_run_id": 50648053164,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50648053164",
+    "merged_tracks": [
+      "V6 Vision Core spatial x2",
+      "Reference Renderer",
+      "Temporal Core adapter and trainer",
+      "Neural RTX Core adapter and trainer smoke path",
+      "Motion Engine adapter and trainer smoke path",
+      "multi-track pipeline and experimental CPU runtime",
+      "detail-aware MSE + edge + Laplacian challenger"
+    ],
+    "new_release_gate": {
+      "module": "payload/part4/v6/pulse_v6_release_gate.py",
+      "tests": "payload/part4/v6/test_pulse_v6_release_gate.py",
+      "documentation": "docs/PULSE-V6-RELEASE-CRITERIA.md",
+      "required_evidence": [
+        "512 independent spatial pairs and V5 comparison: PSNR >=35 dB, gain >=0.05 dB, no SSIM/LPIPS regression",
+        "100 independent temporal sequences with camera-cut, occlusion and ghosting checks",
+        "100 independent HDR denoising scenes with source-isolated noisy/clean pairs and guides",
+        "100 independent frame-generation sequences beating linear blend",
+        "real renderer buffers and synchronization",
+        "physical Android entry, mid and flagship device evidence",
+        "verified model signatures and signed release APK"
+      ]
+    },
+    "scope_note": "This is an integrated research/release-candidate branch, not a production release. The release gate intentionally remains blocked until real model/renderer/device evidence exists."
+  },
+  "active_runs": [
+    {
+      "run_id": 50632653152,
+      "state": "in_progress",
+      "current_stage": "spatial model training",
+      "active_job": 156234855799
+    },
+    {
+      "run_id": 50629517470,
+      "state": "in_progress",
+      "current_stage": "spatial model training",
+      "active_job": 156224897257
+    },
+    {
+      "run_id": 50638720418,
+      "state": "in_progress",
+      "current_stage": "spatial model training",
+      "active_job": 156253770954
+    },
+    {
+      "run_id": 50647182006,
+      "state": "in_progress",
+      "current_stage": "historical dataset rebuild",
+      "active_job": 156280345552
+    }
+  ]
 }

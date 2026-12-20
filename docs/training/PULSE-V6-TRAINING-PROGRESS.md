@@ -1,6 +1,6 @@
 # PULSE DLSS V6 Astra — training progress
 
-Last checked: 2026-12-20T16:00:10Z (UTC)
+Last checked: 2026-12-20T18:45:00Z (UTC)
 
 ## Primary run: historical union + new images
 
@@ -96,3 +96,25 @@ This is a larger-data research experiment, not a claim that V6 is faster or bett
 - Run `50647182006` has passed environment setup, recipe validation, checkpoint verification and the **full V6 architecture/data/training test step**.
 - The dataset rebuild step is now active; 9 workflow steps are complete. No epoch count or quality score is available yet because training has not begun.
 - The three earlier CPU training runs remain active in their training steps. Their branches were not modified.
+
+
+## Consolidated V6 completion branch
+
+- Branch: `pulse-v6-completion`
+- Commit: `082e10fa3780da579f119ab933e6df5bb5949a54`
+- Base: `pulse-v6-roadmap-integration` (includes the reference renderer, temporal/RTX/motion adapters, multi-track pipeline and experimental runtime).
+- Integrated the detail-aware spatial trainer from `pulse-v6-detail-aware-challenger`: MSE remains primary; horizontal/vertical gradient and Laplacian terms are bounded auxiliary losses. Replay remains ranked by per-sample MSE.
+- Added a strict production release gate: `payload/part4/v6/pulse_v6_release_gate.py` and six focused tests. Missing evidence is a blocker; synthetic fixtures or CPU smoke runs cannot be promoted as production evidence.
+- Added `docs/PULSE-V6-RELEASE-CRITERIA.md` defining spatial, temporal, RTX, Motion, renderer, Android, security and packaging exit criteria.
+- Validation workflow: <https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50648053164> — **queued** at the last check. This will validate the combined code and run the new release-gate tests.
+- No changes to `main`, no merge/release, and no active training branches were modified.
+
+## Current execution snapshot
+
+- `50632653152`: still in spatial training (4,734-photo historical union).
+- `50629517470`: still in spatial training (2,048-photo new-data control).
+- `50638720418`: still in spatial training (6,782-photo expanded MSE run).
+- `50647182006`: historical dataset rebuild after setup/checkpoint verification/full tests.
+- `50648053164`: integrated completion CI queued.
+
+The project remains **BETA** until the release gate has real, completed model benchmarks, trained Temporal/RTX/Motion tracks, real renderer evidence and physical Android test reports.
