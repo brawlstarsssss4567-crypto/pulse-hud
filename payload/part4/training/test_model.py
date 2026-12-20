@@ -11,6 +11,7 @@ if torch is not None:
     from model import (
         MODEL_ARCHITECTURE_VERSION,
         ChannelAttention,
+        CrossScaleDetailFusion,
         FixedFrequencyFeatures,
         MultiScaleContextBlock,
         PyramidContextBlock,
@@ -21,13 +22,14 @@ if torch is not None:
 
 @unittest.skipIf(torch is None, "PyTorch is installed only in the model-training workflow")
 class PULSEReconstructionModelTests(unittest.TestCase):
-    def test_v4_architecture_uses_frequency_cues_dense_blocks_pyramid_and_pixelshuffle(self):
+    def test_v5_unifies_frequency_dense_cross_scale_pyramid_and_pixelshuffle(self):
         model = PULSEReconstructionNet()
-        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 4)
+        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 5)
         self.assertEqual(len(model.body), 12)
         self.assertTrue(all(isinstance(block, ResidualDenseBlock) for block in model.body))
         self.assertIsInstance(model.frequency_features, FixedFrequencyFeatures)
         self.assertEqual(model.stem.in_channels, 12)
+        self.assertIsInstance(model.cross_scale_detail, CrossScaleDetailFusion)
         self.assertIsInstance(model.context, PyramidContextBlock)
         self.assertIsInstance(model.context.local, MultiScaleContextBlock)
         self.assertEqual(len(model.context.local.branches), 3)
