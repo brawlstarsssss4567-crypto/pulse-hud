@@ -1,6 +1,6 @@
 # PULSE DLSS V6 Astra — training progress
 
-Last checked: 2026-12-20T14:08:52.498Z (UTC)
+Last checked: 2026-12-20T15:43:00Z (UTC)
 
 ## Primary run: historical union + new images
 
@@ -68,3 +68,24 @@ This is a larger-data research experiment, not a claim that V6 is faster or bett
 - Added deterministic low/medium/high detail scene tertiles and paired V5/V6 PSNR/SSIM deltas inside each tier.
 - Added CPU unit tests and a lightweight CI workflow. Focused diagnostics CI passed 5/5 tests; full V6 CI passed 67/67 tests.
 - This branch changes evaluation/diagnostics only. It does not alter V6 checkpoint weights, training runs, the main branch, or production status.
+
+
+## Detail-aware V6 challenger — latest development
+
+- Branch: `pulse-v6-detail-aware-challenger`
+- Commit: `d16d75f38bdb927a8e1e8b5b93cadd62228fc99c`
+- Workflow: <https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50647182006>
+- Latest checked state: **in progress**; job `156280345552` has started and is installing CPU PyTorch/project dependencies.
+- The challenger uses the same V6 baseline warm-start, historical sources, 4,096 new HC512 training photos, 512 independent validation scenes, 20 epochs, batch size 5 and CPU runner as the expanded MSE experiment.
+- Training objective: pixel MSE remains primary; additional horizontal/vertical gradient L1 weight = `0.01`, Laplacian L1 weight = `0.0015`. Hard-example replay remains ranked by per-sample MSE.
+- New tests check exact MSE behavior when detail weights are zero, finite gradients for the detail-aware loss and rejection of unbounded weights. The full V6 workflow test suite will report their result.
+- The expanded 20-epoch workflow had a stale post-training check expecting 40 history rows. The challenger branch fixes this to 20 and verifies the loss profile/weights. The already-running original expanded workflow is not modified, to avoid cancelling it.
+- No quality gain is claimed until the candidate completes and is compared against V5 on the exact same independent 512 scene pairs. The challenger should also be compared with the MSE-only V6 run before choosing a winner.
+
+## Current execution snapshot
+
+- Primary historical-union run `50632653152`: still training, 4,734 photos / 512 validation scenes, 40 epochs.
+- New-data control `50629517470`: still training, 2,048 photos / 512 validation scenes, 40 epochs.
+- Expanded MSE run `50638720418`: still training, 6,782 photos / 512 validation scenes, 20 epochs.
+- Detail-aware challenger `50647182006`: setup in progress, same expanded dataset recipe, new loss ablation.
+

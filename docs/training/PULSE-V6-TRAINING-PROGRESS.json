@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T14:52:55.534Z",
+  "checked_at_utc": "2026-12-20T15:43:00Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -129,10 +129,13 @@
     "historical_reconstruction_workflow_run_id": 50632653152
   },
   "next_evidence_required": [
-    "40 completed epoch records in training_metrics.json",
-    "best.pt and last_training_state.pt checksums",
-    "512-scene V5 and V6 PSNR/SSIM comparison on identical pairs",
-    "deduplicated intake merge report for the 19 newly discovered source-photo IDs"
+    "40 completed epoch records and final artifacts for the 4734-image primary run",
+    "40 completed epoch records and final artifacts for the 2048-image new-data control",
+    "20 completed epoch records and final artifacts for the 6782-image expanded MSE run",
+    "20 completed epoch records and final artifacts for the 6782-image detail-aware challenger",
+    "512-scene V5 and V6 PSNR/SSIM comparisons on identical pairs",
+    "MSE baseline versus detail-aware challenger comparison on the same 512 scenes",
+    "deduplicated intake merge report for the 19 laptop source-photo IDs"
   ],
   "expanded_training": {
     "branch": "pulse-v6-expanded-hc512-4096",
@@ -166,7 +169,8 @@
     "total_steps": 19,
     "dataset_preparation_status": "success",
     "dataset_audit_status": "success",
-    "epochs_completed_at_last_check": null
+    "epochs_completed_at_last_check": null,
+    "workflow_verification_note": "The active original workflow has a stale assertion expecting 40 history records despite a 20-epoch recipe. It may fail at post-training verification; the always-run artifact upload should preserve the training outputs. The new detail-aware challenger branch corrects this assertion to 20."
   },
   "quality_diagnostics": {
     "branch": "pulse-v6-quality-diagnostics",
@@ -214,6 +218,45 @@
       "job_id": 156253770954,
       "status": "in_progress",
       "step": "20-epoch training; data assembly and audit passed"
+    },
+    {
+      "label": "detail-aware challenger",
+      "run_id": 50647182006,
+      "job_id": 156280345552,
+      "status": "in_progress",
+      "step": "Install CPU PyTorch and project dependencies"
     }
-  ]
+  ],
+  "detail_aware_challenger": {
+    "branch": "pulse-v6-detail-aware-challenger",
+    "commit": "d16d75f38bdb927a8e1e8b5b93cadd62228fc99c",
+    "base_branch": "pulse-v6-expanded-hc512-4096",
+    "workflow_run_id": 50647182006,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50647182006",
+    "job_id": 156280345552,
+    "status": "in_progress",
+    "current_step": "Install CPU PyTorch and project dependencies",
+    "recipe": {
+      "epochs": 20,
+      "batch_size": 5,
+      "device": "CPU GitHub Actions runner",
+      "historical_unique_source_photos": 2686,
+      "new_hc512_training_photos": 4096,
+      "total_training_photos": 6782,
+      "independent_validation_scenes": 512,
+      "warm_start": "same V6 baseline checkpoint as the expanded MSE run",
+      "edge_loss_weight": 0.01,
+      "laplacian_loss_weight": 0.0015,
+      "pixel_loss": "MSE primary",
+      "hard_example_replay_metric": "per-sample MSE"
+    },
+    "changes": [
+      "Added MSE-primary reconstruction loss with optional horizontal/vertical gradient L1 and Laplacian L1 terms",
+      "Kept replay sampling difficulty based on per-sample MSE",
+      "Logged edge and Laplacian loss components and profile in every training epoch",
+      "Added tests for exact MSE-only behavior, finite gradients and bounded weights",
+      "Fixed the expanded 20-epoch workflow verification to require exactly 20 epoch records, not 40"
+    ],
+    "acceptance": "Promote only if independent 512-scene V5/V6 comparison improves PSNR without SSIM regression; detail-loss changes are experimental and not assumed to improve quality."
+  }
 }
