@@ -332,6 +332,93 @@ def audit_uhd_iqa_manifest(data_root: Path) -> dict[str, Any] | None:
     }
 
 
+
+def audit_lucid_source_split_manifest(data_root: Path) -> dict[str, Any] | None:
+    """Validate pinned LUCID-HC512 source-group holdout and image file hashes."""
+    manifest_path = data_root / "lucid_source_split.json"
+    if not manifest_path.is_file():
+        return None
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Cannot read LUCID source split manifest: {error}") from error
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise RuntimeError("Unsupported LUCID source split manifest schema.")
+    if payload.get("dataset_id") != "Phips/lucid-cc0-v2-hc-512":
+        raise RuntimeError("Unexpected LUCID source split dataset.")
+    if str(payload.get("license", "")).lower() != "cc0-1.0":
+        raise RuntimeError("LUCID source split is not declared CC0-1.0.")
+    if not re.fullmatch(r"[0-9a-f]{40}", str(payload.get("revision", "")), re.IGNORECASE):
+        raise RuntimeError("LUCID source split is not pinned to an immutable dataset revision.")
+    train = payload.get("training_samples")
+    validation = payload.get("validation_samples")
+    if not isinstance(train, list) or not isinstance(validation, list):
+        raise RuntimeError("LUCID source split manifest is missing sample arrays.")
+    if len(train) != int(payload.get("train_images", -1)) or len(validation) != int(payload.get("validation_scenes", -1)):
+        raise RuntimeError("LUCID source split sample counts do not match manifest counts.")
+    if len(train) < 1 or len(validation) < 1:
+        raise RuntimeError("LUCID source split requires non-empty train and validation sets.")
+
+    def check_split(items: list[dict[str, Any]], label: str, folder: Path) -> set[str]:
+        ids: set[str] = set()
+        names: set[str] = set()
+        for item in items:
+            if not isinstance(item, dict):
+                raise RuntimeError(f"LUCID {label} sample record must be an object.")
+            source_id, filename = item.get("source_id"), item.get("file")
+            if not isinstance(source_id, str) or not re.fullmatch(r"[0-9]{3,}", source_id):
+                raise RuntimeError(f"LUCID {label} source ID is invalid.")
+            if source_id in ids:
+                raise RuntimeError(f"LUCID {label} contains multiple tiles for one source photo.")
+            if not isinstance(filename, str) or Path(filename).name != filename or filename in names:
+                raise RuntimeError(f"LUCID {label} filename is invalid or duplicated.")
+            ids.add(source_id)
+            names.add(filename)
+            image_path = folder / filename
+            digest_field = "sha256" if label == "training" else "hr_sha256"
+            expected_hash = item.get(digest_field)
+            if not image_path.is_file() or hashlib.sha256(image_path.read_bytes()).hexdigest() != expected_hash:
+                raise RuntimeError(f"LUCID {label} SHA-256 mismatch: {filename}")
+            with Image.open(image_path) as image:
+                if image.size != (512, 512):
+                    raise RuntimeError(f"LUCID {label} photo is not 512x512: {filename}")
+        return ids
+
+    train_ids = check_split(train, "training", data_root / "train")
+    validation_ids = check_split(validation, "validation", data_root / "val")
+    if train_ids & validation_ids:
+        raise RuntimeError("LUCID source-photo train/validation leakage was detected.")
+    previous = payload.get("previous_v6_training")
+    if not isinstance(previous, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(previous.get("manifest_sha256", ""))):
+        raise RuntimeError("LUCID source split is missing the previous V6 manifest fingerprint.")
+    previous_count = previous.get("unique_source_ids_excluded")
+    if not isinstance(previous_count, int) or previous_count < 50:
+        raise RuntimeError("LUCID source split did not exclude enough previously trained photos.")
+
+    for item in validation:
+        lr_name = item.get("lr_file")
+        if not isinstance(lr_name, str) or Path(lr_name).name != lr_name:
+            raise RuntimeError("LUCID validation LR filename is invalid.")
+        lr_path = data_root / "benchmark" / "x2" / lr_name
+        if not lr_path.is_file() or hashlib.sha256(lr_path.read_bytes()).hexdigest() != item.get("lr_sha256"):
+            raise RuntimeError(f"LUCID validation LR SHA-256 mismatch: {lr_name}")
+        with Image.open(lr_path) as image:
+            if image.size != (256, 256):
+                raise RuntimeError(f"LUCID validation LR is not 256x256: {lr_name}")
+
+    return {
+        "dataset_id": payload["dataset_id"],
+        "revision": payload["revision"],
+        "license": payload["license"],
+        "train_source_photos": len(train_ids),
+        "validation_source_photos": len(validation_ids),
+        "train_source_overlap": 0,
+        "previous_v6_training_source_photos_excluded": previous_count,
+        "shards_used": len(payload.get("shards", [])),
+        "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+    }
+
+
 def audit_dataset(data_root: Path, provenance: str) -> dict[str, Any]:
     if len(provenance.strip()) < 12:
         raise RuntimeError("Dataset provenance must describe source and training/distribution rights.")
@@ -372,6 +459,9 @@ def audit_dataset(data_root: Path, provenance: str) -> dict[str, Any]:
     uhd_iqa = audit_uhd_iqa_manifest(data_root)
     if uhd_iqa is not None:
         report["uhd_iqa"] = uhd_iqa
+    lucid_source_split = audit_lucid_source_split_manifest(data_root)
+    if lucid_source_split is not None:
+        report["lucid_source_split"] = lucid_source_split
     return report
 
 
