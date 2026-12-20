@@ -2,6 +2,17 @@
 
 This directory contains reproducible training pipelines for PULSE x2 RGB reconstruction model v4 and PULSE RTX Neural Denoiser v2. PULSE x2 provides the single-image reconstruction stage; FrameGen adds learned motion-compensated frame synthesis. The RTX denoiser is a separate guide-conditioned HDR reconstruction model, not a complete hardware ray-tracing implementation.
 
+## PULSE DLSS v5 Astra training engine
+
+The new opt-in `--astra` training engine adds a deterministic foundation/refinement/consolidation curriculum, phase-controlled hard-example replay, and a disk-backed SQLite hard-example sampler for large indexed corpora. The model architecture and Android x2 inference ABI intentionally remain unchanged; this is a training-engine upgrade, not a new pretrained checkpoint or a claim of NVIDIA DLSS parity.
+
+- [PULSE DLSS v5 Astra architecture and operating contract](PULSE_DLSS_V5_ASTRA.md)
+- Enable it with `--astra` on `train_pulse_sr.py`.
+- With `--index-db`, Astra writes a bounded difficulty database beside the model artifacts. Keep that SQLite file with the resumable checkpoint.
+- Benchmark-only runs remain benchmark-only. Mixed degradations are staged only when `--degradation-profile mixed` is requested.
+- The independent paired quality gate remains authoritative. No 20x PSNR or throughput gain is claimed until a controlled benchmark measures it.
+
+
 ## Confirmed CPU smoke snapshot
 
 GitHub Actions run [50541599255](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50541599255) completed a real v3 CPU smoke run (historical reference; not a v4 result): 8,192 training tiles, 2 epochs, and 136 held-out LUCID validation scenes. The measured result was **29.1065588 dB** absolute PSNR versus **27.9311109 dB** bicubic, a **+1.1754479 dB** gain; mean SSIM gain was **+0.0283782**, with no scene below the configured significant-regression threshold. ONNX Runtime CPU parity had a maximum absolute error of **2.3841858e-7**.
