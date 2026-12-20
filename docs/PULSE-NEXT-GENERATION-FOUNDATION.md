@@ -141,6 +141,8 @@ These products are references for publicly described capabilities and integratio
 - Quality and benchmark standard: docs/foundation/PULSE-QUALITY-AND-BENCHMARK-STANDARD.md
 - Mobile runtime and integration standard: docs/foundation/PULSE-MOBILE-RUNTIME-STANDARD.md
 - Runtime capability report and evidence levels: docs/foundation/PULSE-RUNTIME-CAPABILITY-REPORT.md
+- Native Vulkan probe decision: docs/foundation/ADR-0001-NATIVE-VULKAN-PROBE.md
+- Vulkan JNI probe source and build notes: payload/part4/vulkan/README.md
 
 These documents are normative design requirements for future work. Any intentional deviation must be recorded as an architecture decision with rationale, trade-offs and a migration plan.
 
