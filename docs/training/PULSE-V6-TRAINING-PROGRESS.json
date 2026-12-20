@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T15:43:00Z",
+  "checked_at_utc": "2026-12-20T16:00:10Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -224,7 +224,7 @@
       "run_id": 50647182006,
       "job_id": 156280345552,
       "status": "in_progress",
-      "step": "Install CPU PyTorch and project dependencies"
+      "step": "historical union + HC512 dataset rebuild; all setup and tests passed"
     }
   ],
   "detail_aware_challenger": {
@@ -235,7 +235,7 @@
     "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50647182006",
     "job_id": 156280345552,
     "status": "in_progress",
-    "current_step": "Install CPU PyTorch and project dependencies",
+    "current_step": "Rebuild and merge verified V3–V6 historical photos with 4096 new HC512 photos",
     "recipe": {
       "epochs": 20,
       "batch_size": 5,
@@ -257,6 +257,10 @@
       "Added tests for exact MSE-only behavior, finite gradients and bounded weights",
       "Fixed the expanded 20-epoch workflow verification to require exactly 20 epoch records, not 40"
     ],
-    "acceptance": "Promote only if independent 512-scene V5/V6 comparison improves PSNR without SSIM regression; detail-loss changes are experimental and not assumed to improve quality."
+    "acceptance": "Promote only if independent 512-scene V5/V6 comparison improves PSNR without SSIM regression; detail-loss changes are experimental and not assumed to improve quality.",
+    "steps_completed": 9,
+    "total_steps": 19,
+    "tests": "Full V6 architecture, data and training test suite completed successfully; exact test count not yet confirmed from downloadable job logs.",
+    "dataset_preparation_status": "in_progress"
   }
 }

@@ -1,6 +1,6 @@
 # PULSE DLSS V6 Astra — training progress
 
-Last checked: 2026-12-20T15:43:00Z (UTC)
+Last checked: 2026-12-20T16:00:10Z (UTC)
 
 ## Primary run: historical union + new images
 
@@ -89,3 +89,10 @@ This is a larger-data research experiment, not a claim that V6 is faster or bett
 - Expanded MSE run `50638720418`: still training, 6,782 photos / 512 validation scenes, 20 epochs.
 - Detail-aware challenger `50647182006`: setup in progress, same expanded dataset recipe, new loss ablation.
 
+
+
+### Challenger update — 16:00 UTC
+
+- Run `50647182006` has passed environment setup, recipe validation, checkpoint verification and the **full V6 architecture/data/training test step**.
+- The dataset rebuild step is now active; 9 workflow steps are complete. No epoch count or quality score is available yet because training has not begun.
+- The three earlier CPU training runs remain active in their training steps. Their branches were not modified.
