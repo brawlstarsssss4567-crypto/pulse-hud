@@ -18,11 +18,11 @@ on:
       source_run_id:
         description: "3D reference dataset generation run ID"
         required: true
-        default: "50652902004"
+        default: "50655055711"
       artifact_name:
         description: "Reference dataset artifact name"
         required: true
-        default: "pulse-v6-3d-reference-50652902004"
+        default: "pulse-v6-3d-reference-50655055711"
       spatial_run_id:
         description: "Completed V6 Spatial warm-start workflow run ID"
         required: true
@@ -34,7 +34,7 @@ on:
       epochs:
         description: "CPU research epochs per model (not a production run)"
         required: true
-        default: "2"
+        default: "5"
 
 permissions:
   contents: read
@@ -70,8 +70,8 @@ jobs:
       - name: Download frozen source-isolated 3D reference dataset
         uses: actions/download-artifact@v4
         with:
-          run-id: ${{ github.event.inputs.source_run_id || '50652902004' }}
-          name: ${{ github.event.inputs.artifact_name || 'pulse-v6-3d-reference-50652902004' }}
+          run-id: ${{ github.event.inputs.source_run_id || '50655055711' }}
+          name: ${{ github.event.inputs.artifact_name || 'pulse-v6-3d-reference-50655055711' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           path: /tmp/pulse-v6-3d-reference
@@ -99,7 +99,7 @@ jobs:
             --spatial-checkpoint /tmp/pulse-v6-spatial-source/v6-spatial/best.pt \
             --epochs "$EPOCHS" --batch-size 2 --patch-size 64 \
             --learning-rate 0.0002 --device cpu \
-            --max-train-samples 136 --max-validation-samples 136 \
+            --max-train-samples 272 --max-validation-samples 272 \
             --seed 515 --no-gradient-checkpointing \
             --spatial-channels 48 --spatial-depth 4 --spatial-heads 4 \
             --spatial-window-size 8 --temporal-channels 48 --temporal-blocks 4
@@ -110,7 +110,7 @@ jobs:
             --data /tmp/pulse-v6-3d-reference/temporal \
             --checkpoint /tmp/pulse-v6-3d-runs/temporal/best.pt \
             --output /tmp/pulse-v6-3d-runs/temporal/independent_test.json \
-            --device cpu --patch-size 64 --batch-size 2 --max-samples 136 \
+            --device cpu --patch-size 64 --batch-size 2 --max-samples 272 \
             --spatial-channels 48 --spatial-depth 4 --spatial-heads 4 \
             --spatial-window-size 8 --temporal-channels 48 --temporal-blocks 4
 
@@ -122,7 +122,7 @@ jobs:
             --data /tmp/pulse-v6-3d-reference/rtx \
             --output /tmp/pulse-v6-3d-runs/rtx \
             --epochs "$EPOCHS" --batch-size 2 --learning-rate 0.0001 \
-            --loss-profile psnr --max-train-tiles 8 --max-validation-tiles 8 \
+            --loss-profile psnr --max-train-tiles 16 --max-validation-tiles 16 \
             --active-learning-replay-fraction 0.1 --active-learning-warmup-epochs 1 \
             --device cpu --seed 515
 
@@ -143,7 +143,7 @@ jobs:
             --output /tmp/pulse-v6-3d-runs/motion \
             --epochs "$EPOCHS" --batch-size 4 --patch-size 128 \
             --learning-rate 0.0001 --num-workers 0 \
-            --max-train-triplets 64 --max-validation-triplets 64 \
+            --max-train-triplets 128 --max-validation-triplets 128 \
             --active-learning-replay-fraction 0.1 --active-learning-warmup-epochs 1 \
             --device cpu --seed 515 \
             --dataset-provenance "PULSE V6 CPU 3D direct-light reference sequences; original synthetic data; CC0-1.0; whole source clips isolated between train validation and test."
@@ -159,7 +159,7 @@ jobs:
 
       - name: Summarize all independent test reports
         env:
-          SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50652902004' }}
+          SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50655055711' }}
         run: |
           python payload/part4/v6/summarize_pulse_v6_3d_track_training.py \
             --runs /tmp/pulse-v6-3d-runs \
