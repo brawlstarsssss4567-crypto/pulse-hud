@@ -143,6 +143,7 @@ These products are references for publicly described capabilities and integratio
 - Runtime capability report and evidence levels: docs/foundation/PULSE-RUNTIME-CAPABILITY-REPORT.md
 - Native Vulkan probe decision: docs/foundation/ADR-0001-NATIVE-VULKAN-PROBE.md
 - Vulkan JNI probe source and build notes: payload/part4/vulkan/README.md
+- Compute dispatch/readback task contract: docs/foundation/PULSE-COMPUTE-EXECUTION-CONTRACT.md
 
 These documents are normative design requirements for future work. Any intentional deviation must be recorded as an architecture decision with rationale, trade-offs and a migration plan.
 
@@ -171,8 +172,8 @@ These documents are normative design requirements for future work. Any intention
 - Implement Vulkan compute prototypes behind the same runtime interface.
 - Measure real device latency, memory, power and thermal behavior.
 - Emit a machine-readable runtime capability report that distinguishes API declarations, runtime probes, provider smoke tests and end-to-end renderer validation.
-- **Foundation step now implemented:** an optional Android JNI Vulkan probe dynamically loads the system loader, creates an instance, enumerates physical devices, selects one physical device with a compute-capable queue, creates a logical device, submits an empty primary command buffer and waits for a fence. Ray-query extension availability and Vulkan 1.2 feature flags are reported separately.
-- **Current proof boundary:** native compile is being validated for Android ABIs at API 22; a device probe can prove a physical queue exists, but it does not dispatch a compute shader, run neural inference or integrate a renderer. Physical-device validation remains pending.
+- **Foundation step now implemented:** the Android JNI probe dynamically loads the system Vulkan loader, discovers a compute-capable physical device, creates a storage-buffer compute pipeline from NDK-compiled SPIR-V, dispatches a deterministic 256-element vector-add shader, waits for a fence and validates every output against the CPU reference. Ray-query extension availability and Vulkan 1.2 feature flags are reported separately.
+- **Current proof boundary:** CI compiles the JNI library and embedded SPIR-V shader for `arm64-v8a`, `armeabi-v7a` and `x86_64`, compiles the Android Java bridge against API 34, and validates the report/installer contracts. No physical Android device has yet executed the shader. The smoke kernel is not DLSS/RTX inference and is not an owned renderer integration; physical-device, image-compute, timing, power and thermal validation remain pending.
 - Exit: provider parity and performance are measured on at least one device per supported GPU family, with capability provenance recorded for every tested device.
 
 ### Phase E — research model families
