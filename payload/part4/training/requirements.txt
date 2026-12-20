@@ -7,3 +7,4 @@ onnxruntime>=1.18
 cryptography>=42.0
 remotezip>=0.12.3
 requests>=2.31
+opencv-python-headless>=4.9,<5
