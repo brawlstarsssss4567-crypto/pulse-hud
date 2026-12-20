@@ -50,7 +50,12 @@
       "probeStatus": "not_run",
       "apiVersion": null,
       "computeQueueVerified": false,
-      "commandSubmissionVerified": false
+      "commandSubmissionVerified": false,
+      "computeShaderStatus": "not_run",
+      "computeDispatchCompleted": false,
+      "computeReadbackVerified": false,
+      "computeElementsValidated": 0,
+      "computeReason": "COMPUTE_SHADER_NOT_RUN"
     },
     "rayTracing": {
       "status": "not_probed",
