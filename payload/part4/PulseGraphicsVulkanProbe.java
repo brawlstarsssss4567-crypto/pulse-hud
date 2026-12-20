@@ -40,6 +40,29 @@ public final class PulseGraphicsVulkanProbe {
             imageFormat.put("transferSourceSupported", false);
             imageFormat.put("transferDestinationSupported", false);
             fallback.put("imageComputeFormat", imageFormat);
+            JSONObject imageCompute = new JSONObject();
+            imageCompute.put("shaderId", "PULSE_IMAGE_TRANSFORM_COMPUTE_SHADER_V1");
+            imageCompute.put("status", "not_run");
+            imageCompute.put("reason", "IMAGE_COMPUTE_NOT_RUN");
+            imageCompute.put("dispatchCompleted", false);
+            imageCompute.put("readbackVerified", false);
+            imageCompute.put("width", 0);
+            imageCompute.put("height", 0);
+            imageCompute.put("pixelsValidated", 0);
+            imageCompute.put("mismatchX", 0);
+            imageCompute.put("mismatchY", 0);
+            imageCompute.put("mismatchChannel", 0);
+            imageCompute.put("stagingBufferBytes", 0);
+            imageCompute.put("inputImageAllocationBytes", 0);
+            imageCompute.put("outputImageAllocationBytes", 0);
+            imageCompute.put("hostSubmitToFenceDurationNs", 0);
+            imageCompute.put("cpuReferenceValidationDurationNs", 0);
+            imageCompute.put("gpuTimestampStatus", "not_available");
+            imageCompute.put("gpuTimestampReason", "GPU_TIMESTAMP_NOT_ATTEMPTED");
+            imageCompute.put("gpuTimestampDurationNs", 0);
+            imageCompute.put("timestampValidBits", 0);
+            imageCompute.put("timestampPeriodNs", 0.0);
+            fallback.put("imageCompute", imageCompute);
             JSONObject compute = new JSONObject();
             compute.put("shaderId", "PULSE_VECTOR_ADD_COMPUTE_SHADER_V1");
             compute.put("status", "not_run");
@@ -67,7 +90,8 @@ public final class PulseGraphicsVulkanProbe {
             JSONObject result = new JSONObject(probeJson());
             if (!result.has("probeStatus") || !result.has("computeQueueVerified")
                 || !result.has("commandSubmissionVerified") || !result.has("computeShader")
-                || !result.has("imageComputeFormat") || !result.has("rayTracing")) {
+                || !result.has("imageComputeFormat") || !result.has("imageCompute")
+                || !result.has("rayTracing")) {
                 cachedResult = fallback;
                 return cachedResult;
             }
