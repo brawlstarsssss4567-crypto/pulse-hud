@@ -27,6 +27,51 @@ permissions:
   contents: read
 
 jobs:
+  validate-vulkan-native-probe:
+    name: Compile Android Vulkan JNI probe (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout foundation branch
+        uses: actions/checkout@v4
+      - name: Install Android NDK and CMake
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Configure Vulkan probe for Android API 22
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          CMAKE="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
+          test -x "$CMAKE"
+          "$CMAKE" -S payload/part4/vulkan -B "/tmp/pulse-vulkan-${{ matrix.abi }}" \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${{ matrix.abi }}" \
+            -DANDROID_PLATFORM=android-22 \
+            -DCMAKE_BUILD_TYPE=Release
+      - name: Build and verify JNI library
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="/tmp/pulse-vulkan-${{ matrix.abi }}"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          "$ANDROID_HOME/cmake/3.22.1/bin/cmake" --build "$BUILD_DIR" --parallel 2
+          LIB="$BUILD_DIR/libpulse_vulkan_probe.so"
+          test -s "$LIB"
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$LIB" | grep -q 'Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson'
+          strings "$LIB" | grep -q 'VULKAN_LOADER_NOT_AVAILABLE'
+
   validate-foundation-contracts:
     name: Validate schemas, fixtures and rejection cases
     runs-on: ubuntu-latest
