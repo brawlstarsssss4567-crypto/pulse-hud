@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -27,7 +28,9 @@ class AstraTemporalPipelineTests(unittest.TestCase):
 
     def write_motion(self, path: Path) -> str:
         path.parent.mkdir(parents=True, exist_ok=True)
-        flow = np.zeros((2, 12, 12), dtype=np.float32)
+        flow = np.empty((2, 12, 12), dtype=np.float32)
+        flow[0].fill(2.0)
+        flow[1].fill(3.0)
         confidence = np.ones((1, 12, 12), dtype=np.float32)
         guides = np.zeros((7, 12, 12), dtype=np.float32)
         np.savez_compressed(path, backward_flow=flow, motion_confidence=confidence, scene_guides=guides)
@@ -95,6 +98,19 @@ class AstraTemporalPipelineTests(unittest.TestCase):
             self.assertEqual(tuple(item["backward_flow"].shape), (2, 8, 8))
             self.assertEqual(tuple(item["motion_confidence"].shape), (1, 8, 8))
             self.assertEqual(tuple(item["scene_guides"].shape), (7, 8, 8))
+            self.assertEqual(tuple(item["target_hr"].shape), (3, 16, 16))
+
+    def test_training_flips_transform_motion_vector_signs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_dataset(root)
+            audit = audit_astra_temporal_dataset(root, patch_size=8)
+            dataset = AstraTemporalDataset(root, audit, "train", patch_size=8)
+            # Force horizontal and vertical flips while keeping the random crop valid.
+            with patch("astra_temporal_data.random.random", side_effect=(0.0, 0.0)):
+                item = dataset[0]
+            self.assertTrue(torch.all(item["backward_flow"][0] == -2.0))
+            self.assertTrue(torch.all(item["backward_flow"][1] == -3.0))
             self.assertEqual(tuple(item["target_hr"].shape), (3, 16, 16))
 
     def test_audit_rejects_source_leakage_across_splits(self):
