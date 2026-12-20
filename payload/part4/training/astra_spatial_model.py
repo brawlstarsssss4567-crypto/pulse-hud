@@ -171,6 +171,12 @@ class PULSEAstraSpatialReconstructionNet(nn.Module):
         super().__init__()
         if channels < 8 or groups < 2 or blocks_per_group < 1 or growth_channels < 4:
             raise ValueError("Invalid Astra spatial model capacity configuration.")
+        self.architecture_config = {
+            "channels": int(channels),
+            "groups": int(groups),
+            "blocks_per_group": int(blocks_per_group),
+            "growth_channels": int(growth_channels),
+        }
         self.frequency = FixedFrequencyStem()
         self.stem = nn.Conv2d(12, channels, 3, padding=1)
         self.groups = nn.ModuleList(
