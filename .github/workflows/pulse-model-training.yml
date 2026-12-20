@@ -24,10 +24,10 @@ on:
       max_train_images:
         description: CPU smoke tile cap (default 256; 0 means all selected-shard tiles)
         required: true
-        default: "256"
+        default: "512"
         type: string
       epochs:
-        description: CPU smoke epochs (default 5, maximum 10); full_gpu is set to 20 or the configured target
+        description: CPU research epochs (default 5, maximum 20); full_gpu is set to 20 or the configured target
         required: true
         default: "5"
         type: string
@@ -135,14 +135,14 @@ jobs:
   train-and-evaluate:
     name: PULSE x2 training, independent benchmark and signed package
     runs-on: ${{ inputs.profile == 'full_gpu' && inputs.gpu_runner_label || 'ubuntu-latest' }}
-    timeout-minutes: ${{ inputs.profile == 'full_gpu' && 360 || 60 }}
+    timeout-minutes: ${{ inputs.profile == 'full_gpu' && 360 || 120 }}
     env:
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
-      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '256' }}
-      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '10') || '5' }}
+      MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '512' }}
+      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '20') || '5' }}
       RESUME_RUN_ID: ${{ inputs.resume_run_id || '' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '1' }}
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '0' }}
@@ -231,8 +231,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! [[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] || [ "$EPOCHS" -gt 10 ]; then
-            echo "::error::CPU smoke epochs must be an integer from 1 to 10."
+          if ! [[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] || [ "$EPOCHS" -gt 20 ]; then
+            echo "::error::CPU research epochs must be an integer from 1 to 20."
             exit 1
           fi
           echo "PULSE CPU benchmark epochs: $EPOCHS"
@@ -395,22 +395,22 @@ jobs:
           while IFS= read -r candidate; do
             [ -n "$candidate" ] || continue
             artifacts="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${candidate}/artifacts")"
-            if jq -e --arg name "pulse-graphics-x2-${candidate}" '.artifacts[]? | select(.name == $name and .expired == false)' <<< "$artifacts" >/dev/null; then
+            if jq -e --arg name "pulse-graphics-x2-astra-v6-${candidate}" '.artifacts[]? | select(.name == $name and .expired == false)' <<< "$artifacts" >/dev/null; then
               selected="$candidate"
               break
             fi
           done <<< "$candidates"
-          if [ -z "$selected" ]; then
-            echo "::error::No successful prior CPU training artifact with a resumable Astra V5 checkpoint was found."
-            exit 1
+          if [ -n "$selected" ]; then
+            echo "RESUME_RUN_ID=$selected" >> "$GITHUB_ENV"
+            echo "Selected prior Astra V5.1 schema-6 training run $selected for continuation."
+          else
+            echo "No compatible Astra V5.1 schema-6 checkpoint exists yet; starting from the audited V4 warm start."
           fi
-          echo "RESUME_RUN_ID=$selected" >> "$GITHUB_ENV"
-          echo "Selected prior PULSE training run $selected for Astra V5 continuation."
       - name: Restore Astra V5 checkpoint from previous CPU run
         if: env.PROFILE == 'cpu_smoke' && env.RESUME_RUN_ID != ''
         uses: actions/download-artifact@v4
         with:
-          name: pulse-graphics-x2-${{ env.RESUME_RUN_ID }}
+          name: pulse-graphics-x2-astra-v6-${{ env.RESUME_RUN_ID }}
           path: /tmp/pulse-astra-resume
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
@@ -598,7 +598,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-graphics-x2-${{ github.run_id }}
+          name: pulse-graphics-x2-astra-v6-${{ github.run_id }}
           path: /tmp/pulse-model-artifacts/
           if-no-files-found: warn
           retention-days: 30
