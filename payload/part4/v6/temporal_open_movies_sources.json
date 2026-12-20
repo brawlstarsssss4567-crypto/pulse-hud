@@ -67,8 +67,8 @@
       "split": "test",
       "download_url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/Glass_Half_-_Blender_Open_Movie-full_movie.webm",
       "source_url": "https://studio.blender.org/films/glass-half/",
-      "license": "CC BY 3.0",
-      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "attribution": "Blender Foundation; Glass Half (Blender Open Movie).",
       "training_allowed": true,
       "commercial_use_allowed": true
