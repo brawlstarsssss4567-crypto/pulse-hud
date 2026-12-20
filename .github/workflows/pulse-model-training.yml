@@ -350,7 +350,7 @@ jobs:
           RESUME_ARGS=()
           CHECKPOINTING_ARGS=()
           if [ "$PROFILE" = "full_gpu" ]; then
-            AMP_ARGS+=(--amp)
+            AMP_ARGS+=(--amp --amp-dtype auto)
             DEVICE_ARGS=(--device cuda)
             if [ "${GRADIENT_CHECKPOINTING:-false}" = "true" ]; then
               CHECKPOINTING_ARGS+=(--gradient-checkpointing)
