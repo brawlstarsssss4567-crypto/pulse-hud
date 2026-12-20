@@ -36,6 +36,11 @@ on:
         required: true
         default: "1"
         type: string
+      train_v6:
+        description: Also train and benchmark the separate V6 candidate on CPU after the V5 reference run
+        required: false
+        default: false
+        type: boolean
       resume_run_id:
         description: Previous successful CPU run ID whose Astra V5 checkpoint should be continued
         required: false
@@ -69,6 +74,10 @@ on:
         required: false
         default: "1"
         type: string
+      train_v6:
+        required: false
+        default: false
+        type: boolean
       resume_run_id:
         required: false
         default: ""
@@ -114,7 +123,6 @@ on:
       - "payload/part4/training/generate_pulse_rt_pilot.ps1"
       - "payload/part4/training/kaggle_pulse_rtx_neural_training.ipynb"
       - "payload/part4/training/test_*.py"
-      - ".github/workflows/pulse-model-training.yml"
 
 permissions:
   actions: read
@@ -136,6 +144,7 @@ jobs:
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
+      TRAIN_V6: ${{ inputs.train_v6 && 'true' || 'false' }}
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
       MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '256' }}
       EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '10') || '5' }}
@@ -231,7 +240,12 @@ jobs:
             echo "::error::CPU smoke epochs must be an integer from 1 to 10."
             exit 1
           fi
+          if [ "$TRAIN_V6" = "true" ] && [ "$PROFILE" != "cpu_smoke" ]; then
+            echo "::error::V6 candidate training is currently CPU-only and must use the cpu_smoke profile."
+            exit 1
+          fi
           echo "PULSE CPU benchmark epochs: $EPOCHS"
+          echo "PULSE DLSS v6 candidate enabled: $TRAIN_V6"
 
       - name: Restore resumable full-GPU training state
         if: env.PROFILE == 'full_gpu'
@@ -487,6 +501,39 @@ jobs:
             --dataset-provenance "$DATA_PROVENANCE" \
             --device cpu \
             --output "$ASTRA_OUTPUT/paired_benchmark_metrics.json"
+
+      - name: PULSE DLSS v6 candidate CPU training and paired benchmark
+        if: env.PROFILE == 'cpu_smoke' && env.TRAIN_V6 == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          V6_OUTPUT="$MODEL_ARTIFACTS/v6-spatial"
+          mkdir -p "$V6_OUTPUT"
+          DATA_PROVENANCE="Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
+          python payload/part4/training/train_pulse_v6.py \
+            --data "$DATASET_ROOT" \
+            --output "$V6_OUTPUT" \
+            --epochs "$EPOCHS" \
+            --batch-size "$BATCH_SIZE" \
+            --gradient-accumulation-steps 1 \
+            --num-workers 0 \
+            --device cpu \
+            --no-gradient-checkpointing \
+            --max-train-images "$MAX_TRAIN_IMAGES" \
+            --max-validation-images 512 \
+            --dataset-provenance "$DATA_PROVENANCE"
+          python payload/part4/training/evaluate_astra_spatial.py \
+            --checkpoint "$V6_OUTPUT/best.pt" \
+            --training-metrics "$V6_OUTPUT/training_metrics.json" \
+            --hr-dir "$DATASET_ROOT/val" \
+            --lr-dir "$DATASET_ROOT/benchmark/x2" \
+            --dataset-provenance "$DATA_PROVENANCE" \
+            --device cpu \
+            --output "$V6_OUTPUT/paired_benchmark_metrics.json"
+          python payload/part4/training/compare_pulse_v5_v6.py \
+            --v5 "$MODEL_ARTIFACTS/astra-v5-spatial/paired_benchmark_metrics.json" \
+            --v6 "$V6_OUTPUT/paired_benchmark_metrics.json" \
+            --output "$MODEL_ARTIFACTS/astra-v5-v6-comparison.json"
 
       - name: Save resumable full-GPU checkpoint
         if: always() && env.PROFILE == 'full_gpu'
