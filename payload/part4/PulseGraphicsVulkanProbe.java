@@ -28,6 +28,7 @@ public final class PulseGraphicsVulkanProbe {
             fallback.put("apiVersion", JSONObject.NULL);
             fallback.put("deviceCount", 0);
             fallback.put("computeQueueVerified", false);
+            fallback.put("commandSubmissionVerified", false);
             JSONObject ray = new JSONObject();
             ray.put("status", "not_probed");
             ray.put("bufferDeviceAddress", false);
@@ -40,7 +41,7 @@ public final class PulseGraphicsVulkanProbe {
         try {
             JSONObject result = new JSONObject(probeJson());
             if (!result.has("probeStatus") || !result.has("computeQueueVerified")
-                || !result.has("rayTracing")) {
+                || !result.has("commandSubmissionVerified") || !result.has("rayTracing")) {
                 return fallback;
             }
             return result;
