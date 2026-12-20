@@ -130,8 +130,9 @@ def warm_start_v4_to_astra(
     def add(source_key: str, target_key: str, note: str) -> None:
         candidate_pairs.append((source_key, target_key, note))
 
-    for key in ("stem.weight", "stem.bias", "body_tail.weight", "body_tail.bias",
-                "upsample.0.weight", "upsample.0.bias", "output.weight", "output.bias"):
+    for key in ("stem.weight", "stem.bias", "shallow.weight", "shallow.bias",
+                "body_tail.weight", "body_tail.bias", "upsample.0.weight",
+                "upsample.0.bias", "output.weight", "output.bias"):
         add(key, key, "same_role_same_shape")
 
     target_config = getattr(model, "architecture_config", {})
@@ -196,6 +197,7 @@ def warm_start_v4_to_astra(
         ("context.quarter_scale.0", "context.quarter_context.0"),
         ("context.quarter_scale.1", "context.quarter_context.1"),
         ("context.global_projection", "context.global_projection"),
+        ("context.local.fusion", "context.local.fusion"),
         ("context.fusion", "context.fusion"),
         ("context.attention.reduce", "context.attention.reduce"),
         ("context.attention.expand", "context.attention.expand"),
@@ -215,7 +217,7 @@ def warm_start_v4_to_astra(
                 "depthwise_context_filter",
             )
     for suffix in ("weight", "bias"):
-        add(f"refine.{suffix}", f"refine.0.{suffix}", "first_refinement_layer")
+        add(f"refine.{suffix}", f"refine.{suffix}", "same_role_same_shape")
 
     neutral_initializations = _neutralize_new_paths(model)
     loaded: list[dict[str, Any]] = []
@@ -269,7 +271,7 @@ def warm_start_v4_to_astra(
         ]
 
     return {
-        "method": "audited_v4_to_v5_astra_tensor_transfer_v2",
+        "method": "audited_v4_to_v5_astra_tensor_transfer_v3",
         "source_architecture": SOURCE_ARCHITECTURE,
         "source_architecture_version": SOURCE_VERSION,
         "target_architecture": TARGET_ARCHITECTURE,
