@@ -247,7 +247,11 @@ export async function publishLaptopBatch({
     prepared.push({ file, path, sha256: hash, width: item.width, height: item.height, source: itemSource });
   }
 
-  const root = "payload/part4/training/laptop-inbox/" + id;
+  const providers = new Set(prepared.map(item => item.source && item.source.provider || "local"));
+  const inbox = providers.size === 1 && providers.has("huggingface")
+    ? "huggingface-inbox"
+    : "laptop-inbox";
+  const root = "payload/part4/training/" + inbox + "/" + id;
   const blobs = [];
   const samples = [];
   const totalSteps = prepared.length + 2;
@@ -323,7 +327,7 @@ export async function publishLaptopBatch({
     branch,
     token: cleanToken,
     blobs,
-    message: "data: upload PULSE DLSS v5 Astra laptop training batch (" + samples.length + " images)",
+    message: "data: ingest PULSE DLSS v5 Astra " + inbox + " batch (" + samples.length + " images)",
     fetchImpl
   });
   return {
