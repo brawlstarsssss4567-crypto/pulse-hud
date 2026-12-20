@@ -297,11 +297,21 @@ def build_index(
         connection.commit()
         connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         elapsed_seconds = max(time.perf_counter() - started_at, 1e-9)
+        unique_original_source_groups = int(
+            connection.execute("SELECT COUNT(DISTINCT source_id) FROM images").fetchone()[0]
+        )
+        indexed_tiles_total = sum(counts.values())
+        target_original_source_groups = 13_000_000
         report = {
             "schema_version": SCHEMA_VERSION,
             "data_root": str(data_root),
+            "indexed_tiles_total": indexed_tiles_total,
+            "unique_original_source_groups": unique_original_source_groups,
+            "target_original_source_groups": target_original_source_groups,
+            "remaining_original_source_groups": max(0, target_original_source_groups - unique_original_source_groups),
             "indexing_duration_seconds": round(elapsed_seconds, 3),
             "new_images_indexed_per_second": round(processed_total / elapsed_seconds, 3),
+            "metadata_source_records_per_second": round(int(metadata["source_records"]) / elapsed_seconds, 3),
             "index_path": str(index_path),
             "train_images": counts["train"],
             "validation_images": counts["val"],

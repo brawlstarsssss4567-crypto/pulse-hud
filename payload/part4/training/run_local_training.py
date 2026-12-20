@@ -164,7 +164,7 @@ def build_training_command(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, required=True, help="Existing prepared LUCID dataset directory.")
+    parser.add_argument("--data", type=Path, required=True, help="Prepared corpus root containing train/ and val/ image splits.")
     parser.add_argument("--output", type=Path, default=None, help="Checkpoint/output directory; defaults to local app data.")
     parser.add_argument("--epochs", type=int, default=40, help="Total target epochs, including any resumed epochs.")
     parser.add_argument("--batch-size", type=int, default=None, help="Override the VRAM-based micro-batch.")

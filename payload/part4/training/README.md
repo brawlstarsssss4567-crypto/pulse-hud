@@ -50,7 +50,7 @@ The UTF-8 JSONL sidecar contains one record per indexed image file. The `path` i
 
 Supported license identifiers are CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0, PUBLIC-DOMAIN and OWNED. Public-source URLs are required except for OWNED/PUBLIC-DOMAIN; CC-BY records also require an attribution field. The source sidecar itself is streamed into SQLite, not held in RAM. Keep the sidecar, image files and database on storage with enough free space; a multi-million-image corpus can require terabytes depending on resolution and encoding.
 
-Build the index:
+Build the index (default database commit batch: 10,000 rows). The report records real indexing throughput, total unique source groups, indexed tiles and progress toward 13 million originals:
 
     python payload/part4/training/build_streaming_index.py --data-root /data/pulse-corpus --index /data/pulse-corpus.sqlite --provenance-jsonl /data/pulse-corpus/sources.jsonl
 

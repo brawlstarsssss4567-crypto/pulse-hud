@@ -48,7 +48,11 @@ def record_benchmark(
         "p10_image_ssim_gain": gate["p10_image_ssim_gain"],
         "psnr_regression_fraction": gate["psnr_regression_fraction"],
         "scenes_evaluated": gate["images"],
-        "training_tiles_audited": gate["train_images"],
+        "training_source_images_audited": gate["train_images"],
+        "training_tiles_audited": gate["training_tiles"],
+        "training_draws_per_epoch": gate["train_files"],
+        "training_database_original_source_images": training.get("corpus_original_source_images"),
+        "target_original_source_images": training.get("target_original_source_images", 13_000_000),
         "epochs_completed": gate["epochs"],
     }
     config = {

@@ -71,6 +71,8 @@ class RecordSRBenchmarkTests(unittest.TestCase):
             self.assertEqual(len(records), 1)
             self.assertEqual(records[0]["gate"]["status"], "INSUFFICIENT_TRAINING_SCALE")
             self.assertEqual(records[0]["metrics"]["scenes_evaluated"], 136)
+            self.assertEqual(records[0]["metrics"]["training_source_images_audited"], 8192)
+            self.assertEqual(records[0]["metrics"]["training_tiles_audited"], 8192)
 
     def test_recording_is_idempotent_for_the_same_checkpoint_and_report(self):
         with tempfile.TemporaryDirectory() as temp:
