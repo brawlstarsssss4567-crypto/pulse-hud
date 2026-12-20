@@ -939,10 +939,10 @@ def main() -> None:
         elif isinstance(train_sampler, SQLiteAdaptiveReplaySampler):
             train_sampler.flush()
             active_observed = train_sampler.observed_sample_count
-            active_coverage = min(
-                1.0,
-                active_observed / max(1, min(train_sampler.image_count, train_sampler.max_tracked_samples)),
-            )
+            tracked_image_capacity = (
+                train_sampler.image_count + train_sampler.track_stride - 1
+            ) // train_sampler.track_stride
+            active_coverage = min(1.0, active_observed / max(1, tracked_image_capacity))
         else:
             active_observed = 0
             active_coverage = 0.0
