@@ -661,6 +661,39 @@ async function copyManifest() {
     setStatus("Буфер обмена недоступен. Используй экспорт TAR-пакета.", "warn");
   }
 }
+async function autoLoadOnPageOpen() {
+  if (state.autoLoadStarted || currentTrack() !== "vision_sr") return;
+  state.autoLoadStarted = true;
+  state.autoLoading = true;
+  $("autoRunBtn").disabled = true;
+  if ($("publishDataBtn")) $("publishDataBtn").disabled = true;
+  setProgress(3, "Автоматически подключаю источник данных…");
+  setStatus("Автозагрузка: подключаю Hugging Face и фиксирую ревизию датасета…");
+  log("Автозагрузка датасета началась при открытии страницы.");
+  try {
+    const connected = state.connected || await connectDataset();
+    if (!connected) return;
+    if (!state.currentRows.length) {
+      setStatus("Автозагрузка: получаю первую порцию изображений из Hugging Face…");
+      const loaded = await loadSamples();
+      if (!loaded) { setStatus("Датасет подключён, но первая выборка не получена. Нажми «Загрузить ещё» для повтора.", "warn"); return; }
+    }
+    if (!state.selected.size) autoPick(Math.min(12, state.currentRows.length, MAX_SELECTED));
+    if (state.selected.size >= 5) {
+      setStatus("Автозагрузка: проверяю изображения и создаю manifest…");
+      await validateSelection();
+      setStatus("Данные автоматически загружены и подготовлены. Для отправки набора нажми отдельную кнопку GitHub.", "good");
+      log("Автозагрузка завершена: " + state.currentRows.length + " изображений просмотрено, " + state.selected.size + " выбрано.");
+    } else { setStatus("Изображения загружены, но для подготовки нужно минимум 5 подходящих файлов.", "warn"); }
+  } catch (error) {
+    setStatus("Автозагрузка не завершилась: " + (error.message || String(error)) + ". Можно повторить вручную.", "warn");
+    log("Автозагрузка: " + (error.message || String(error)));
+  } finally {
+    state.autoLoading = false;
+    $("autoRunBtn").disabled = currentTrack() !== "vision_sr" || state.loading;
+    if ($("publishDataBtn")) $("publishDataBtn").disabled = !state.validated || currentTrack() !== "vision_sr";
+  }
+}
 async function boot() {
   try {
     const module = await import("./pulse-webdataset-loader.mjs");
@@ -668,6 +701,8 @@ async function boot() {
     state.loader.formatError = module.formatHubError;
     const publisher = await import("./pulse-github-publisher.mjs");
     state.publisher = publisher.publishExperimentReport;
+    state.publishTrainingData = publisher.publishTrainingData;
+    state.normalizeGitHubToken = publisher.normalizeGitHubToken;
   } catch (error) {
     setConnection(false, "HUB SDK НЕ ЗАГРУЖЕН");
     setStatus("Не удалось загрузить официальный Hugging Face SDK из CDN. Проверь соединение и разрешение cdn.jsdelivr.net: " + error.message, "bad");
@@ -677,6 +712,7 @@ async function boot() {
   }
   $("connectBtn").addEventListener("click", connectDataset);
   $("autoRunBtn").addEventListener("click", runAutomatic);
+  $("publishDataBtn").addEventListener("click", publishPreparedDataToGitHub);
   $("clearGithubTokenBtn").addEventListener("click", () => {
     $("githubToken").value = "";
     $("githubStatus").textContent = "GitHub token очищен из памяти страницы.";
@@ -716,5 +752,6 @@ async function boot() {
   updateSelection();
   updateTrackState();
   log("PULSE Recursive Learning v4 online. Three model tracks; Vision/SR browser data path ready.");
+  void autoLoadOnPageOpen();
 }
 boot();
