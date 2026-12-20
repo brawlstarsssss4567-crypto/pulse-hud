@@ -238,7 +238,7 @@ def run_training(
     for epoch in range(start_epoch, epochs + 1):
         model.train()
         epoch_started = time.perf_counter()
-        loss_total = torch.zeros((), dtype=torch.float64, device=device)
+        loss_total = torch.zeros((), dtype=torch.float32, device=device)
         sample_total = 0
 
         for batch in train_loader:
@@ -273,7 +273,7 @@ def run_training(
             if scaler.get_scale() >= scale_before:
                 update_ema(ema_model, model, ema_decay)
             batch_size_actual = int(target.shape[0])
-            loss_total += loss.detach().double() * batch_size_actual
+            loss_total += loss.detach().float() * batch_size_actual
             sample_total += batch_size_actual
 
         if device.type == "cuda":

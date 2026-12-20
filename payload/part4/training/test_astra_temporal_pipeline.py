@@ -138,6 +138,27 @@ class AstraTemporalPipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SHA-256 does not match"):
                 audit_astra_temporal_dataset(root, patch_size=8)
 
+    def test_resume_restores_temporal_optimizer_and_checkpoint_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "dataset"
+            output = Path(temp) / "output"
+            self.make_dataset(root)
+            first = run_training(
+                root, output, epochs=1, batch_size=1, patch_size=8,
+                learning_rate=1e-4, device_name="cpu", model=self.small_model(),
+            )
+            resume = output / "last_training_state.pt"
+            self.assertTrue(resume.is_file())
+            second = run_training(
+                root, output, epochs=1, batch_size=1, patch_size=8,
+                learning_rate=1e-4, device_name="cpu", resume=resume,
+                model=self.small_model(),
+            )
+            self.assertEqual(first["epochs"], 1)
+            self.assertEqual(second["epochs"], 1)
+            self.assertEqual(len(second["history"]), 1)
+            self.assertTrue((output / "best.pt").is_file())
+
     def test_one_epoch_temporal_training_and_independent_test(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "dataset"

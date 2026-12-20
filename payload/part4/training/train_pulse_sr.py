@@ -836,8 +836,8 @@ def main() -> None:
             if in_memory_tile_tracking else None
         )
         epoch_started = time.perf_counter()
-        train_total = torch.zeros((), dtype=torch.float64, device=device)
-        mse_total = torch.zeros((), dtype=torch.float64, device=device)
+        train_total = torch.zeros((), dtype=torch.float32, device=device)
+        mse_total = torch.zeros((), dtype=torch.float32, device=device)
         samples_seen = 0
         # Avoid synchronizing CUDA to CPU for every micro-batch. Keep only a
         # small detached score window on the current device and flush in chunks.
@@ -902,8 +902,8 @@ def main() -> None:
                     )
                     astra_score_indices.clear()
                     astra_score_errors.clear()
-            train_total += loss.detach().double() * batch_samples
-            mse_total += mse.detach().double() * batch_samples
+            train_total += loss.detach().float() * batch_samples
+            mse_total += mse.detach().float() * batch_samples
             samples_seen += batch_samples
             if step % args.log_every_steps == 0:
                 print(
