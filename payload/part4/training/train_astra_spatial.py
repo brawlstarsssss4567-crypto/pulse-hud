@@ -23,7 +23,7 @@ from astra_spatial_model import ASTRA_SPATIAL_ARCHITECTURE_VERSION, PULSEAstraSp
 from astra_training_engine import ASTRA_ENGINE_VERSION, AstraTrainingController
 from audit_dataset import audit_dataset
 from recursive_learning import append_experiment
-from streaming_dataset import SQLiteImagePatchDataset, audit_streaming_index
+from streaming_dataset import BoundedShuffleSampler, SQLiteImagePatchDataset, audit_streaming_index
 from train_pulse_sr import (
     HighResolutionPatches,
     build_adamw_optimizer,
@@ -83,6 +83,59 @@ def validate_spatial(
 
 def _architecture_config(model: PULSEAstraSpatialReconstructionNet) -> dict[str, int]:
     return dict(model.architecture_config)
+
+
+ASTRA_MAX_IN_MEMORY_REPLAY_SAMPLES = 500_000
+
+
+def build_astra_spatial_sampler(
+    dataset_size: int,
+    *,
+    index_db: Path | None,
+    database_path: Path,
+    dataset_fingerprint: str | None,
+    patches_per_image: int,
+    replay_fraction: float,
+    warmup_epochs: int,
+    ema_decay: float,
+    shuffle_buffer_size: int,
+    seed: int,
+    generator: torch.Generator,
+    large_corpus_threshold: int = ASTRA_MAX_IN_MEMORY_REPLAY_SAMPLES,
+):
+    """Choose a bounded sampler for large LUCID tile folders or indexed corpora."""
+    if dataset_size < 1 or large_corpus_threshold < 0:
+        raise ValueError("dataset_size must be positive and threshold cannot be negative.")
+    if index_db is not None:
+        if not isinstance(dataset_fingerprint, str) or len(dataset_fingerprint) != 64:
+            raise ValueError("SQLite Astra sampling requires an audited index fingerprint.")
+        return SQLiteAdaptiveReplaySampler(
+            dataset_size,
+            database_path=database_path,
+            dataset_fingerprint=dataset_fingerprint,
+            patches_per_image=patches_per_image,
+            replay_fraction=replay_fraction,
+            warmup_epochs=warmup_epochs,
+            ema_decay=ema_decay,
+            shuffle_buffer_size=shuffle_buffer_size,
+            seed=seed,
+        )
+    if dataset_size > large_corpus_threshold:
+        # LUCID's prepared tile folders do not include per-tile original-source
+        # IDs, so avoid allocating one difficulty record per tile. The bounded
+        # sampler guarantees one complete pass and O(buffer) shuffle memory.
+        return BoundedShuffleSampler(
+            dataset_size,
+            buffer_size=shuffle_buffer_size,
+            seed=seed,
+        )
+    return ActiveLearningReplaySampler(
+        dataset_size,
+        replay_fraction=replay_fraction,
+        warmup_epochs=warmup_epochs,
+        ema_decay=ema_decay,
+        generator=generator,
+    )
 
 
 def run_training(
@@ -202,12 +255,6 @@ def run_training(
         train_tiles_used = len(train_data)
         train_source_images_used = None
         index_fingerprint = None
-    if index_db is None and len(train_data) > 500_000:
-        raise RuntimeError(
-            "Astra spatial refuses an in-memory sampler above 500,000 samples. "
-            "Build the SQLite streaming index and pass --index-db."
-        )
-
     train_generator = torch.Generator()
     train_generator.manual_seed(seed)
     loader_options: dict[str, Any] = {
@@ -219,30 +266,23 @@ def run_training(
         loader_options["persistent_workers"] = True
         loader_options["prefetch_factor"] = prefetch_factor
 
-    if index_db is not None:
-        difficulty_path = output_dir / (
-            f"astra_spatial_difficulty_{index_fingerprint[:12]}_"
-            f"{len(train_data)}_{patches_per_image}.sqlite"
-        )
-        sampler = SQLiteAdaptiveReplaySampler(
-            len(train_data),
-            database_path=difficulty_path,
-            dataset_fingerprint=index_fingerprint,
-            patches_per_image=patches_per_image,
-            replay_fraction=active_learning_replay_fraction,
-            warmup_epochs=active_learning_warmup_epochs,
-            ema_decay=active_learning_ema_decay,
-            shuffle_buffer_size=shuffle_buffer_size,
-            seed=seed,
-        )
-    else:
-        sampler = ActiveLearningReplaySampler(
-            len(train_data),
-            replay_fraction=active_learning_replay_fraction,
-            warmup_epochs=active_learning_warmup_epochs,
-            ema_decay=active_learning_ema_decay,
-            generator=train_generator,
-        )
+    difficulty_path = output_dir / (
+        f"astra_spatial_difficulty_{str(index_fingerprint or 'folder')[:12]}_"
+        f"{len(train_data)}_{patches_per_image}.sqlite"
+    )
+    sampler = build_astra_spatial_sampler(
+        len(train_data),
+        index_db=index_db,
+        database_path=difficulty_path,
+        dataset_fingerprint=index_fingerprint,
+        patches_per_image=patches_per_image,
+        replay_fraction=active_learning_replay_fraction,
+        warmup_epochs=active_learning_warmup_epochs,
+        ema_decay=active_learning_ema_decay,
+        shuffle_buffer_size=shuffle_buffer_size,
+        seed=seed,
+        generator=train_generator,
+    )
     train_loader = DataLoader(
         train_data, sampler=sampler, generator=train_generator, **loader_options
     )
@@ -336,9 +376,13 @@ def run_training(
     try:
         for epoch in range(start_epoch, epochs + 1):
             plan = controller.plan(epoch, epochs, degradation_profile)
-            sampler.set_epoch(epoch, replay_fraction_scale=plan.replay_fraction_scale)
+            if isinstance(sampler, (ActiveLearningReplaySampler, SQLiteAdaptiveReplaySampler)):
+                sampler.set_epoch(epoch, replay_fraction_scale=plan.replay_fraction_scale)
+            else:
+                sampler.set_epoch(epoch)
             model.train()
             in_memory_tracking = isinstance(sampler, ActiveLearningReplaySampler)
+            disk_tracking = isinstance(sampler, SQLiteAdaptiveReplaySampler)
             error_sum = torch.zeros(len(train_data), dtype=torch.float32, device=device) if in_memory_tracking else None
             error_count = torch.zeros(len(train_data), dtype=torch.float32, device=device) if in_memory_tracking else None
             score_indices: list[torch.Tensor] = []
@@ -396,7 +440,7 @@ def run_training(
                 if in_memory_tracking:
                     error_sum.index_add_(0, sample_indices, per_sample_mse.detach())
                     error_count.index_add_(0, sample_indices, torch.ones_like(per_sample_mse))
-                else:
+                elif disk_tracking:
                     score_indices.append(sample_indices.detach())
                     score_errors.append(per_sample_mse.detach())
                     if len(score_indices) >= 128:
@@ -407,7 +451,7 @@ def run_training(
                 mse_total += mse.detach().float() * batch_samples
                 samples_seen += batch_samples
 
-            if not in_memory_tracking and score_indices:
+            if disk_tracking and score_indices:
                 sampler.update(torch.cat(score_indices).cpu(), torch.cat(score_errors).cpu())
                 score_indices.clear()
                 score_errors.clear()
@@ -416,9 +460,11 @@ def run_training(
                 if observed.numel():
                     sampler.update(observed.cpu(), (error_sum[observed] / error_count[observed]).cpu())
                 observed_count = int(sampler.observed.sum().item())
-            else:
+            elif disk_tracking:
                 sampler.flush()
                 observed_count = sampler.observed_sample_count
+            else:
+                observed_count = 0
 
             if device.type == "cuda":
                 torch.cuda.synchronize(device)
