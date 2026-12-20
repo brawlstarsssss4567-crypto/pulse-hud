@@ -101,7 +101,7 @@ python payload/part4/training/astra_benchmark.py \
   --output artifacts/astra_v4_v5_comparison.json
 ```
 
-The comparator rejects reports with different benchmark provenance, image lists, scene order, image counts, or inference ABI. It reports separately:
+The comparator rejects reports with different benchmark provenance, ordered image lists, scene counts, inference ABI, or SHA-256 fingerprints of the exact HR/LR file bytes used in the paired evaluation. It reports separately:
 
 - **Quality:** PSNR delta, SSIM delta, and MSE reduction factor. A 20x lower MSE requires a PSNR gain of `10 * log10(20) = 13.0103 dB`.
 - **Training throughput:** samples-per-second ratio, only counted as comparable when the dataset audit, device, PyTorch version, AMP settings, effective batch, worker/prefetch settings and gradient-checkpointing mode match.
