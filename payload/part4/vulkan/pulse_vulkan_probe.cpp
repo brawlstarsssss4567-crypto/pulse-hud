@@ -74,13 +74,16 @@ uint32_t minVersion(uint32_t left, uint32_t right) {
     return left < right ? left : right;
 }
 
-struct ComputeFunctions {
-    PFN_vkDestroyDevice destroyDevice = nullptr;
-    PFN_vkGetDeviceQueue getDeviceQueue = nullptr;
-    PFN_vkCreateBuffer createBuffer = nullptr;
-    PFN_vkDestroyBuffer destroyBuffer = nullptr;
-    PFN_vkGetBufferMemoryRequirements getBufferMemoryRequirements = nullptr;
-    PFN_vkAllocateMemorupported";
+
+}  // namespace
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
+    ProbeResult result;
+    bool quarantineNativeContext = false;
+    void* library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+    if (library == nullptr) {
+        result.status = "unsupported";
         result.reason = "VULKAN_LOADER_NOT_AVAILABLE";
         result.rayStatus = "unavailable";
         return env->NewStringUTF(toJson(result).c_str());
