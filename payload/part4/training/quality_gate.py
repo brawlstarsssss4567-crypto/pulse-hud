@@ -5,6 +5,7 @@ import math
 import re
 from typing import Any
 
+from astra_spatial_model import ASTRA_SPATIAL_ARCHITECTURE_VERSION
 from db_metrics import analyze_psnr_gain
 
 MIN_BENCHMARK_IMAGES = 100
@@ -65,7 +66,7 @@ def assess_quality_gate(
         raise ValueError("Training metrics must be a JSON object.")
     expected_versions = {
         "PULSEReconstructionNet-x2": 4,
-        "PULSEAstraSpatialReconstructionNet-x2": 5,
+        "PULSEAstraSpatialReconstructionNet-x2": ASTRA_SPATIAL_ARCHITECTURE_VERSION,
     }
     model_name = metrics.get("model")
     if model_name not in expected_versions or metrics.get("scale_factor") != 2:
@@ -76,8 +77,10 @@ def assess_quality_gate(
     training_architecture = training.get("architecture")
     if training_architecture is not None and training_architecture != model_name:
         raise ValueError("Training metrics and benchmark model architectures do not match.")
-    if model_name == "PULSEAstraSpatialReconstructionNet-x2" and declared_version != 5:
-        raise ValueError("Astra v5 benchmark must declare model_architecture_version=5.")
+    if model_name == "PULSEAstraSpatialReconstructionNet-x2" and declared_version != ASTRA_SPATIAL_ARCHITECTURE_VERSION:
+        raise ValueError(
+            "Astra spatial benchmark must declare the current model architecture schema."
+        )
     if metrics.get("inference_abi") != "PULSE_ANDROID_X2_TILE_64X64" or metrics.get("tile_size") != 64:
         raise ValueError("Benchmark must use the exact Android 64x64 tile inference ABI.")
     if metrics.get("checkpoint_sha256") != checkpoint_sha256:
