@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-RENDERER_VERSION = "pulse-v6-cpu-3d-direct-light/1.0"
+RENDERER_VERSION = "pulse-v6-cpu-3d-direct-light/1.1-multiscene"
 LICENSE = "CC0-1.0"
 LICENSE_URL = "https://creativecommons.org/publicdomain/zero/1.0/"
 REPOSITORY = "https://github.com/brawlstarsssss4567-crypto/pulse-hud"
@@ -83,22 +83,55 @@ def _ray_sphere_occluded(
 
 
 def _scene_geometry(seed: int, frame_index: int, frame_count: int) -> dict[str, Any]:
+    """Resolve deterministic scene-family parameters, then animate only the main object."""
+    scene_rng = np.random.default_rng(seed * 1_000_003 + 0x5EED)
     progress = frame_index / max(frame_count - 1, 1)
-    phase = (seed % 991) / 991.0 * math.tau
+    phase = float(scene_rng.uniform(0.0, math.tau))
+    main_base_x = float(scene_rng.uniform(-0.28, 0.28))
+    main_base_y = float(scene_rng.uniform(-0.16, 0.16))
+    motion_amplitude_x = float(scene_rng.uniform(0.34, 0.78))
+    motion_amplitude_y = float(scene_rng.uniform(0.07, 0.24))
+    motion_frequency = float(scene_rng.uniform(0.68, 1.32))
+    main_z = float(scene_rng.uniform(-0.18, 0.04))
     main_center = (
-        float(0.52 * math.sin(progress * math.tau + phase)),
-        float(0.16 * math.sin(progress * math.tau * 0.5 + phase * 0.7)),
-        -0.12,
+        float(main_base_x + motion_amplitude_x * math.sin(progress * math.tau * motion_frequency + phase)),
+        float(main_base_y + motion_amplitude_y * math.sin(progress * math.tau * 0.5 * motion_frequency + phase * 0.7)),
+        main_z,
     )
-    static_center = (-1.08 + 0.05 * math.sin(phase), 0.08, -0.52)
-    main_radius = 0.70 + (seed % 5) * 0.012
-    static_radius = 0.31
+    static_center = (
+        float(scene_rng.uniform(-1.46, -0.82)),
+        float(scene_rng.uniform(-0.24, 0.34)),
+        float(scene_rng.uniform(-0.60, -0.40)),
+    )
+    main_radius = float(scene_rng.uniform(0.54, 0.78))
+    static_radius = float(scene_rng.uniform(0.23, 0.35))
+    light_center = (
+        float(scene_rng.uniform(-2.25, 2.25)),
+        float(scene_rng.uniform(1.95, 3.15)),
+        float(scene_rng.uniform(2.85, 4.10)),
+    )
+    light_extent = (
+        float(scene_rng.uniform(0.32, 0.78)),
+        float(scene_rng.uniform(0.24, 0.64)),
+        float(scene_rng.uniform(0.08, 0.22)),
+    )
     return {
         "main_center": main_center,
         "static_center": static_center,
         "main_radius": main_radius,
         "static_radius": static_radius,
         "phase": phase,
+        "light_center": light_center,
+        "light_extent": light_extent,
+        "stripe_frequency": float(scene_rng.uniform(11.0, 27.0)),
+        "floor_tile_scale": float(scene_rng.uniform(2.2, 5.2)),
+        "floor_wave_frequency": float(scene_rng.uniform(9.0, 21.0)),
+        "specular_exponent": float(scene_rng.uniform(14.0, 56.0)),
+        "light_power": float(scene_rng.uniform(2.6, 4.8)),
+        "ambient_level": float(scene_rng.uniform(0.07, 0.15)),
+        "main_specular": float(scene_rng.uniform(0.10, 0.27)),
+        "static_specular": float(scene_rng.uniform(0.07, 0.18)),
+        "floor_specular": float(scene_rng.uniform(0.025, 0.09)),
     }
 
 
@@ -169,17 +202,17 @@ def _shade_sample(
     static_base = np.asarray((0.12 + 0.20 * hue, 0.42, 0.76 - 0.22 * hue), dtype=np.float32)
     stripe = 0.78 + 0.22 * (
         0.5 + 0.5 * np.sin(
-            (hit_position[..., 0] + hit_position[..., 2]) * 19.0 + phase
+            (hit_position[..., 0] + hit_position[..., 2]) * geometry["stripe_frequency"] + phase
         )
     )
     static_pattern = 0.84 + 0.16 * (
         0.5 + 0.5 * np.cos(hit_position[..., 1] * 24.0 - phase)
     )
     floor_checker = (
-        np.floor((world_x + 2.4) * 3.3) + np.floor((world_y + 1.6) * 3.3)
+        np.floor((world_x + 2.4) * geometry["floor_tile_scale"]) + np.floor((world_y + 1.6) * geometry["floor_tile_scale"])
     ) % 2
     floor_pattern = 0.55 + 0.38 * floor_checker + 0.07 * (
-        0.5 + 0.5 * np.sin(world_x * 16.0 + world_y * 13.0 + phase)
+        0.5 + 0.5 * np.sin(world_x * geometry["floor_wave_frequency"] + world_y * (geometry["floor_wave_frequency"] * 0.81) + phase)
     )
     albedo = np.empty((height, width, 3), dtype=np.float32)
     albedo[floor_mask] = (
@@ -192,8 +225,8 @@ def _shade_sample(
 
     # Stochastic area-light integration. The clean reference uses many samples;
     # the noisy input uses fewer samples from a separate deterministic stream.
-    light_center = np.asarray((-2.0, 2.5, 3.1), dtype=np.float32)
-    light_extent = np.asarray((0.55, 0.42, 0.12), dtype=np.float32)
+    light_center = np.asarray(geometry["light_center"], dtype=np.float32)
+    light_extent = np.asarray(geometry["light_extent"], dtype=np.float32)
     light_offset = rng.uniform(-1.0, 1.0, size=(height, width, 3)).astype(np.float32)
     light_position = light_center + light_offset * light_extent
     light_vector = light_position - hit_position
@@ -212,18 +245,22 @@ def _shade_sample(
     visible &= ndotl > 0.0
 
     attenuation = 1.0 / (0.55 + 0.12 * light_distance * light_distance)
-    direct = 3.6 * ndotl * visible.astype(np.float32) * attenuation
-    ambient = 0.105 + 0.025 * (normal[..., 2] > 0.5)
+    direct = geometry["light_power"] * ndotl * visible.astype(np.float32) * attenuation
+    ambient = geometry["ambient_level"] + 0.025 * (normal[..., 2] > 0.5)
     diffuse = albedo * (ambient[..., None] + direct[..., None])
 
     view_direction = np.zeros_like(normal)
     view_direction[..., 2] = 1.0
     half_vector = light_direction + view_direction
     half_vector /= np.maximum(np.linalg.norm(half_vector, axis=-1, keepdims=True), 1e-6)
-    specular_strength = np.where(object_id == 1, 0.20, np.where(object_id == 2, 0.12, 0.055))
+    specular_strength = np.where(
+        object_id == 1,
+        geometry["main_specular"],
+        np.where(object_id == 2, geometry["static_specular"], geometry["floor_specular"]),
+    )
     specular = (
         specular_strength
-        * np.power(np.maximum(np.sum(normal * half_vector, axis=-1), 0.0), 28.0)
+        * np.power(np.maximum(np.sum(normal * half_vector, axis=-1), 0.0), geometry["specular_exponent"])
         * visible.astype(np.float32)
         * attenuation
     )
@@ -434,7 +471,7 @@ def render_reference_3d_datasets(
                     "training_allowed": True,
                     "commercial_use_allowed": True,
                     "renderer": RENDERER_VERSION,
-                    "renderer_kind": "3D sphere/floor direct-light ray casting with stochastic area-light samples",
+                    "renderer_kind": "3D multi-scene sphere/floor direct-light ray casting with randomized per-source geometry, area-light and material families",
                     "samples": temporal_samples_for_source,
                 })
                 framegen_sources.append({
@@ -583,6 +620,7 @@ def render_reference_3d_datasets(
             "rtx_noisy_spp": noisy_spp,
             "rtx_reference_spp": reference_spp,
             "source_group_split_verified": True,
+            "scene_family_variation": "deterministic per-source object position/radius, motion path, area-light position/extent, floor texture frequency and specular response",
             "limitations": [
                 "single-bounce direct-light renderer, not multi-bounce path tracing",
                 "simple spheres and textured floor, not a game scene or production material library",
