@@ -1,22 +1,27 @@
-name: PULSE DLSS V6 Astra — spatial model training and V5 comparison
+name: PULSE DLSS V6 Astra — 40 epochs, 2048 new photos, 512 independent scenes
 
 on:
   workflow_dispatch:
     inputs:
-      train_shards:
-        description: Number of pinned LUCID CC0 training shards
+      epochs:
+        description: Training epochs (fixed research recipe: 40)
+        required: true
+        default: "40"
+        type: string
+      train_images:
+        description: Unique UHD-IQA source photos for training
+        required: true
+        default: "2048"
+        type: string
+      validation_scenes:
+        description: Independent UHD-IQA validation/test scenes
+        required: true
+        default: "512"
+        type: string
+      batch_size:
+        description: Training batch size
         required: true
         default: "5"
-        type: string
-      max_train_images:
-        description: Maximum training tiles (0 means all selected-shard tiles)
-        required: true
-        default: "256"
-        type: string
-      epochs:
-        description: CPU training epochs (1–10)
-        required: true
-        default: "10"
         type: string
   push:
     branches:
@@ -26,7 +31,11 @@ on:
       - "payload/part4/v6/train_pulse_v6_spatial.py"
       - "payload/part4/v6/evaluate_pulse_v6.py"
       - "payload/part4/v6/compare_pulse_v5_v6.py"
-      - "payload/part4/v6/test_pulse_v6_training.py"
+      - "payload/part4/v6/prepare_uhd_iqa_dataset.py"
+      - "payload/part4/v6/test_*.py"
+      - "payload/part4/training/audit_dataset.py"
+      - "payload/part4/training/evaluate_astra_spatial.py"
+      - "payload/part4/training/requirements.txt"
       - ".github/workflows/pulse-v6-spatial-training.yml"
 
 permissions:
@@ -40,17 +49,18 @@ concurrency:
 jobs:
   train-spatial:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 360
     env:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
-      TRAIN_SHARDS: ${{ inputs.train_shards || '5' }}
-      MAX_TRAIN_IMAGES: ${{ inputs.max_train_images || '256' }}
-      EPOCHS: ${{ inputs.epochs || '10' }}
-      DATASET_ROOT: /tmp/pulse-v6-dataset
-      ARTIFACT_ROOT: /tmp/pulse-v6-artifacts
+      EPOCHS: ${{ inputs.epochs || '40' }}
+      TRAIN_IMAGES: ${{ inputs.train_images || '2048' }}
+      VALIDATION_SCENES: ${{ inputs.validation_scenes || '512' }}
+      BATCH_SIZE: ${{ inputs.batch_size || '5' }}
+      DATASET_ROOT: /tmp/pulse-v6-uhdiqa-dataset
+      ARTIFACT_ROOT: /tmp/pulse-v6-uhdiqa-artifacts
       HF_CACHE_DIR: /tmp/pulse-v6-hf-cache
-      DATA_PROVENANCE: "Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
+      DATA_PROVENANCE: "UHD-IQA Benchmark Database CC0-1.0; 2048 unique original source photos from official train split; 512 unique original source photos from official validation/test splits; prior 136 LUCID validation source IDs excluded; fixed 256x256 training crops and 512x512 validation scenes; source IDs and SHA-256 digests in uhd_iqa_manifest.json."
     steps:
       - name: Checkout V6 foundation
         uses: actions/checkout@v4
@@ -68,25 +78,26 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
           python -m pip install -r payload/part4/training/requirements.txt
 
-      - name: Validate bounded CPU training configuration
+      - name: Validate the exact requested training recipe
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$TRAIN_SHARDS" =~ ^[1-9][0-9]*$ ]] && [ "$TRAIN_SHARDS" -le 10 ]
-          [[ "$MAX_TRAIN_IMAGES" =~ ^[0-9]+$ ]]
-          [[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] && [ "$EPOCHS" -le 10 ]
-          echo "V6 CPU run: shards=$TRAIN_SHARDS images=$MAX_TRAIN_IMAGES epochs=$EPOCHS"
+          test "$EPOCHS" = "40"
+          test "$TRAIN_IMAGES" = "2048"
+          test "$VALIDATION_SCENES" = "512"
+          test "$BATCH_SIZE" = "5"
+          echo "PULSE V6 CPU recipe: epochs=$EPOCHS train_images=$TRAIN_IMAGES validation_scenes=$VALIDATION_SCENES batch_size=$BATCH_SIZE"
 
-      - name: Compile V6 code and run contract/model/trainer tests
+      - name: Compile and run all V6 architecture, data and training tests
         shell: bash
         run: |
           set -euo pipefail
-          python -m py_compile payload/part4/v6/*.py
+          python -m py_compile payload/part4/v6/*.py payload/part4/training/audit_dataset.py payload/part4/training/evaluate_astra_spatial.py
           python -m unittest discover -s payload/part4/v6 -p 'test_*.py' -v
           python -m json.tool payload/part4/v6/contracts.schema.json > /dev/null
           python -m json.tool payload/part4/v6/architecture-manifest.json > /dev/null
 
-      - name: Download immutable V5 Astra reference checkpoint
+      - name: Download immutable V5 reference checkpoint
         uses: actions/download-artifact@v4
         with:
           name: pulse-graphics-x2-50622947786
@@ -95,39 +106,93 @@ jobs:
           repository: ${{ github.repository }}
           run-id: 50622947786
 
-      - name: Verify the V5 reference package
+      - name: Download previous V6 weights for compatible warm start
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-v6-spatial-50626239553
+          path: /tmp/pulse-v6-previous
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50626239553
+
+      - name: Verify V5 reference and V6 warm-start packages
         shell: bash
         run: |
           set -euo pipefail
           test -s /tmp/pulse-v5-reference/astra-v5-spatial/best.pt
           test -s /tmp/pulse-v5-reference/astra-v5-spatial/training_metrics.json
-          test -s /tmp/pulse-v5-reference/astra-v5-spatial/paired_benchmark_metrics.json
+          test -s /tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial/best.pt
+          test -s /tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial/training_metrics.json
           python - <<'PY'
           import json, pathlib
-          root = pathlib.Path("/tmp/pulse-v5-reference/astra-v5-spatial")
-          metrics = json.loads((root / "training_metrics.json").read_text())
-          report = json.loads((root / "paired_benchmark_metrics.json").read_text())
-          if metrics.get("model_architecture_version") != 5:
-              raise SystemExit("Reference artifact is not the expected V5 spatial checkpoint.")
-          if report.get("images_evaluated") != 136:
-              raise SystemExit("V5 reference report does not cover the expected 136 scenes.")
-          print("Pinned V5 reference:", report["pulse_global_psnr_db"], "dB PSNR;",
-                report["pulse_mean_ssim"], "SSIM")
+          v5 = pathlib.Path("/tmp/pulse-v5-reference/astra-v5-spatial")
+          v6 = pathlib.Path("/tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial")
+          v5_metrics = json.loads((v5 / "training_metrics.json").read_text())
+          v5_report = json.loads((v5 / "paired_benchmark_metrics.json").read_text())
+          v6_metrics = json.loads((v6 / "training_metrics.json").read_text())
+          if v5_metrics.get("model_architecture_version") != 5:
+              raise SystemExit("V5 reference package has the wrong architecture version.")
+          if v6_metrics.get("model_architecture_version") != 6:
+              raise SystemExit("Warm-start package is not the V6 model.")
+          if v5_report.get("images_evaluated") != 136:
+              raise SystemExit("Pinned V5 reference artifact does not contain its 136-scene benchmark.")
+          if v6_metrics.get("architecture_config") != {"channels": 48, "depth": 4, "heads": 4, "window_size": 8}:
+              raise SystemExit("V6 warm-start architecture does not match the requested model configuration.")
+          print("Verified V5 reference:", v5_report["pulse_global_psnr_db"], "dB PSNR")
+          print("Verified V6 warm-start checkpoint:", v6_metrics["checkpoint_sha256"])
           PY
 
-      - name: Prepare pinned CC0 training data and independent x2 validation pairs
+      - name: Prepare 2048 new training photos and 512 independent validation scenes
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$HF_CACHE_DIR" "$ARTIFACT_ROOT"
-          python payload/part4/training/prepare_lucid_dataset.py \
+          python payload/part4/v6/prepare_uhd_iqa_dataset.py \
             --output "$DATASET_ROOT" \
-            --train-shards "$TRAIN_SHARDS" \
-            --max-train-images "$MAX_TRAIN_IMAGES" \
-            --train-crop-size 128 \
+            --train-images "$TRAIN_IMAGES" \
+            --validation-scenes "$VALIDATION_SCENES" \
+            --seed 20261220 \
             --cache-dir "$HF_CACHE_DIR"
+          cp "$DATASET_ROOT/uhd_iqa_manifest.json" "$ARTIFACT_ROOT/uhd_iqa_manifest.json"
+          cp "$DATASET_ROOT/ATTRIBUTION.txt" "$ARTIFACT_ROOT/ATTRIBUTION.txt"
 
-      - name: Train PULSE DLSS V6 Astra spatial model
+      - name: Audit the new corpus and enforce all 2048/512 source-level constraints
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/audit_dataset.py \
+            --data "$DATASET_ROOT" \
+            --dataset-provenance "$DATA_PROVENANCE" \
+            --output "$ARTIFACT_ROOT/dataset_audit_preflight.json"
+          python - "$ARTIFACT_ROOT/dataset_audit_preflight.json" <<'PY'
+          import json, pathlib, sys
+          audit = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          uhd = audit.get("uhd_iqa", {})
+          required = {
+              "train_images": 2048,
+              "validation_images": 512,
+              "train_source_photos": 2048,
+              "validation_source_photos": 512,
+              "train_source_overlap": 0,
+              "license": "CC0-1.0",
+              "previous_lucid_validation_scenes_excluded": 136,
+          }
+          actual = {
+              "train_images": audit.get("train_images"),
+              "validation_images": audit.get("validation_images"),
+              "train_source_photos": uhd.get("train_source_photos"),
+              "validation_source_photos": uhd.get("validation_source_photos"),
+              "train_source_overlap": uhd.get("train_source_overlap"),
+              "license": uhd.get("license"),
+              "previous_lucid_validation_scenes_excluded": uhd.get("previous_lucid_validation_scenes_excluded"),
+          }
+          for key, expected in required.items():
+              if actual.get(key) != expected:
+                  raise SystemExit(f"{key}: expected {expected!r}, got {actual.get(key)!r}")
+          print("Source-level dataset audit passed:", json.dumps(actual, sort_keys=True))
+          PY
+
+      - name: Train V6 for 40 epochs on 2048 new photos with batch size 5
         shell: bash
         run: |
           set -euo pipefail
@@ -135,19 +200,49 @@ jobs:
             --data "$DATASET_ROOT" \
             --output "$ARTIFACT_ROOT/v6-spatial" \
             --epochs "$EPOCHS" \
-            --batch-size 1 \
-            --learning-rate 0.00015 \
+            --batch-size "$BATCH_SIZE" \
+            --learning-rate 0.00006 \
             --num-workers 0 \
             --device cpu \
-            --max-train-images "$MAX_TRAIN_IMAGES" \
-            --max-validation-images 0 \
+            --max-train-images "$TRAIN_IMAGES" \
+            --max-validation-images "$VALIDATION_SCENES" \
             --channels 48 \
             --depth 4 \
             --heads 4 \
             --window-size 8 \
+            --validation-interval 2 \
+            --initialize-from /tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial/best.pt \
             --dataset-provenance "$DATA_PROVENANCE"
 
-      - name: Re-evaluate the pinned V5 checkpoint on the exact current scene pairs
+      - name: Verify the completed 40-epoch V6 training run
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "$ARTIFACT_ROOT/v6-spatial/training_metrics.json" <<'PY'
+          import json, pathlib, sys
+          metrics = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          checks = {
+              "model_architecture_version": 6,
+              "epochs": 40,
+              "epochs_planned": 40,
+              "train_images_used": 2048,
+              "validation_images_used": 512,
+              "effective_batch_size": 5,
+              "warm_started": True,
+          }
+          for key, expected in checks.items():
+              if metrics.get(key) != expected:
+                  raise SystemExit(f"{key}: expected {expected!r}, got {metrics.get(key)!r}")
+          if len(metrics.get("history", [])) != 40:
+              raise SystemExit("Training metrics do not contain all 40 completed epochs.")
+          validation_epochs = [row["epoch"] for row in metrics["history"] if row.get("validation_performed")]
+          if validation_epochs[-1] != 40 or len(validation_epochs) != 20:
+              raise SystemExit("512-scene validation did not run at the required cadence/final epoch.")
+          print("Verified training metrics:", json.dumps({k: metrics.get(k) for k in checks}, sort_keys=True))
+          print("Full validation epochs:", validation_epochs)
+          PY
+
+      - name: Evaluate V5 on the exact new 512-scene holdout
         shell: bash
         run: |
           set -euo pipefail
@@ -158,9 +253,9 @@ jobs:
             --lr-dir "$DATASET_ROOT/benchmark/x2" \
             --dataset-provenance "$DATA_PROVENANCE" \
             --device cpu \
-            --output "$ARTIFACT_ROOT/v5-reference-on-v6-scenes.json"
+            --output "$ARTIFACT_ROOT/v5-reference-on-uhdiqa-512.json"
 
-      - name: Evaluate V6 spatial model on independent paired scenes
+      - name: Evaluate V6 on the exact same 512 independent scenes
         shell: bash
         run: |
           set -euo pipefail
@@ -171,24 +266,23 @@ jobs:
             --lr-dir "$DATASET_ROOT/benchmark/x2" \
             --dataset-provenance "$DATA_PROVENANCE" \
             --device cpu \
-            --output "$ARTIFACT_ROOT/v6-spatial/paired_benchmark_metrics.json"
+            --output "$ARTIFACT_ROOT/v6-spatial/uhdiqa_512_benchmark_metrics.json"
 
-      - name: Compare V6 with V5 using identical scene fingerprints
+      - name: Compare V6 against V5 on byte-identical 512-scene pairs
         shell: bash
         run: |
           set -euo pipefail
           python payload/part4/v6/compare_pulse_v5_v6.py \
-            --v5-report "$ARTIFACT_ROOT/v5-reference-on-v6-scenes.json" \
-            --v6-report "$ARTIFACT_ROOT/v6-spatial/paired_benchmark_metrics.json" \
-            --output "$ARTIFACT_ROOT/v6-vs-v5-comparison.json"
+            --v5-report "$ARTIFACT_ROOT/v5-reference-on-uhdiqa-512.json" \
+            --v6-report "$ARTIFACT_ROOT/v6-spatial/uhdiqa_512_benchmark_metrics.json" \
+            --output "$ARTIFACT_ROOT/v6-vs-v5-uhdiqa-512-comparison.json"
 
-      - name: Upload V6 training weights and independent benchmark evidence
+      - name: Save V6 model checkpoint and benchmark evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-v6-spatial-${{ github.run_id }}
+          name: pulse-v6-uhdiqa-40e-${{ github.run_id }}
           path: |
-            /tmp/pulse-v6-artifacts/
-            /tmp/pulse-v6-dataset/lucid_ingestion.json
+            /tmp/pulse-v6-uhdiqa-artifacts/
           if-no-files-found: warn
           retention-days: 30
