@@ -43,6 +43,11 @@ class PULSEV6MultiTrackOnnxTests(unittest.TestCase):
                 tolerance=5e-4,
             )
             self.assertTrue(report["parity"]["passed"])
+            self.assertEqual(report["model_id"], "pulse.v6.temporal")
+            self.assertGreater(report["onnx_bytes"], 0)
+            self.assertEqual(report["deployment_status"], "EXPERIMENTAL_UNSIGNED")
+            self.assertEqual(report["quality_gate_status"], "NOT_EVALUATED")
+            self.assertFalse(report["source_split"]["verified"])
             self.assertEqual(len(report["input_abi"]["names"]), 5)
             self.assertEqual(report["output_abi"]["shape"], [1, 3, 128, 128])
 
@@ -59,6 +64,11 @@ class PULSEV6MultiTrackOnnxTests(unittest.TestCase):
                 tolerance=5e-4,
             )
             self.assertTrue(report["parity"]["passed"])
+            self.assertEqual(report["model_id"], "pulse.v6.neural_rtx")
+            self.assertGreater(report["onnx_bytes"], 0)
+            self.assertEqual(report["deployment_status"], "EXPERIMENTAL_UNSIGNED")
+            self.assertEqual(report["quality_gate_status"], "NOT_EVALUATED")
+            self.assertFalse(report["source_split"]["verified"])
             self.assertEqual(report["input_abi"]["shapes"]["noisy_radiance_depth_normals_albedo"], [1, 10, 64, 64])
             self.assertEqual(report["output_abi"]["shape"], [1, 3, 64, 64])
 
@@ -75,6 +85,11 @@ class PULSEV6MultiTrackOnnxTests(unittest.TestCase):
                 tolerance=5e-4,
             )
             self.assertTrue(report["parity"]["passed"])
+            self.assertEqual(report["model_id"], "pulse.v6.motion")
+            self.assertGreater(report["onnx_bytes"], 0)
+            self.assertEqual(report["deployment_status"], "EXPERIMENTAL_UNSIGNED")
+            self.assertEqual(report["quality_gate_status"], "NOT_EVALUATED")
+            self.assertFalse(report["source_split"]["verified"])
             self.assertEqual(report["input_abi"]["shapes"]["frame0_rgb"], [1, 3, 128, 128])
             self.assertEqual(report["output_abi"]["shape"], [1, 3, 128, 128])
 
