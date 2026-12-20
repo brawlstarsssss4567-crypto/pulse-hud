@@ -1,4 +1,4 @@
-"""Train the PULSE DLSS v5 Astra spatial x2 reconstruction model."""
+"""Train PULSE DLSS v5 Astra or a compatible spatial research candidate."""
 from __future__ import annotations
 
 import argparse

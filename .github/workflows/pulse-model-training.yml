@@ -231,6 +231,13 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.9"
           python -m pip install -r payload/part4/training/requirements.txt
 
+      - name: Require CPU profile for V6 candidate
+        if: env.TRAIN_V6 == 'true' && env.PROFILE != 'cpu_smoke'
+        shell: bash
+        run: |
+          echo "::error::V6 candidate training is CPU-only; select cpu_smoke instead of full_gpu."
+          exit 1
+
       - name: Validate CPU smoke training budget
         if: env.PROFILE == 'cpu_smoke'
         shell: bash
@@ -238,10 +245,6 @@ jobs:
           set -euo pipefail
           if ! [[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] || [ "$EPOCHS" -gt 10 ]; then
             echo "::error::CPU smoke epochs must be an integer from 1 to 10."
-            exit 1
-          fi
-          if [ "$TRAIN_V6" = "true" ] && [ "$PROFILE" != "cpu_smoke" ]; then
-            echo "::error::V6 candidate training is currently CPU-only and must use the cpu_smoke profile."
             exit 1
           fi
           echo "PULSE CPU benchmark epochs: $EPOCHS"

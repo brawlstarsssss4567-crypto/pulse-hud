@@ -1,4 +1,4 @@
-"""Evaluate the frozen PULSE DLSS v5 Astra spatial model on paired x2 scenes."""
+"""Evaluate a frozen PULSE DLSS v5/v6 spatial model on paired x2 scenes."""
 from __future__ import annotations
 
 import argparse

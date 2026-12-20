@@ -31,3 +31,7 @@ Example:
 
 ## Promotion gates
 V6 stays experimental until it has a reproducible training run, audited/licensed source splits, at least 100 independent test scenes, no unacceptable scene/SSIM regressions versus V5, measured mobile latency/memory/thermal/power, and successful ONNX parity plus Android runtime checks. The 35 dB target is a separate absolute gate.
+
+## Start a V6 CPU run from GitHub Actions
+
+Open Actions → PULSE Graphics AI — model training and benchmark → Run workflow. Keep the profile at cpu_smoke and set train_v6 to true. This preserves the V5 reference run, then trains V6 and creates the paired V5/V6 report. Choose the CPU epoch and batch-size inputs conservatively; the CPU smoke profile accepts 1–10 epochs. The run uploads checkpoints, metrics and the comparison as an Actions artifact. No GPU runner or paid compute is used.
