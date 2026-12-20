@@ -94,6 +94,7 @@ class EvolutionGateTests(unittest.TestCase):
         return {
             "track": "vision_sr", "benchmark_dataset": "PULSE-LUCID-136-fixed-v1",
             "benchmark_split": "test", "independent_benchmark": True, "scenes_evaluated": 136,
+            "scene_ids": [f"scene-{index:03d}" for index in range(136)],
             "candidate": candidate,
             "incumbent": {"psnr_db": 33.9, "ssim": 0.949, "lpips": 0.11,
                           "latency_ms": 8.0, "peak_memory_mb": 240.0},
@@ -128,7 +129,12 @@ class EvolutionGateTests(unittest.TestCase):
             assess_candidate(metrics)
         metrics = self.metrics()
         metrics["scenes_evaluated"] = 20
+        metrics["scene_ids"] = [f"scene-{index:03d}" for index in range(20)]
         self.assertIn("INSUFFICIENT_INDEPENDENT_SCENES", assess_candidate(metrics)["reasons"])
+        metrics = self.metrics()
+        metrics["scene_ids"][1] = metrics["scene_ids"][0]
+        with self.assertRaisesRegex(ValueError, "scene_ids must be unique"):
+            assess_candidate(metrics)
 
 
 class LedgerTests(unittest.TestCase):
