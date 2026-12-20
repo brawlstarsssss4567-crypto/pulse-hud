@@ -494,7 +494,10 @@ class SQLiteAdaptiveReplaySampler(Sampler[int]):
         observed = self.observed_sample_count
         if observed < 1:
             return []
-        limit = min(observed, self.max_replay_candidates)
+        # Restrict replay to the hardest 10% of observed examples, with a
+        # hard upper bound so selection stays efficient on very large corpora.
+        hard_pool = max(1, math.ceil(observed * 0.10))
+        limit = min(observed, self.max_replay_candidates, hard_pool)
         rows = self.connection.execute(
             "SELECT sample_index FROM sample_difficulty "
             "ORDER BY score DESC, sample_index ASC LIMIT ?",
