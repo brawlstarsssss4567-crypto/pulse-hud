@@ -94,6 +94,8 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(runtimeReport, /vulkan\.put\("imageCompute", imageCompute\)/);
     assert.match(runtimeReport, /"pixelsValidated"/);
     assert.match(runtimeReport, /"inputImageAllocationBytes"/);
+    assert.match(runtimeReport, /"gpuTimestampDurationNs"/);
+    assert.match(runtimeReport, /"gpuTimestampStatus"/);
     const imageComputeHeader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_image_compute.h'), 'utf8');
     assert.match(imageComputeHeader, /struct PulseImageComputeResult/);
     assert.match(imageComputeHeader, /pulseRunImageTransformComputeSmokeTest/);
@@ -101,6 +103,12 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(imageComputeSource, /VK_IMAGE_USAGE_STORAGE_BIT/);
     assert.match(imageComputeSource, /cmdDispatch\(commandBuffer, 2, 2, 1\)/);
     assert.match(imageComputeSource, /pulseValidateImageTransformReference/);
+    assert.match(imageComputeSource, /vkCreateQueryPool/);
+    assert.match(imageComputeSource, /vkCmdWriteTimestamp/);
+    assert.match(imageComputeSource, /vkGetQueryPoolResults/);
+    assert.match(imageComputeSource, /gpuTimestampStatus/);
+    assert.match(imageComputeSource, /VK_QUERY_RESULT_64_BIT/);
+    assert.match(imageComputeSource, /timestampMask/);
     const imageShader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_image_transform.comp'), 'utf8');
     assert.match(imageShader, /local_size_x = 8, local_size_y = 8/);
     assert.match(imageShader, /rgba8/);
@@ -125,6 +133,8 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(javaProbe, /"hostSubmitToFenceDurationNs"/);
     assert.match(javaProbe, /"cpuReferenceValidationDurationNs"/);
     assert.match(javaProbe, /fallback\.put\("imageComputeFormat", imageFormat\)/);
+    assert.match(javaProbe, /fallback\.put\("imageCompute", imageCompute\)/);
+    assert.match(javaProbe, /"gpuTimestampDurationNs"/);
     assert.match(javaProbe, /"VK_FORMAT_R8G8B8A8_UNORM"/);
     const plugin = await readFile(path.join(root, 'native/android/PulseTelemetryPlugin.java'), 'utf8');
     assert.match(plugin, /PulseGraphicsCapabilityProbe/);
