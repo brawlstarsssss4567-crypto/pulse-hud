@@ -5,6 +5,7 @@ const MAX_WINDOW_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_BATCH_BYTES = 12 * 1024 * 1024;
 const MAX_SHARDS_PER_BATCH = 6;
+const MAX_PARALLEL_SHARDS = 3;
 const MAX_IMAGES_PER_BATCH = 32;
 
 function randomInt(max) {
@@ -131,20 +132,27 @@ export class PulseWebDatasetLoader {
   async sample({ limit = 24, signal, onProgress } = {}) {
     if (!this.connected) throw new Error("Сначала подключи датасет.");
     const target = Math.max(1, Math.min(MAX_IMAGES_PER_BATCH, Number(limit) || 24));
-    const shards = shuffle(this.files.filter(item => !this.usedShards.has(item.path)));
+    const shards = shuffle(this.files.filter(item => !this.usedShards.has(item.path)))
+      .slice(0, MAX_SHARDS_PER_BATCH);
     const candidates = [];
     let batchBytes = 0;
+    let reservedCandidates = 0;
+    let reservedBytes = 0;
+    let shardCursor = 0;
     let scanned = 0;
-    for (const file of shards.slice(0, MAX_SHARDS_PER_BATCH)) {
-      if (signal && signal.aborted) throw new DOMException("Операция отменена.", "AbortError");
-      if (candidates.length >= target || batchBytes >= MAX_BATCH_BYTES) break;
-      scanned++;
-      if (onProgress) onProgress({ stage: "shard", current: scanned, total: Math.min(shards.length, MAX_SHARDS_PER_BATCH), path: file.path });
+
+    const inspectShard = async file => {
       const maxStart = Math.max(0, file.size - MAX_WINDOW_BYTES);
-      const offsets = maxStart > 0 ? [randomInt(Math.floor(maxStart / 512) + 1) * 512, 0] : [0];
+      const offsets = maxStart > 0
+        ? [randomInt(Math.floor(maxStart / 512) + 1) * 512, 0]
+        : [0];
       let shardFound = false;
+
       for (const offset of offsets) {
-        if (candidates.length >= target || batchBytes >= MAX_BATCH_BYTES) break;
+        if (signal && signal.aborted) throw new DOMException("Операция отменена.", "AbortError");
+        if (candidates.length + reservedCandidates >= target ||
+            batchBytes + reservedBytes >= MAX_BATCH_BYTES) break;
+
         let window;
         try {
           window = await this.readWindow(file, offset, signal);
@@ -152,46 +160,90 @@ export class PulseWebDatasetLoader {
           if (signal && signal.aborted) throw error;
           continue;
         }
-        const entries = scanTarWindow(window.bytes, window.offset, { maxImageBytes: MAX_IMAGE_BYTES, maxEntries: target * 3 });
+
+        const entries = scanTarWindow(window.bytes, window.offset, {
+          maxImageBytes: MAX_IMAGE_BYTES,
+          maxEntries: target * 3
+        });
         for (const entry of entries) {
-          if (candidates.length >= target || batchBytes >= MAX_BATCH_BYTES) break;
+          if (candidates.length + reservedCandidates >= target ||
+              batchBytes + reservedBytes >= MAX_BATCH_BYTES) break;
           const memberKey = file.path + "::" + entry.path;
           if (this.usedMembers.has(memberKey) || candidates.some(item => item.key === memberKey)) continue;
-          let imageBytes;
-          if (entry.completeInWindow) {
-            const localStart = entry.dataStart - window.offset;
-            imageBytes = window.bytes.slice(localStart, localStart + entry.size);
-          } else {
-            const payload = await window.blob.slice(entry.dataStart, entry.dataEnd).arrayBuffer();
-            imageBytes = new Uint8Array(payload);
-            this.sessionBytes += imageBytes.byteLength;
+          if (entry.size > MAX_BATCH_BYTES - batchBytes - reservedBytes) continue;
+
+          reservedCandidates += 1;
+          reservedBytes += entry.size;
+          const beforeCount = candidates.length;
+          try {
+            let imageBytes;
+            if (entry.completeInWindow) {
+              const localStart = entry.dataStart - window.offset;
+              imageBytes = window.bytes.slice(localStart, localStart + entry.size);
+            } else {
+              const payload = await window.blob.slice(entry.dataStart, entry.dataEnd).arrayBuffer();
+              imageBytes = new Uint8Array(payload);
+              this.sessionBytes += imageBytes.byteLength;
+            }
+            if (imageBytes.byteLength !== entry.size) continue;
+            const blob = new Blob([imageBytes], { type: mimeFor(entry.path) });
+            const sha256 = await digestHex(blob);
+            candidates.push({
+              key: memberKey,
+              name: entry.path.split("/").pop(),
+              memberPath: entry.path,
+              shardPath: file.path,
+              size: entry.size,
+              sha256,
+              blob,
+              mime: blob.type,
+              source: { dataset: this.dataset, revision: this.revision, shard: file.path, member: entry.path }
+            });
+            this.usedMembers.add(memberKey);
+            batchBytes += imageBytes.byteLength;
+          } finally {
+            reservedCandidates -= 1;
+            reservedBytes -= entry.size;
           }
-          if (imageBytes.byteLength !== entry.size) continue;
-          const blob = new Blob([imageBytes], { type: mimeFor(entry.path) });
-          const sha256 = await digestHex(blob);
-          candidates.push({
-            key: memberKey,
-            name: entry.path.split("/").pop(),
-            memberPath: entry.path,
-            shardPath: file.path,
-            size: entry.size,
-            sha256,
-            blob,
-            mime: blob.type,
-            source: { dataset: this.dataset, revision: this.revision, shard: file.path, member: entry.path }
-          });
-          batchBytes += imageBytes.byteLength;
-          shardFound = true;
+          if (candidates.length > beforeCount) shardFound = true;
         }
         if (shardFound) break;
       }
       this.usedShards.add(file.path);
-    }
+    };
+
+    const worker = async () => {
+      while (shardCursor < shards.length) {
+        if (signal && signal.aborted) throw new DOMException("Операция отменена.", "AbortError");
+        if (candidates.length + reservedCandidates >= target ||
+            batchBytes + reservedBytes >= MAX_BATCH_BYTES) return;
+        const index = shardCursor++;
+        const file = shards[index];
+        scanned += 1;
+        if (onProgress) onProgress({
+          stage: "shard",
+          current: scanned,
+          total: shards.length,
+          path: file.path,
+          parallel: MAX_PARALLEL_SHARDS
+        });
+        await inspectShard(file);
+      }
+    };
+
+    const workerCount = Math.min(MAX_PARALLEL_SHARDS, shards.length);
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    if (signal && signal.aborted) throw new DOMException("Операция отменена.", "AbortError");
     if (!candidates.length) {
-      throw new Error("В выбранных TAR-окнах не нашлись целые изображения. Нажми «Загрузить ещё» для других фрагментов; весь архив не скачивается.");
+      throw new Error("В выбранных TAR-окнах пока нет целых изображений. Следующие TAR-фрагменты будут проверяться параллельно; весь архив не скачивается.");
     }
-    for (const item of candidates) this.usedMembers.add(item.key);
-    if (onProgress) onProgress({ stage: "done", current: candidates.length, total: target, bytes: batchBytes });
+    if (onProgress) onProgress({
+      stage: "done",
+      current: candidates.length,
+      total: target,
+      bytes: batchBytes,
+      shardsScanned: scanned
+    });
     return candidates;
   }
 
