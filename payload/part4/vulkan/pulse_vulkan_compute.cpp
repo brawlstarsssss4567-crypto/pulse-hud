@@ -121,11 +121,11 @@ bool pulseRunVectorAddComputeSmokeTest(
     PulseComputeExecutionResult* result,
     bool* quarantineNativeContext
 ) {
-    constexpr uint32_t kElementCount = 256;
+    constexpr uint32_t kElementCount = PULSE_VECTOR_ADD_ELEMENT_COUNT;
     constexpr uint32_t kElementsPerWorkgroup = 64;
     constexpr VkDeviceSize kBytesPerElement = sizeof(uint32_t);
     constexpr VkDeviceSize kBufferBytes =
-        static_cast<VkDeviceSize>(kElementCount) * 3u * kBytesPerElement;
+        static_cast<VkDeviceSize>(PULSE_VECTOR_ADD_BUFFER_WORD_COUNT) * kBytesPerElement;
 
     result->status = "failed";
     result->reason = "COMPUTE_TEST_NOT_INITIALIZED";
@@ -300,10 +300,10 @@ bool pulseRunVectorAddComputeSmokeTest(
     }
 
     auto* values = static_cast<uint32_t*>(resources.mappedMemory);
-    for (uint32_t index = 0; index < kElementCount; ++index) {
-        values[index] = index + 7u;
-        values[kElementCount + index] = (index * 3u) + 11u;
-        values[(kElementCount * 2u) + index] = 0u;
+    if (!pulseInitializeVectorAddReferenceBuffer(
+        values, PULSE_VECTOR_ADD_BUFFER_WORD_COUNT)) {
+        result->reason = "CPU_REFERENCE_INPUT_INITIALIZATION_FAILED";
+        return false;
     }
 
     if (!memoryIsHostCoherent) {
@@ -587,18 +587,12 @@ bool pulseRunVectorAddComputeSmokeTest(
     }
 
     const auto cpuValidationStart = std::chrono::steady_clock::now();
-    bool allElementsMatch = true;
-    for (uint32_t index = 0; index < kElementCount; ++index) {
-        const uint32_t a = values[index];
-        const uint32_t b = values[kElementCount + index];
-        const uint32_t expected = (a * 3u) + (b * 5u) + index;
-        const uint32_t actual = values[(kElementCount * 2u) + index];
-        if (actual != expected) {
-            allElementsMatch = false;
-            break;
-        }
-    }
-
+    const bool allElementsMatch = pulseValidateVectorAddReferenceOutput(
+        values,
+        PULSE_VECTOR_ADD_BUFFER_WORD_COUNT,
+        nullptr,
+        nullptr,
+        nullptr);
     const auto cpuValidationEnd = std::chrono::steady_clock::now();
     result->cpuReferenceValidationDurationNs = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
