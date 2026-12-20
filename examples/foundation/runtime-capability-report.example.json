@@ -49,7 +49,8 @@
       "featureDeclaration": false,
       "probeStatus": "not_run",
       "apiVersion": null,
-      "computeQueueVerified": false
+      "computeQueueVerified": false,
+      "commandSubmissionVerified": false
     },
     "rayTracing": {
       "status": "not_probed",
