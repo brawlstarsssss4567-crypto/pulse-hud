@@ -1,6 +1,6 @@
-# PULSE Cloud Trainer — continuous Hugging Face and laptop intake
+# PULSE Cloud Trainer — adaptive image intake for PULSE DLSS research
 
-The public page provides two ways to build a PULSE DLSS v5 Astra image batch.
+The public page provides two ways to collect image data for PULSE DLSS research: continuous Hugging Face intake and explicit local-file upload. It adapts batch limits to the device (desktop: 32 images / 48 MiB; compact or mobile browser: 8 images / 16 MiB).
 
 ## One-click continuous Hugging Face pipeline
 
@@ -24,16 +24,18 @@ The loop runs only while this browser tab remains open and active. It stops when
 - The loader pins the dataset to the immutable revision SHA returned by the Hub and records dataset ID, revision, license, shard and member path in each manifest entry.
 - Each commit is bounded to 8, 16, 24 or 32 images; it does not crawl or mirror the entire dataset to laptop disk.
 
-The Hugging Face Hub JavaScript SDK uses its lazy ranged-file support when TAR slices are read. Only the needed TAR windows and selected image members are read into memory; the browser does not save whole archives to the laptop disk.
+The Hugging Face Hub JavaScript SDK returns a lazy Blob. PULSE reads bounded TAR windows and only materializes selected image members; up to three independent shards are scanned concurrently. Whole archives are not saved to device storage.
 
-## Laptop upload
+## Local image upload
 
-The laptop mode remains available separately: select individual images or an entire folder from the desktop browser, review the queue and publish it manually.
+The local-file mode supports individual images on desktop and mobile browsers. Desktop browsers can also select a whole folder. Validation uses a bounded worker pool and renders the queue once per batch; mobile/compact devices use one validation worker to protect memory. Images are uploaded to GitHub with at most four concurrent blob requests, followed by one atomic commit.
 
 - PNG, JPG/JPEG, WEBP and BMP only.
 - 128×128 minimum; 16,384 px maximum edge.
 - 8 MiB maximum per image.
-- 32 images and 48 MiB maximum per batch.
+- Desktop: 32 images and 48 MiB maximum per batch.
+- Mobile/compact browser: 8 images and 16 MiB maximum per batch.
+- Maximum 40 megapixels per decoded image to protect browser memory.
 - Duplicate image bytes are skipped by SHA-256.
 - One atomic Git commit per batch.
 
@@ -58,3 +60,11 @@ The browser performs intake processing: decode validation, resolution and size c
 The desktop check is a browser-level filter, not hardware attestation. A technically capable user can spoof a user agent; strict device identity would require an authenticated backend or a per-device credential. The static uploader only accepts explicitly selected files or an explicit Hugging Face dataset ID from the current desktop browser.
 
 For Hugging Face intake both the UI and publisher enforce the dataset-card license identifier `cc0-1.0`. The uploader records provenance but cannot certify ownership or the completeness of third-party license metadata. Check dataset terms and rights before using images in model training or redistribution.
+
+## Transfer and browser performance
+
+- Local image validation uses a bounded worker pool (three workers on desktop, one on compact/mobile devices).
+- The queue is rendered once after a batch is inspected instead of rebuilding all thumbnails after every image. Thumbnails use lazy loading and asynchronous decoding.
+- GitHub image blobs upload with a maximum of four concurrent requests; manifest order remains stable and all files still land in one atomic Git commit.
+- Hugging Face intake scans up to three TAR shards in parallel while respecting the selected image count and 12 MiB intake batch cap.
+- The page preconnects to the Hub, GitHub API and CDN to reduce connection setup delay. Tokens remain in tab memory.
