@@ -9,7 +9,7 @@ from typing import Any
 import torch
 from torch.nn import functional as F
 
-from astra_spatial_model import PULSEAstraSpatialReconstructionNet
+from export_model_support import build_export_model
 from evaluate_paired_sr import (
     choose_device,
     image_tensor,
@@ -30,11 +30,12 @@ def load_training_metrics(path: Path) -> dict[str, Any]:
         raise ValueError(f"Cannot read Astra spatial training metrics: {error}") from error
     if not isinstance(value, dict):
         raise ValueError("Astra spatial training metrics must be a JSON object.")
-    if value.get("architecture") != "PULSEAstraSpatialReconstructionNet-x2":
-        raise ValueError("Training metrics do not describe the Astra v5 spatial model.")
-    config = value.get("architecture_config")
-    if not isinstance(config, dict):
-        raise ValueError("Astra spatial metrics are missing architecture_config.")
+    try:
+        build_export_model(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Training metrics do not describe a supported PULSE x2 spatial architecture.") from error
+    if not isinstance(value.get("architecture_config"), dict):
+        raise ValueError("PULSE spatial metrics are missing architecture_config.")
     return value
 
 
@@ -48,7 +49,7 @@ def evaluate(
     training_metrics_path: Path | None = None,
     device_name: str = "auto",
     max_images: int = 0,
-    model: PULSEAstraSpatialReconstructionNet | None = None,
+    model: torch.nn.Module | None = None,
 ) -> dict[str, Any]:
     if len(provenance.strip()) < 12:
         raise ValueError("Benchmark provenance must identify the source dataset and licence.")
@@ -73,16 +74,7 @@ def evaluate(
         raise ValueError("No paired benchmark scenes were found.")
     benchmark_pairs_sha256 = paired_content_sha256(pairs)
     device = choose_device(device_name)
-    config = training_metrics["architecture_config"]
-    model = (
-        model
-        or PULSEAstraSpatialReconstructionNet(
-            channels=int(config["channels"]),
-            groups=int(config["groups"]),
-            blocks_per_group=int(config["blocks_per_group"]),
-            growth_channels=int(config["growth_channels"]),
-        )
-    ).to(device).eval()
+    model = (model or build_export_model(training_metrics)[0]).to(device).eval()
     state = torch.load(checkpoint, map_location=device, weights_only=True)
     model.load_state_dict(state, strict=True)
 
@@ -131,8 +123,9 @@ def evaluate(
     last_epoch = history[-1] if history else {}
     report = {
         "schema_version": 1,
-        "model": "PULSEAstraSpatialReconstructionNet-x2",
-        "model_architecture_version": 5,
+        "model": training_metrics["architecture"],
+        "model_architecture_version": training_metrics["model_architecture_version"],
+        "architecture_config": training_metrics["architecture_config"],
         "checkpoint_sha256": sha256_file(checkpoint),
         "dataset_provenance": provenance.strip(),
         "benchmark_pairs_sha256": benchmark_pairs_sha256,

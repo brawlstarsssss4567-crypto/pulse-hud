@@ -81,8 +81,13 @@ def validate_spatial(
     return l1, -10.0 * float(np.log10(mse))
 
 
-def _architecture_config(model: PULSEAstraSpatialReconstructionNet) -> dict[str, int]:
-    return dict(model.architecture_config)
+def _architecture_config(model: nn.Module) -> dict[str, int]:
+    config = getattr(model, "architecture_config", None)
+    if not isinstance(config, dict) or not config:
+        raise ValueError("The selected PULSE model must expose a non-empty architecture_config.")
+    if any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in config.values()):
+        raise ValueError("PULSE architecture_config values must be positive integers.")
+    return dict(config)
 
 
 ASTRA_MAX_IN_MEMORY_REPLAY_SAMPLES = 500_000
@@ -169,9 +174,9 @@ def run_training(
     dataset_provenance: str = "",
     resume: Path | None = None,
     extend_schedule: bool = False,
-    model: PULSEAstraSpatialReconstructionNet | None = None,
+    model: nn.Module | None = None,
 ) -> dict[str, Any]:
-    """Run a bounded-memory v5 still-image training experiment."""
+    """Run a bounded-memory PULSE x2 still-image training experiment."""
     if (
         epochs < 1 or batch_size < 1 or gradient_accumulation_steps < 1
         or learning_rate <= 0 or num_workers < 0 or prefetch_factor < 1
@@ -293,6 +298,11 @@ def run_training(
 
     model = model or PULSEAstraSpatialReconstructionNet()
     architecture_config = _architecture_config(model)
+    architecture_version = int(getattr(model, "ARCHITECTURE_VERSION", ASTRA_SPATIAL_ARCHITECTURE_VERSION))
+    architecture_name = str(getattr(model, "ARCHITECTURE_NAME", "PULSEAstraSpatialReconstructionNet-x2"))
+    training_engine_name = str(getattr(model, "TRAINING_ENGINE_NAME", "PULSE DLSS v5 Astra Spatial"))
+    if architecture_version < 1 or not architecture_name.strip() or not training_engine_name.strip():
+        raise ValueError("The selected PULSE model has invalid architecture metadata.")
     model = model.to(device)
     model.set_gradient_checkpointing(gradient_checkpointing)
     if device.type == "cuda":
@@ -310,7 +320,7 @@ def run_training(
     controller = AstraTrainingController()
 
     training_config = {
-        "architecture_version": ASTRA_SPATIAL_ARCHITECTURE_VERSION,
+        "architecture_version": architecture_version,
         "architecture_config": architecture_config,
         "epochs": epochs,
         "batch_size": batch_size,
@@ -347,8 +357,16 @@ def run_training(
         saved = torch.load(resume_path, map_location="cpu", weights_only=False)
         if saved.get("schema_version") != 1:
             raise ValueError("Unsupported Astra spatial resume checkpoint schema.")
-        if saved.get("architecture_version") != ASTRA_SPATIAL_ARCHITECTURE_VERSION:
-            raise ValueError("Astra spatial checkpoint architecture version does not match.")
+        if saved.get("architecture_version") != architecture_version:
+            raise ValueError("PULSE spatial checkpoint architecture version does not match.")
+        saved_architecture_name = saved.get(
+            "architecture_name",
+            "PULSEAstraSpatialReconstructionNet-x2"
+            if saved.get("architecture_version") == ASTRA_SPATIAL_ARCHITECTURE_VERSION
+            else None,
+        )
+        if saved_architecture_name != architecture_name:
+            raise ValueError("PULSE spatial checkpoint architecture name does not match.")
         if saved.get("dataset_audit_sha256") != audit_hash:
             raise ValueError("Astra spatial resume requires the exact same audited dataset.")
         saved_config = saved.get("training_config")
@@ -551,7 +569,8 @@ def run_training(
             scheduler.step()
             checkpoint = {
                 "schema_version": 1,
-                "architecture_version": ASTRA_SPATIAL_ARCHITECTURE_VERSION,
+                "architecture_version": architecture_version,
+                "architecture_name": architecture_name,
                 "architecture_config": architecture_config,
                 "training_config": training_config,
                 "dataset_audit_sha256": audit_hash,
@@ -579,9 +598,9 @@ def run_training(
             raise RuntimeError("Astra spatial training completed without a best.pt checkpoint.")
         completed = int(history[-1]["epoch"]) if history else start_epoch - 1
         metrics = {
-            "architecture": "PULSEAstraSpatialReconstructionNet-x2",
-            "model_architecture_version": ASTRA_SPATIAL_ARCHITECTURE_VERSION,
-            "training_engine": "PULSE DLSS v5 Astra Spatial",
+            "architecture": architecture_name,
+            "model_architecture_version": architecture_version,
+            "training_engine": training_engine_name,
             "astra_engine_version": ASTRA_ENGINE_VERSION,
             "dataset_provenance": dataset_provenance.strip(),
             "dataset_audit": "dataset_audit.json",
@@ -632,7 +651,7 @@ def run_training(
         checkpoint_hash = sha256_file(output_dir / "best.pt")
         append_experiment(
             output_dir / "experiment_ledger.jsonl",
-            experiment_id=f"pulse-astra-spatial-v5-{checkpoint_hash[:16]}",
+            experiment_id=f"pulse-dlss-v{architecture_version}-spatial-{checkpoint_hash[:16]}",
             track="vision_sr",
             git_commit=os.environ.get("GITHUB_SHA", "LOCAL_UNPINNED"),
             dataset_fingerprint=audit_hash,

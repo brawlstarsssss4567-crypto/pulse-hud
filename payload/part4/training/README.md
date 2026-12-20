@@ -320,3 +320,7 @@ This creates 1,024 training tiles, 128 validation tiles and 400 test tiles. It m
 The standalone notebook kaggle_pulse_rtx_neural_training.ipynb clones this public branch, finds one user-attached render dataset under Kaggle Input, audits it, trains on an available Kaggle GPU, exports ONNX with CPU parity, and evaluates the independent test split. It uses no GitHub token or API key. Enable Internet and a GPU accelerator in Kaggle notebook settings, attach the dataset, then use Save Version / Save & Run All to retain artifacts under /kaggle/working/pulse-rtx-neural-artifacts.
 
 This notebook is distinct from kaggle_pulse_x2_training.ipynb: it trains only the RTX Neural denoiser and does not alter PULSE x2 or FrameGen checkpoints.
+
+## PULSE DLSS v6 candidate
+
+The experimental V6 architecture, training entry point, evaluator integration and strict V5/V6 paired-benchmark comparator are documented in PULSE_DLSS_V6.md. V6 remains untrained until an actual run produces a checkpoint; intake images are not automatically merged into the audited training index or converted into paired HR/LR samples.
