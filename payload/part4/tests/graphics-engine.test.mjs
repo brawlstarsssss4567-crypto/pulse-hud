@@ -20,7 +20,11 @@ test('ONNX Runtime Android dependency and native signed-model runner are wired',
   assert.ok(native.includes('benchmarkInferenceAbi'));
   assert.ok(native.includes('benchmarkTileSize'));
   assert.ok(native.includes('benchmarkPulsePsnrDb'));
-  assert.ok(native.includes('m.optDouble("benchmarkPulsePsnrDb",-1.0) < 35.0'));
+  assert.ok(native.includes('hasSupportedMobileQualityGate(m)'));
+  assert.ok(native.includes('PulseModelManifestContract.isValidV6MobileQualityGate'));
+  assert.ok(native.includes('benchmarkV5PsnrDeltaDb'));
+  assert.ok(native.includes('benchmarkV5SsimDelta'));
+  assert.ok(native.includes('benchmarkV5LpipsDelta'));
   assert.ok(native.includes('PINNED_MODEL_PUBLIC_KEY_SHA256'));
   assert.ok(native.includes('MODEL_PUBLIC_KEY_PIN_MISMATCH'));
   assert.ok(native.includes('runX2Tile'));

@@ -57,6 +57,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
           python -m pip install -r payload/part4/training/requirements.txt
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torchvision==0.23.0+cpu"
           python -m pip install -r payload/part4/v6/requirements-lpips.txt
           mkdir -p "$ARTIFACT_ROOT" "$HF_CACHE_DIR"
 
