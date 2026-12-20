@@ -298,7 +298,7 @@ class AstraTemporalDataset(Dataset):
     def _tensor(array: np.ndarray) -> torch.Tensor:
         return torch.from_numpy(np.ascontiguousarray(array, dtype=np.float32))
 
-    def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
+    def __getitem__(self, index: int) -> dict[str, torch.Tensor | str]:
         record = self.samples[index]
         with Image.open(self.data_root / record["previous_hr"]) as image:
             previous_hr = image.convert("RGB")
@@ -339,7 +339,7 @@ class AstraTemporalDataset(Dataset):
             pixels = np.asarray(image, dtype=np.float32).copy() / 255.0
             return self._tensor(pixels).permute(2, 0, 1)
 
-        return {
+        sample = {
             "current_lr": image_tensor(current_lr.crop(low_crop)),
             "previous_lr": image_tensor(previous_lr.crop(low_crop)),
             "backward_flow": self._tensor(flow),
@@ -349,3 +349,15 @@ class AstraTemporalDataset(Dataset):
             "sample_id": record["id"],
             "source_id": record["source_id"],
         }
+
+        # Apply the same geometric transform to every aligned tensor. Flow is a
+        # vector field, so its corresponding component must change sign on flip.
+        if self.training and random.random() < 0.5:
+            for key in ("current_lr", "previous_lr", "backward_flow", "motion_confidence", "scene_guides", "target_hr"):
+                sample[key] = torch.flip(sample[key], dims=(-1,))
+            sample["backward_flow"][0].neg_()
+        if self.training and random.random() < 0.5:
+            for key in ("current_lr", "previous_lr", "backward_flow", "motion_confidence", "scene_guides", "target_hr"):
+                sample[key] = torch.flip(sample[key], dims=(-2,))
+            sample["backward_flow"][1].neg_()
+        return sample
