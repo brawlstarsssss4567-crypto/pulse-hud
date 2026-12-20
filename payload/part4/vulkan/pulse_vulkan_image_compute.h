@@ -22,6 +22,11 @@ struct PulseImageComputeResult {
     uint64_t outputImageAllocationBytes = 0;
     uint64_t hostSubmitToFenceDurationNs = 0;
     uint64_t cpuReferenceValidationDurationNs = 0;
+    std::string gpuTimestampStatus = "not_available";
+    std::string gpuTimestampReason = "GPU_TIMESTAMP_NOT_ATTEMPTED";
+    uint64_t gpuTimestampDurationNs = 0;
+    uint32_t timestampValidBits = 0;
+    double timestampPeriodNs = 0.0;
 };
 
 bool pulseRunImageTransformComputeSmokeTest(
@@ -29,6 +34,9 @@ bool pulseRunImageTransformComputeSmokeTest(
     uint32_t queueFamilyIndex,
     PFN_vkGetInstanceProcAddr getProcAddress,
     bool requiredFormatFeaturesVerified,
+    uint32_t queueTimestampValidBits,
+    bool timestampComputeAndGraphics,
+    double timestampPeriodNs,
     PulseImageComputeResult* result,
     bool* quarantineNativeContext
 );
