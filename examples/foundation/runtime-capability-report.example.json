@@ -55,7 +55,10 @@
       "computeDispatchCompleted": false,
       "computeReadbackVerified": false,
       "computeElementsValidated": 0,
-      "computeReason": "COMPUTE_SHADER_NOT_RUN"
+      "computeReason": "COMPUTE_SHADER_NOT_RUN",
+      "computeBufferBytes": 0,
+      "hostSubmitToFenceDurationNs": 0,
+      "cpuReferenceValidationDurationNs": 0
     },
     "rayTracing": {
       "status": "not_probed",
