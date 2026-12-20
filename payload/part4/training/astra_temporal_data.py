@@ -192,9 +192,13 @@ def audit_astra_temporal_dataset(
                 prior_path_split = asset_path_splits.setdefault(relative, split)
                 if prior_path_split != split:
                     raise ValueError("A temporal asset path crosses dataset splits.")
-                prior_hash_split = asset_hash_splits.setdefault(actual, split)
-                if prior_hash_split != split:
-                    raise ValueError("Identical temporal asset content crosses dataset splits.")
+                # Pixel-identical HR frames across splits are leakage. Motion
+                # archives are auxiliary numeric labels: identical zero-flow or
+                # confidence maps are valid across independent source videos.
+                if field in {"previous_hr", "current_hr"}:
+                    prior_hash_split = asset_hash_splits.setdefault(actual, split)
+                    if prior_hash_split != split:
+                        raise ValueError("Identical HR frame content crosses dataset splits.")
                 asset_paths[field] = relative
                 asset_hashes[field] = actual
 
