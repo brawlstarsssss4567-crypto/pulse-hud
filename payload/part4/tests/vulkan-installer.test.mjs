@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const payloadRoot = path.join(repositoryRoot, 'payload', 'part4');
+
+test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'pulse-vulkan-installer-'));
+  try {
+    await mkdir(path.join(root, 'native/android'), { recursive: true });
+    await mkdir(path.join(root, 'scripts'), { recursive: true });
+    await mkdir(path.join(root, 'www/js'), { recursive: true });
+    await mkdir(path.join(root, 'android/app'), { recursive: true });
+
+    await writeFile(
+      path.join(root, 'native/android/PulseTelemetryPlugin.java'),
+      'package ru.pulse.hud;\n    @PluginMethod public void requestUsageAccess(PluginCall call) {\n    }\n',
+      'utf8'
+    );
+    await writeFile(
+      path.join(root, 'scripts/install-native.mjs'),
+      "const nativeSources = ['PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java'];\n",
+      'utf8'
+    );
+    await writeFile(
+      path.join(root, 'www/js/native-controls.js'),
+      'let gamingModeDirty = false;\n',
+      'utf8'
+    );
+    await writeFile(path.join(root, 'www/index.html'), '<html><body></body></html>\n', 'utf8');
+    await writeFile(
+      path.join(root, 'android/app/build.gradle'),
+      "plugins { id 'com.android.application' }\nandroid {\n    defaultConfig {\n        minSdkVersion 22\n    }\n}\ndependencies {\n}\n",
+      'utf8'
+    );
+
+    const apply = spawnSync(
+      process.execPath,
+      [path.join(payloadRoot, 'apply-part4.mjs'), root],
+      { cwd: repositoryRoot, encoding: 'utf8' }
+    );
+    assert.equal(apply.status, 0, apply.stderr || apply.stdout);
+
+    const installerPath = path.join(root, 'scripts/install-native.mjs');
+    const installerSyntax = spawnSync(process.execPath, ['--check', installerPath], {
+      cwd: root,
+      encoding: 'utf8'
+    });
+    assert.equal(installerSyntax.status, 0, installerSyntax.stderr || installerSyntax.stdout);
+
+    const install = spawnSync(process.execPath, [installerPath], {
+      cwd: root,
+      encoding: 'utf8'
+    });
+    assert.equal(install.status, 0, install.stderr || install.stdout);
+
+    const gradle = await readFile(path.join(root, 'android/app/build.gradle'), 'utf8');
+    assert.match(gradle, /externalNativeBuild\s*\{/);
+    assert.match(gradle, /src\/main\/cpp\/CMakeLists\.txt/);
+    assert.match(gradle, /ndkVersion\s+["']27\.2\.12479018["']/);
+    assert.match(gradle, /com\.microsoft\.onnxruntime:onnxruntime-android:1\.18\.0/);
+
+    const cpp = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_probe.cpp'), 'utf8');
+    assert.match(cpp, /VK_QUEUE_COMPUTE_BIT/);
+    assert.match(cpp, /vkCreateInstance/);
+    const javaProbe = await readFile(path.join(root, 'native/android/PulseGraphicsVulkanProbe.java'), 'utf8');
+    assert.match(javaProbe, /System\.loadLibrary\("pulse_vulkan_probe"\)/);
+    const controls = await readFile(path.join(root, 'www/js/native-controls.js'), 'utf8');
+    assert.match(controls, /getGraphicsCapabilityReport/);
+    const jsSyntax = spawnSync(process.execPath, ['--check', path.join(root, 'www/js/native-controls.js')], {
+      cwd: root,
+      encoding: 'utf8'
+    });
+    assert.equal(jsSyntax.status, 0, jsSyntax.stderr || jsSyntax.stdout);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
