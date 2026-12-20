@@ -122,6 +122,8 @@ test("Laptop Trainer offers both Hugging Face auto-intake and explicit local fil
   const loader = await readFile(new URL("./pulse-webdataset-loader.mjs", import.meta.url), "utf8");
   const publisher = await readFile(new URL("./pulse-laptop-github-publisher.mjs", import.meta.url), "utf8");
   assert.match(html, /PULSE Cloud Trainer/);
+  assert.match(html, /id="deviceNotice"/);
+  assert.doesNotMatch(html, /id="deviceBlocked"/);
   assert.match(html, /laptop-inbox/);
   assert.match(html, /pulse-laptop-trainer\.mjs/);
   assert.match(html, /id="folderInput"/);
@@ -233,6 +235,38 @@ test("Hub loader scans independent TAR shards concurrently without exceeding the
   assert.equal(samples.length, 3);
   assert.ok(maxActiveDownloads > 1, "TAR downloads should overlap");
   assert.ok(maxActiveDownloads <= 3, "the loader must respect its concurrency cap");
+  assert.equal(loader.stats.usedShards, 3);
+});
+
+
+test("Hub loader supports a memory-safe single-shard compact mode", async () => {
+  const { PulseWebDatasetLoader } = await import("./pulse-webdataset-loader.mjs");
+  const archives = await Promise.all([0, 1, 2].map(index =>
+    buildTarArchive([{ path: "images/compact-" + index + ".png", data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, index + 1]) }])
+  ));
+  let active = 0;
+  let maxActive = 0;
+  const hubApi = {
+    async datasetInfo() { return { sha: "e".repeat(40), cardData: { license: "cc0-1.0" } }; },
+    async *listFiles() {
+      for (let index = 0; index < archives.length; index += 1) {
+        yield { type: "file", path: "shard-" + String(index).padStart(5, "0") + ".tar", size: archives[index].size };
+      }
+    },
+    async downloadFile(options) {
+      const index = Number(options.path.match(/shard-(\d+)/)[1]);
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      active -= 1;
+      return archives[index];
+    }
+  };
+  const loader = new PulseWebDatasetLoader({ hubApi, maxParallelShards: 1 });
+  await loader.connect({ dataset: "pulse-lab/compact-scenes" });
+  const samples = await loader.sample({ limit: 3 });
+  assert.equal(samples.length, 3);
+  assert.equal(maxActive, 1);
   assert.equal(loader.stats.usedShards, 3);
 });
 
