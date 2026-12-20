@@ -162,6 +162,34 @@ def warm_start_v4_to_astra(
                     f"evenly_sampled_dense_block_{source_index}_to_{target_index}",
                 )
 
+    # Astra's four groups deliberately end on V4's four feature-fusion
+    # boundaries (3/6/9/12 blocks for the standard 12-block V4 model).
+    # In that aligned case the fusion operator is not a new path: it is the
+    # same learned four-stage aggregation and should be transferred exactly.
+    source_stage_end_indices = {
+        ((stage + 1) * source_block_count + 3) // 4 - 1
+        for stage in range(4)
+    }
+    target_group_end_indices = [
+        (group_index + 1) * blocks_per_group - 1
+        for group_index in range(groups)
+    ]
+    mapped_group_end_indices = [
+        round(index * (source_block_count - 1) / max(1, target_block_count - 1))
+        for index in target_group_end_indices
+    ]
+    if (
+        groups == 4
+        and len(source_stage_end_indices) == 4
+        and mapped_group_end_indices == sorted(source_stage_end_indices)
+    ):
+        for suffix in ("weight", "bias"):
+            add(
+                f"feature_fusion.{suffix}",
+                f"group_fusion.{suffix}",
+                "exact_v4_four_stage_fusion_transfer",
+            )
+
     context_pairs = (
         ("context.half_scale.0", "context.half_context.0"),
         ("context.half_scale.1", "context.half_context.1"),
@@ -232,8 +260,16 @@ def warm_start_v4_to_astra(
             f"V4 warm-start parameter coverage {coverage:.3f} is below required "
             f"{minimum_parameter_coverage:.3f}; refusing partial initialization."
         )
+    # Report the mean-identity initialization only when it remains the
+    # active fallback. In the aligned standard architecture, V4's trained
+    # feature-fusion weights replace that neutral initialization.
+    if {"group_fusion.weight", "group_fusion.bias"}.issubset(loaded_target_keys):
+        neutral_initializations = [
+            item for item in neutral_initializations if item != "group_fusion=mean_identity"
+        ]
+
     return {
-        "method": "audited_v4_to_v5_astra_tensor_transfer_v1",
+        "method": "audited_v4_to_v5_astra_tensor_transfer_v2",
         "source_architecture": SOURCE_ARCHITECTURE,
         "source_architecture_version": SOURCE_VERSION,
         "target_architecture": TARGET_ARCHITECTURE,
