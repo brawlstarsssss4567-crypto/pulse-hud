@@ -166,8 +166,10 @@ def export_track(
     example_inputs = _example_inputs(track, seed=seed)
     onnx_path = output_dir / f"pulse_v6_{track}.onnx"
 
-    dynamic_axes = {name: {0: "batch"} for name in input_names}
-    dynamic_axes.update({name: {0: "batch"} for name in output_names})
+    # Keep the exported spatial dimensions and batch size static. V6 spatial
+    # contains adaptive pyramid pooling whose output sizes depend on H/W; the
+    # legacy ONNX exporter cannot express that dynamic output-size dependency.
+    # The mobile ABI uses batch=1 and explicit tensor sizes per model manifest.
     torch.onnx.export(
         wrapper,
         example_inputs if len(example_inputs) > 1 else example_inputs[0],
@@ -175,7 +177,6 @@ def export_track(
         opset_version=opset,
         input_names=list(input_names),
         output_names=list(output_names),
-        dynamic_axes=dynamic_axes,
         do_constant_folding=True,
     )
     graph = onnx.load(str(onnx_path))
@@ -230,7 +231,7 @@ def export_track(
         "input_abi": {
             "names": list(input_names),
             "shapes": input_shapes,
-            "batch_axis_dynamic": True,
+            "batch_axis_dynamic": False,
         },
         "output_abi": {
             "names": list(output_names),
