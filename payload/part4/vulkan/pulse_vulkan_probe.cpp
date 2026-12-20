@@ -182,89 +182,108 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
     result.reason = "PHYSICAL_DEVICE_QUERY_COMPLETED";
     result.rayStatus = "unavailable";
 
-    uint32_t bestDeviceVersion = VK_API_VERSION_1_0;
+    VkPhysicalDevice selectedComputeDevice = VK_NULL_HANDLE;
+    uint32_t selectedDeviceVersion = 0;
+    uint32_t highestEnumeratedVersion = VK_API_VERSION_1_0;
+
+    // Select one device for all reported capabilities so queue and RT evidence
+    // cannot accidentally be combined across different physical devices.
     for (VkPhysicalDevice device : devices) {
         VkPhysicalDeviceProperties properties{};
         getPhysicalDeviceProperties(device, &properties);
-        if (properties.apiVersion > bestDeviceVersion) bestDeviceVersion = properties.apiVersion;
+        if (properties.apiVersion > highestEnumeratedVersion) {
+            highestEnumeratedVersion = properties.apiVersion;
+        }
 
         uint32_t queueCount = 0;
         getQueueFamilyProperties(device, &queueCount, nullptr);
-        if (queueCount > 0) {
-            std::vector<VkQueueFamilyProperties> queues(queueCount);
-            getQueueFamilyProperties(device, &queueCount, queues.data());
-            for (const auto& queue : queues) {
-                if (queue.queueCount > 0 && (queue.queueFlags & VK_QUEUE_COMPUTE_BIT) != 0) {
-                    result.computeQueueVerified = true;
-                    break;
-                }
+        if (queueCount == 0) continue;
+
+        std::vector<VkQueueFamilyProperties> queues(queueCount);
+        getQueueFamilyProperties(device, &queueCount, queues.data());
+        bool hasComputeQueue = false;
+        for (const auto& queue : queues) {
+            if (queue.queueCount > 0 && (queue.queueFlags & VK_QUEUE_COMPUTE_BIT) != 0) {
+                hasComputeQueue = true;
+                break;
             }
         }
 
+        if (hasComputeQueue && (selectedComputeDevice == VK_NULL_HANDLE
+            || properties.apiVersion > selectedDeviceVersion)) {
+            selectedComputeDevice = device;
+            selectedDeviceVersion = properties.apiVersion;
+        }
+    }
+
+    if (selectedComputeDevice != VK_NULL_HANDLE) {
+        result.computeQueueVerified = true;
+        result.apiVersion = versionString(selectedDeviceVersion);
+        result.status = "compute_queue_verified";
+        result.reason = "COMPUTE_QUEUE_FAMILY_FOUND";
+
         uint32_t extensionCount = 0;
-        VkResult extResult = enumerateDeviceExtensions(device, nullptr, &extensionCount, nullptr);
-        if (extResult != VK_SUCCESS || extensionCount == 0) continue;
-        std::vector<VkExtensionProperties> extensions(extensionCount);
-        extResult = enumerateDeviceExtensions(device, nullptr, &extensionCount, extensions.data());
-        if (extResult != VK_SUCCESS && extResult != VK_INCOMPLETE) continue;
-        extensions.resize(extensionCount);
+        VkResult extResult = enumerateDeviceExtensions(
+            selectedComputeDevice, nullptr, &extensionCount, nullptr);
+        if (extResult == VK_SUCCESS && extensionCount > 0) {
+            std::vector<VkExtensionProperties> extensions(extensionCount);
+            extResult = enumerateDeviceExtensions(
+                selectedComputeDevice, nullptr, &extensionCount, extensions.data());
+            if (extResult == VK_SUCCESS || extResult == VK_INCOMPLETE) {
+                extensions.resize(extensionCount);
+                const bool hasRayQuery =
+                    hasExtension(extensions, VK_KHR_RAY_QUERY_EXTENSION_NAME);
+                const bool hasAccelerationStructure =
+                    hasExtension(extensions, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+                const bool hasDeferredHostOperations =
+                    hasExtension(extensions, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+                const bool hasBufferAddressExtension =
+                    hasExtension(extensions, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME);
+                const bool hasCoreBufferAddress =
+                    selectedDeviceVersion >= VK_API_VERSION_1_2;
 
-        const bool hasRayQuery = hasExtension(extensions, VK_KHR_RAY_QUERY_EXTENSION_NAME);
-        const bool hasAccelerationStructure =
-            hasExtension(extensions, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
-        const bool hasDeferredHostOperations =
-            hasExtension(extensions, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
-        const bool hasBufferAddressExtension =
-            hasExtension(extensions, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME);
-        const bool hasCoreBufferAddress = properties.apiVersion >= VK_API_VERSION_1_2;
+                if (hasRayQuery && hasAccelerationStructure && hasDeferredHostOperations
+                    && (hasBufferAddressExtension || hasCoreBufferAddress)) {
+                    result.rayStatus = "extensions_present";
+                    // Feature structs are queried only when the selected physical device
+                    // and the Vulkan instance both support Vulkan 1.2.
+                    if (selectedDeviceVersion >= VK_API_VERSION_1_2
+                        && requestedVersion >= VK_API_VERSION_1_2) {
+                        auto getFeatures2 = reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(
+                            getProcAddress(instance, "vkGetPhysicalDeviceFeatures2"));
+                        if (getFeatures2 != nullptr) {
+                            VkPhysicalDeviceBufferDeviceAddressFeatures bufferAddress{};
+                            bufferAddress.sType =
+                                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
+                            VkPhysicalDeviceAccelerationStructureFeaturesKHR acceleration{};
+                            acceleration.sType =
+                                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+                            VkPhysicalDeviceRayQueryFeaturesKHR ray{};
+                            ray.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
 
-        if (hasRayQuery && hasAccelerationStructure && hasDeferredHostOperations
-            && (hasBufferAddressExtension || hasCoreBufferAddress)) {
-            result.rayStatus = "extensions_present";
-            // Feature structs are queried only when the physical device supports Vulkan 1.2.
-            // This avoids treating extension names as proof that the features are enabled.
-            if (properties.apiVersion >= VK_API_VERSION_1_2
-                && requestedVersion >= VK_API_VERSION_1_2) {
-                auto getFeatures2 = reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(
-                    getProcAddress(instance, "vkGetPhysicalDeviceFeatures2"));
-                if (getFeatures2 != nullptr) {
-                    VkPhysicalDeviceBufferDeviceAddressFeatures bufferAddress{};
-                    bufferAddress.sType =
-                        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
-                    VkPhysicalDeviceAccelerationStructureFeaturesKHR acceleration{};
-                    acceleration.sType =
-                        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
-                    VkPhysicalDeviceRayQueryFeaturesKHR ray{};
-                    ray.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+                            VkPhysicalDeviceFeatures2 features{};
+                            features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+                            features.pNext = &ray;
+                            ray.pNext = &acceleration;
+                            acceleration.pNext = &bufferAddress;
+                            getFeatures2(selectedComputeDevice, &features);
 
-                    VkPhysicalDeviceFeatures2 features{};
-                    features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-                    features.pNext = &ray;
-                    ray.pNext = &acceleration;
-                    acceleration.pNext = &bufferAddress;
-                    getFeatures2(device, &features);
-
-                    result.bufferDeviceAddress = bufferAddress.bufferDeviceAddress == VK_TRUE;
-                    result.accelerationStructure =
-                        acceleration.accelerationStructure == VK_TRUE;
-                    result.rayQuery = ray.rayQuery == VK_TRUE;
-                    if (result.bufferDeviceAddress && result.accelerationStructure && result.rayQuery) {
-                        result.rayStatus = "features_verified";
+                            result.bufferDeviceAddress =
+                                bufferAddress.bufferDeviceAddress == VK_TRUE;
+                            result.accelerationStructure =
+                                acceleration.accelerationStructure == VK_TRUE;
+                            result.rayQuery = ray.rayQuery == VK_TRUE;
+                            if (result.bufferDeviceAddress && result.accelerationStructure
+                                && result.rayQuery) {
+                                result.rayStatus = "features_verified";
+                            }
+                        }
                     }
                 }
             }
         }
-    }
-
-    if (bestDeviceVersion > VK_API_VERSION_1_0) {
-        result.apiVersion = versionString(bestDeviceVersion);
     } else {
-        result.apiVersion = "1.0.0";
-    }
-    if (result.computeQueueVerified) {
-        result.status = "compute_queue_verified";
-        result.reason = "COMPUTE_QUEUE_FAMILY_FOUND";
-    } else {
+        result.apiVersion = versionString(highestEnumeratedVersion);
         result.reason = "NO_COMPUTE_QUEUE_FAMILY_FOUND";
     }
 
