@@ -82,6 +82,26 @@ There is no measured 20x quality improvement in this commit. “20x better” is
 
 Promotion continues to require the existing independent paired benchmark and quality gate. Training loss, replay count, epoch count, and validation score do not substitute for the independent benchmark. No new model weights are produced merely by merging this code; a training run must execute and its checkpoint must be evaluated separately.
 
+## Measuring the 20x target
+
+Use `astra_benchmark.py` after obtaining a v4 and v5 quality report plus their training metrics:
+
+```bash
+python payload/part4/training/astra_benchmark.py \
+  --v4-quality artifacts/v4/lucid_val_metrics.json \
+  --v5-quality artifacts/v5/lucid_val_metrics.json \
+  --v4-training artifacts/v4/training_metrics.json \
+  --v5-training artifacts/v5/training_metrics.json \
+  --output artifacts/astra_v4_v5_comparison.json
+```
+
+The comparator rejects reports with different benchmark provenance, image lists, scene order, image counts, or inference ABI. It reports separately:
+
+- **Quality:** PSNR delta, SSIM delta, and MSE reduction factor. A 20x lower MSE requires a PSNR gain of `10 * log10(20) = 13.0103 dB`.
+- **Training throughput:** samples-per-second ratio, only counted as comparable when the dataset audit, device, PyTorch version, AMP settings, effective batch, worker/prefetch settings and gradient-checkpointing mode match.
+
+A 20x throughput result does not mean 20x better image quality, and a 20x MSE reduction does not mean 20x faster training. The JSON report keeps those claims separate.
+
 ## Test coverage
 
 The new tests cover deterministic phase boundaries, benchmark-profile invariance, validation-only ranking, bounded hard-example storage, replay interleaving, checkpoint restoration, dataset fingerprint protection, and invalid metric rejection. The repository workflow compiles the training modules and runs the complete training test suite.
