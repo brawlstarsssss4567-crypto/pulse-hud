@@ -14,6 +14,7 @@ from evaluate_paired_sr import (
     choose_device,
     image_tensor,
     pair_files,
+    paired_content_sha256,
     percentile,
     psnr_from_mse,
     run_x2_tiled,
@@ -70,6 +71,7 @@ def evaluate(
         pairs = pairs[:max_images]
     if not pairs:
         raise ValueError("No paired benchmark scenes were found.")
+    benchmark_pairs_sha256 = paired_content_sha256(pairs)
     device = choose_device(device_name)
     config = training_metrics["architecture_config"]
     model = (
@@ -133,6 +135,7 @@ def evaluate(
         "model_architecture_version": 5,
         "checkpoint_sha256": sha256_file(checkpoint),
         "dataset_provenance": provenance.strip(),
+        "benchmark_pairs_sha256": benchmark_pairs_sha256,
         "device": str(device),
         "scale_factor": 2,
         "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
