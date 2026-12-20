@@ -20,7 +20,7 @@ SPLITS = ("train", "val", "test")
 
 def safe_relative_path(value: str) -> str:
     path = PurePosixPath(value.replace("\\", "/"))
-    if path.is_absolute() or not path.parts or any(part in {"", ".", ".."} for part in path.parts):
+    if path.is_absolute() or not path.parts or ":" in path.parts[0] or any(part in {"", ".", ".."} for part in path.parts):
         raise ValueError(f"Unsafe relative image path: {value!r}")
     return path.as_posix()
 
@@ -265,12 +265,14 @@ def build_index(
         for split in SPLITS:
             digest = hashlib.sha256()
             cursor = connection.execute(
-                "SELECT relative_path, pixel_sha256 FROM images WHERE split=? ORDER BY relative_path", (split,)
+                """SELECT relative_path, pixel_sha256, source_id, source_url, license, attribution
+                   FROM images WHERE split=? ORDER BY relative_path""",
+                (split,),
             )
-            for relative_path, pixel_hash in cursor:
-                digest.update(relative_path.encode("utf-8"))
-                digest.update(b"\0")
-                digest.update(pixel_hash.encode("ascii"))
+            for relative_path, pixel_hash, source_id, source_url, license_name, attribution in cursor:
+                for value in (relative_path, pixel_hash, source_id, source_url, license_name, attribution):
+                    digest.update(str(value).encode("utf-8"))
+                    digest.update(b"\0")
                 digest.update(b"\n")
             fingerprints[split] = digest.hexdigest()
         index_fingerprint = hashlib.sha256(

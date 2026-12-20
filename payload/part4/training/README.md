@@ -33,7 +33,7 @@ The notebook intentionally does not sign or package its checkpoint. Eight shards
 
 ## Multi-million-image streaming corpus
 
-For corpora that outgrow a normal folder scan, build a SQLite index before training. The indexer walks the three split folders incrementally, stores image paths and provenance in SQLite, validates decoded-pixel SHA-256 duplicates, and rejects any original-source ID that crosses train/val/test. It does not create a Python list of all image paths.
+For corpora that outgrow a normal folder scan, build a SQLite index before training. The indexer walks the three split folders incrementally, stores image paths and provenance in SQLite, validates decoded-pixel SHA-256 duplicates, and rejects any original-source ID that crosses train/val/test. All files derived from one original photo must use the same `source_id`, source URL, license and attribution. These values are included in the index fingerprint. A partial first build can resume with `--append` and the same JSONL file; repeated rows are checked and skipped idempotently. It does not create a Python list of all image paths.
 
 Expected folder layout:
 

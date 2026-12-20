@@ -75,6 +75,57 @@ class StreamingDatasetTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Provenance coverage mismatch"):
                 build_index(root, root / "index.sqlite", sidecar)
 
+    def test_interrupted_initial_build_can_resume_idempotently(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sidecar = self._corpus(root)
+            missing = root / "train" / "later.png"
+            records = sidecar.read_text(encoding="utf-8")
+            extra = {"split": "train", "path": "later.png", "source_id": "photo-later",
+                     "source_url": "https://example.org/later", "license": "CC0-1.0"}
+            sidecar.write_text(records + json.dumps(extra) + "\n", encoding="utf-8")
+            index = root / "index.sqlite"
+            with self.assertRaisesRegex(RuntimeError, "no corresponding image"):
+                build_index(root, index, sidecar)
+            self.assertTrue(index.is_file())
+            Image.new("RGB", (192, 160), (150, 160, 170)).save(missing)
+            report = build_index(root, index, sidecar, append=True)
+            self.assertEqual(report["train_images"], 3)
+            self.assertEqual(report["new_images_indexed"], 3)
+
+    def test_source_id_rejects_conflicting_license_metadata(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sidecar = self._corpus(root)
+            records = sidecar.read_text(encoding="utf-8")
+            conflicting = {"split": "train", "path": "b.png", "source_id": "photo-a",
+                           "source_url": "https://another.example.org/a", "license": "CC0-1.0"}
+            sidecar.write_text(records + json.dumps(conflicting) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Conflicting source rights metadata"):
+                build_index(root, root / "index.sqlite", sidecar)
+
+    def test_source_group_count_is_distinct_from_multiple_tiles(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "train").mkdir()
+            (root / "val").mkdir()
+            for filename, color in (("a.png", (10, 20, 30)), ("b.png", (20, 30, 40))):
+                Image.new("RGB", (192, 160), color).save(root / "train" / filename)
+            Image.new("RGB", (192, 160), (70, 80, 90)).save(root / "val" / "c.png")
+            sidecar = root / "sources.jsonl"
+            rows = [
+                {"split": "train", "path": "a.png", "source_id": "one-photo", "source_url": "https://example.org/1", "license": "CC0-1.0"},
+                {"split": "train", "path": "b.png", "source_id": "one-photo", "source_url": "https://example.org/1", "license": "CC0-1.0"},
+                {"split": "val", "path": "c.png", "source_id": "validation-photo", "source_url": "https://example.org/2", "license": "CC0-1.0"},
+            ]
+            sidecar.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            index = root / "index.sqlite"
+            build_index(root, index, sidecar)
+            dataset = SQLiteImagePatchDataset(root, index, "train", patches_per_image=4)
+            self.assertEqual(dataset.image_count, 2)
+            self.assertEqual(dataset.source_group_count, 1)
+            self.assertEqual(len(dataset), 8)
+
     def test_append_adds_new_rows_and_records_parent_fingerprint(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
