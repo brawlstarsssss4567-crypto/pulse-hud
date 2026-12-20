@@ -1,6 +1,6 @@
 # PULSE Android Vulkan Capability and Compute Probe
 
-**Status:** native device/queue discovery plus a deterministic compute-shader smoke test. This is not a renderer, a neural inference backend or a DLSS/RTX implementation.
+**Status:** native device/queue discovery, a deterministic vector-buffer compute smoke test and an RGBA8 storage-image compute/readback smoke test. This is not a renderer, a neural inference backend or a DLSS/RTX implementation.
 
 ## Build and shader lifecycle
 
@@ -49,11 +49,11 @@ Ray-tracing state is independent:
 
 A positive RT feature report is not evidence that an acceleration structure has been built or that a ray-query shader has run.
 
-## RGBA8 image-compute candidate
+## RGBA8 image-compute smoke test
 
-A second build-time shader, `pulse_image_transform.comp`, defines the next image-oriented smoke task: 16×16 `VK_FORMAT_R8G8B8A8_UNORM`, 8×8 local workgroups, invert RGB and preserve alpha. The independent CPU reference handles explicit row stride and validates every output byte.
+A second shader, `pulse_image_transform.comp`, runs on a 16×16 `VK_FORMAT_R8G8B8A8_UNORM` storage-image pair with 8×8 local workgroups and a 2×2 dispatch. It inverts RGB and preserves alpha. The independent CPU reference generates deterministic RGBA input and validates every output byte, including explicit row-stride behavior.
 
-The capability probe queries `optimalTilingFeatures` for storage-image, transfer-source and transfer-destination bits on the selected physical device. A future optimal-tiling image runner must require all three before allocating the storage images. The shader is compiled to SPIR-V and a dedicated generated header is checked by CI, but no Vulkan image has been allocated or dispatched in this version. See [the image compute contract](../../../docs/foundation/PULSE-IMAGE-COMPUTE-CONTRACT.md).
+The capability probe queries `optimalTilingFeatures` for storage-image, transfer-source and transfer-destination bits on the selected physical device. The native runner refuses to allocate the optimal-tiling images unless all three are present. It then uses host-visible upload/readback staging buffers, explicit image-layout transitions and barriers, one bounded fence wait, non-coherent cache maintenance where necessary, and byte-for-byte CPU parity. The capability report records dispatch/readback state, pixels validated, staging/image allocation sizes and host/CPU durations. See [the image compute contract](../../../docs/foundation/PULSE-IMAGE-COMPUTE-CONTRACT.md).
 
 ## Safety, synchronization and resource lifetime
 
@@ -78,8 +78,8 @@ cmake -S payload/part4/vulkan -B build-vulkan \
 cmake --build build-vulkan --parallel
 ```
 
-CI builds `arm64-v8a`, `armeabi-v7a` and `x86_64`, verifies the generated SPIR-V module/header and compiles the Java capability bridge against Android API 34. These are compile and contract checks; they do not execute the shader on a physical Android GPU.
+CI builds the vector and image compute paths for `arm64-v8a`, `armeabi-v7a` and `x86_64`, verifies both generated SPIR-V modules/headers, runs the CPU vector/image reference tests, validates the capability-report contracts and compiles the Java bridge against Android API 34. These are compile and contract checks; they do not execute either shader on a physical Android GPU.
 
 ## What remains unproven
 
-No physical-device dispatch/readback, GPU timestamp query, memory bandwidth, power draw, thermal impact, image-format support, multi-frame scheduling, model inference or renderer integration has yet been measured. Those are separate gates in the compute-runtime roadmap.
+No physical-device dispatch/readback, GPU timestamp query, memory bandwidth, power draw, thermal impact, multi-frame scheduling, model inference or renderer integration has yet been measured. The current submit-to-fence duration is a host wall-clock interval, not GPU execution time. Those are separate gates in the compute-runtime roadmap.
