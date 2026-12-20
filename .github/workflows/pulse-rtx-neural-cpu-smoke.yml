@@ -219,6 +219,7 @@ jobs:
             --data "$DATA_ROOT" \
             --training-metrics "$ARTIFACT_ROOT/training_metrics.json" \
             --checkpoint "$ARTIFACT_ROOT/best.pt" \
+            --independent-test "$ARTIFACT_ROOT/independent_test.json" \
             --output "$ARTIFACT_ROOT/onnx-smoke"
 
       - name: Upload RTX Neural pilot evidence only
