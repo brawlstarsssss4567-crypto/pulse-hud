@@ -78,3 +78,12 @@ The Cloud Trainer page includes a system overview with on-demand GitHub and Hugg
 Publication counters are stored locally in the current browser under a dedicated dashboard key. Only aggregate counts, byte totals, a commit SHA, a safe GitHub tree URL and a timestamp are stored. GitHub and Hugging Face tokens remain in page memory only and are never included in the dashboard record. The activity log lives in the current tab and is not uploaded.
 
 Mobile and compact browsers remain supported with reduced batch limits; whole-folder selection is desktop-only. This is a data intake and delivery tool, not a neural training runtime: no PSNR, SSIM, model-quality or FPS improvement is inferred from successful image publication.
+
+
+## Performance update: off-main-thread validation and app-shell cache
+
+Local image decoding and SHA-256 calculation now run in a bounded Web Worker pool instead of the page's main thread (up to three workers on desktop and one in compact/mobile mode). This keeps file inspection from monopolizing the interface thread; unsupported browsers automatically fall back to the existing main-thread validator. Hugging Face images reuse the dimensions and SHA-256 already computed during intake, avoiding a second decode and hash pass.
+
+A same-origin Service Worker caches the static app shell and JavaScript modules. Repeat visits can load these assets from the local cache, and the HTML shell can be reopened offline after a successful cache install. GitHub and Hugging Face requests still require a network connection. On returning to the foreground, the runtime asks the service worker registration to check for an updated shell.
+
+Background browser tabs remain subject to browser scheduling and throttling. The service worker does not upload data in the background, persist access tokens, or continue an intake after the page is closed. This keeps GitHub and Hugging Face credentials in page memory only. No fixed speed-up percentage is claimed without device-specific benchmarks.
