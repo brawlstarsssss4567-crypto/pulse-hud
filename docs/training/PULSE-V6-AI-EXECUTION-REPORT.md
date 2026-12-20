@@ -40,7 +40,7 @@ Do not push to these experiment branches or cancel their jobs. The integrated qu
 
 - `generate_v6_cycles_dataset.py`: reproducible procedural Blender Cycles scene generation; noisy/clean linear HDR renders with position-derived depth, view-space normals and diffuse-albedo guides; source-isolated train/validation/test manifests. Default corpus plan: 140/30/100 separate scenes. Original generated scene files are removed after export; deterministic seeds and provenance remain in the manifest.
 - `prepare_v6_temporal_video_dataset.py`: licensed source-video ingestion, immutable video hashes, whole-source splits, FFmpeg frame extraction, backward optical flow and confidence maps; outputs are compatible with the existing V6 Temporal and FrameGen dataset loaders.
-- `temporal_open_movies_sources.json`: five licensed Blender Open Movie sources assigned by whole video to train/validation/test. This is a starter cohort only; it is not the 100+ independent sequence release corpus.
+- `temporal_open_movies_sources.json`: five licensed Blender Open Movie sources assigned by whole video to train/validation/test. The Glass Half entry has been corrected to CC BY 4.0 to match its current Wikimedia Commons file record. This is a starter cohort only; it is not the 100+ independent sequence release corpus.
 - `train_pulse_v6_temporal.py`: can initialize the V6 Temporal spatial backbone from a compatible Vision Core checkpoint; the warm-start digest is recorded.
 - `benchmark_pulse_v6_models.py`: checkpoint-backed p50/p95 CPU probe for Spatial, Temporal, RTX and Motion cores; explicitly marks the result as CPU-only and not Android performance.
 - CPU contract tests for the video/flow dataset, Cycles split planning, Temporal warm-start and latency reporting.
@@ -48,8 +48,9 @@ Do not push to these experiment branches or cancel their jobs. The integrated qu
 
 ## Research pipeline execution
 
-- Initial run [50650957337](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650957337) started on the first workflow revision.
-- Corrected workflow run [50651151449](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651151449) was queued against the fixed manifest-guide validation.
+- Initial run [50650957337](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650957337) started on the first workflow revision and remains separate from the corrected version.
+- Run [50651151449](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651151449) was cancelled by the CI queue before starting a job.
+- Corrected run [50651278818](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651278818) is queued against the fixed RTX guide-order assertion and corrected Glass Half license metadata.
 - These jobs are free CPU research experiments. Their completion and their uploaded artifacts must be checked before claiming Temporal, RTX, Motion or the four-core benchmark is complete.
 
 ## Remaining release blockers
