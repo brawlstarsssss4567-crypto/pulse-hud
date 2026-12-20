@@ -6,6 +6,7 @@ on:
       - pulse-black-hole-foundation
     paths:
       - ".github/workflows/pulse-rtx-neural-cpu-smoke.yml"
+      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
     inputs:
       confirm_generated_content_rights:
@@ -40,7 +41,7 @@ jobs:
             "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz" \
             --output "$archive"
           tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -color .github/workflows/pulse-rtx-neural-cpu-smoke.yml
+          "$RUNNER_TEMP/actionlint" -color .github/workflows/pulse-rtx-neural-cpu-smoke.yml .github/workflows/build-apk.yml
 
   render-train-evaluate:
     needs: validate-workflow
