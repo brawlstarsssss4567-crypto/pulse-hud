@@ -1,6 +1,11 @@
 name: PULSE V6 — paired LPIPS for completed 2048/512 HC512 run
 
 on:
+  push:
+    branches:
+      - pulse-v6-completion
+    paths:
+      - ".github/workflows/pulse-v6-lpips-hc512-2048.yml"
   workflow_dispatch:
     inputs:
       v6_run_id:
@@ -19,7 +24,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pulse-v6-lpips-hc512-2048-${{ github.ref }}-${{ inputs.v6_run_id }}
+  group: pulse-v6-lpips-hc512-2048-${{ github.ref }}-${{ inputs.v6_run_id || '50629517470' }}
   cancel-in-progress: false
 
 jobs:
@@ -29,7 +34,7 @@ jobs:
     env:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
-      V6_RUN_ID: ${{ inputs.v6_run_id }}
+      V6_RUN_ID: ${{ inputs.v6_run_id || '50629517470' }}
       DATASET_ROOT: /tmp/pulse-v6-hc512-2048-lpips-dataset
       ARTIFACT_ROOT: /tmp/pulse-v6-hc512-2048-lpips-artifacts
       HF_CACHE_DIR: /tmp/pulse-v6-hc512-2048-lpips-hf-cache
@@ -58,11 +63,11 @@ jobs:
       - name: Download the completed selected V6 artifact
         uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.v6_artifact_name }}
+          name: ${{ inputs.v6_artifact_name || 'pulse-v6-uhdiqa-40e-50629517470' }}
           path: /tmp/pulse-v6-selected
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.v6_run_id }}
+          run-id: ${{ inputs.v6_run_id || '50629517470' }}
 
       - name: Download the pinned V5 Astra reference package
         uses: actions/download-artifact@v4
@@ -196,7 +201,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-v6-lpips-hc512-2048-${{ inputs.v6_run_id }}-${{ github.run_id }}
+          name: pulse-v6-lpips-hc512-2048-${{ inputs.v6_run_id || '50629517470' }}-${{ github.run_id }}
           path: /tmp/pulse-v6-hc512-2048-lpips-artifacts/
           if-no-files-found: warn
           retention-days: 30
