@@ -62,14 +62,14 @@ test("browser loader uses the pinned official Hub SDK and bounded TAR access", a
   assert.doesNotMatch(loader, /datasets-server\.huggingface\.co|\/rows\?|\/splits\?/);
 });
 
-test("cloud UI exports Training Core v4 data, not a fake browser-trained model", async () => {
+test("cloud UI exposes Recursive Learning v4 without pretending to train in the browser", async () => {
   const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("./pulse-cloud-trainer-v2.mjs", import.meta.url), "utf8");
   assert.match(html, /pulse-cloud-trainer-v2\.mjs/);
-  assert.match(html, /PULSE TRAINING CORE v4/);
+  assert.match(html, /Recursive Learning v4/);
   assert.match(app, /PULSEReconstructionNet/);
   assert.match(app, /version:\s*3/);
-  assert.match(app, /pulse\.training\.dataset\.v4/);
+  assert.match(app, /pulse\.recursive-learning\.dataset\.v5/);
   assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB|document\.cookie/);
   assert.doesNotMatch(app, /PSNR|trainSample|createModel/);
 });
