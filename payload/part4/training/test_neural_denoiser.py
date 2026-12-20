@@ -1,4 +1,4 @@
-"""Shape, identity initialization and gradient tests for RTX Neural Denoiser."""
+"""Shape, identity initialization and gradient tests for RTX Neural Denoiser v3."""
 from __future__ import annotations
 
 import unittest
@@ -26,17 +26,25 @@ class NeuralDenoiserModelTests(unittest.TestCase):
         guides = torch.rand(2, INPUT_CHANNELS, 64, 64)
         guides[:, :3] = noisy
         output = model(guides)
-        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 2)
+        self.assertEqual(MODEL_ARCHITECTURE_VERSION, 3)
         self.assertEqual(INPUT_ABI, "PULSE_RTX_NEURAL_DENOISE_64X64_10CH")
         self.assertEqual(tuple(output.shape), (2, 3, 64, 64))
         self.assertTrue(torch.equal(output, noisy))
+
+    def test_frequency_features_are_internal_and_per_rgb_channel(self):
+        model = PULSENeuralDenoiser()
+        self.assertEqual(model.stem.in_channels, INPUT_CHANNELS + 9)
+        self.assertEqual(tuple(model.frequency_features.kernels.shape), (9, 1, 3, 3))
+        radiance = torch.rand(1, 3, 64, 64)
+        features = model.frequency_features(radiance)
+        self.assertEqual(tuple(features.shape), (1, 9, 64, 64))
 
     def test_model_has_compact_parameter_budget(self):
         model = PULSENeuralDenoiser(base_channels=24)
         parameter_count = sum(parameter.numel() for parameter in model.parameters())
         self.assertLess(parameter_count, 2_000_000)
 
-    def test_guide_conditioning_and_multiscale_context_are_part_of_v2_graph(self):
+    def test_guide_conditioning_and_multiscale_context_are_part_of_v3_graph(self):
         model = PULSENeuralDenoiser()
         self.assertIsInstance(model.guide_modulation, torch.nn.Module)
         self.assertIsInstance(model.radiance_context, torch.nn.Module)
