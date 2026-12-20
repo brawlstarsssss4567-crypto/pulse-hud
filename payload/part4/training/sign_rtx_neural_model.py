@@ -6,6 +6,7 @@ import argparse
 import base64
 import hashlib
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -56,9 +57,9 @@ def validate_package(manifest: dict[str, Any], model_path: Path) -> None:
     ssim_gain = manifest.get("meanSsimGain")
     if isinstance(parity, bool) or not isinstance(parity, (int, float)) or not 0 <= parity <= 1e-4:
         raise ValueError("ONNX Runtime parity must be measured and at most 1e-4.")
-    if isinstance(psnr_gain, bool) or not isinstance(psnr_gain, (int, float)) or psnr_gain < 0.05:
+    if isinstance(psnr_gain, bool) or not isinstance(psnr_gain, (int, float)) or not math.isfinite(psnr_gain) or psnr_gain < 0.05:
         raise ValueError("Independent RTX PSNR gain must be at least 0.05 dB.")
-    if isinstance(ssim_gain, bool) or not isinstance(ssim_gain, (int, float)) or ssim_gain < 0:
+    if isinstance(ssim_gain, bool) or not isinstance(ssim_gain, (int, float)) or not math.isfinite(ssim_gain) or ssim_gain < 0:
         raise ValueError("Independent RTX mean SSIM gain must be non-negative.")
     if not model_path.is_file():
         raise FileNotFoundError(f"RTX ONNX model does not exist: {model_path}")
