@@ -49,7 +49,7 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
 
     def __init__(
         self,
-        spatial_model: PULSEReconstructionNet | None = None,
+        spatial_model: nn.Module | None = None,
         *,
         channels: int = 48,
         blocks: int = 4,
@@ -181,6 +181,18 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
     ) -> dict[str, torch.Tensor]:
         self._validate_rgb("current_lr", current_lr)
         spatial = self.spatial_model(current_lr)
+        expected_spatial_shape = (
+            current_lr.shape[0],
+            3,
+            current_lr.shape[-2] * 2,
+            current_lr.shape[-1] * 2,
+        )
+        if not isinstance(spatial, torch.Tensor) or tuple(spatial.shape) != expected_spatial_shape:
+            raise ValueError(
+                "spatial_model must return an NCHW RGB tensor at exactly 2x input resolution."
+            )
+        if spatial.device != current_lr.device or not spatial.is_floating_point():
+            raise ValueError("spatial_model output must be floating point and on the current_lr device.")
 
         if previous_lr is None and backward_flow is None:
             if motion_confidence is not None or scene_guides is not None:
