@@ -72,7 +72,7 @@ class StreamingDatasetTests(unittest.TestCase):
             sidecar = self._corpus(root)
             records = [line for line in sidecar.read_text(encoding="utf-8").splitlines() if '"b.png"' not in line]
             sidecar.write_text("\n".join(records) + "\n", encoding="utf-8")
-            with self.assertRaisesRegex(RuntimeError, "no source/license metadata"):
+            with self.assertRaisesRegex(RuntimeError, "Provenance coverage mismatch"):
                 build_index(root, root / "index.sqlite", sidecar)
 
     def test_bounded_sampler_covers_dataset_without_duplicates(self):
