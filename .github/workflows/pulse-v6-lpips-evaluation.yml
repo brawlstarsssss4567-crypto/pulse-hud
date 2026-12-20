@@ -1,0 +1,201 @@
+name: PULSE V6 — paired V5/V6 LPIPS evaluation (512 independent scenes)
+
+on:
+  workflow_dispatch:
+    inputs:
+      v6_run_id:
+        description: Completed V6 training run ID
+        required: true
+        default: "50638720418"
+        type: string
+      v6_artifact_name:
+        description: Exact V6 artifact name from the selected completed run
+        required: true
+        default: "pulse-v6-expanded-hc512-4096-20e-50638720418"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pulse-v6-lpips-${{ github.ref }}-${{ inputs.v6_run_id }}
+  cancel-in-progress: false
+
+jobs:
+  paired-lpips:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      V6_RUN_ID: ${{ inputs.v6_run_id }}
+      V6_ARTIFACT_NAME: ${{ inputs.v6_artifact_name }}
+      DATASET_ROOT: /tmp/pulse-v6-lpips-dataset
+      ARTIFACT_ROOT: /tmp/pulse-v6-lpips-artifacts
+      HF_CACHE_DIR: /tmp/pulse-v6-lpips-hf-cache
+      DATA_PROVENANCE: "PULSE expanded photo union: V3, V4, V5 Unified, V5 Astra and V6 baseline LUCID source photos reproduced against immutable CC0-1.0 content hashes; plus 4096 new source-disjoint 512x512 Phips/lucid-cc0-v2-hc-512 CC0-1.0 photos; 512 independent HC512 source photos reserved for validation; one training sample per original photo ID."
+    steps:
+      - name: Checkout V6 completion branch
+        uses: actions/checkout@v4
+        with:
+          ref: pulse-v6-completion
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install free CPU dependencies and optional LPIPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+          python -m pip install -r payload/part4/v6/requirements-lpips.txt
+          mkdir -p "$ARTIFACT_ROOT" "$HF_CACHE_DIR"
+
+      - name: Download selected completed V6 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.v6_artifact_name }}
+          path: /tmp/pulse-v6-selected
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.v6_run_id }}
+
+      - name: Download pinned V5 Astra reference package
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-graphics-x2-50622947786
+          path: /tmp/pulse-v5-reference
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50622947786
+
+      - name: Download previous V6 source-photo manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-v6-spatial-50626239553
+          path: /tmp/pulse-v6-previous
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50626239553
+
+      - name: Locate and verify completed V6 evidence
+        id: locate
+        shell: bash
+        run: |
+          set -euo pipefail
+          V6_CHECKPOINT="$(find /tmp/pulse-v6-selected -type f -path '*/v6-spatial/best.pt' | head -n 1)"
+          V6_METRICS="$(find /tmp/pulse-v6-selected -type f -path '*/v6-spatial/training_metrics.json' | head -n 1)"
+          V6_AUDIT="$(find /tmp/pulse-v6-selected -type f -path '*/v6-spatial/dataset_audit.json' | head -n 1)"
+          SOURCE_MANIFEST="$(find /tmp/pulse-v6-selected -type f -name 'lucid_source_split.json' | head -n 1)"
+          V5_BENCHMARK="$(find /tmp/pulse-v6-selected -type f -name 'v5-reference-on-historical-union-512.json' | head -n 1)"
+          V6_BENCHMARK="$(find /tmp/pulse-v6-selected -type f -name 'historical_union_512_benchmark_metrics.json' | head -n 1)"
+          COMPARISON="$(find /tmp/pulse-v6-selected -type f -name 'v6-vs-v5-historical-union-512-comparison.json' | head -n 1)"
+          V5_CHECKPOINT="/tmp/pulse-v5-reference/astra-v5-spatial/best.pt"
+          V5_METRICS="/tmp/pulse-v5-reference/astra-v5-spatial/training_metrics.json"
+          PREVIOUS_V6_MANIFEST="/tmp/pulse-v6-previous/pulse-v6-dataset/lucid_ingestion.json"
+          for file in "$V6_CHECKPOINT" "$V6_METRICS" "$V6_AUDIT" "$SOURCE_MANIFEST" "$V5_BENCHMARK" "$V6_BENCHMARK" "$COMPARISON" "$V5_CHECKPOINT" "$V5_METRICS" "$PREVIOUS_V6_MANIFEST"; do
+            test -s "$file" || { echo "Missing LPIPS input: $file" >&2; exit 1; }
+          done
+          python - "$V6_METRICS" "$V6_AUDIT" "$SOURCE_MANIFEST" "$V5_BENCHMARK" "$V6_BENCHMARK" "$COMPARISON" <<'PY'
+          import hashlib, json, pathlib, sys
+          metrics, audit, manifest, v5, v6, comparison = [pathlib.Path(x) for x in sys.argv[1:]]
+          training = json.loads(metrics.read_text())
+          report_v5, report_v6 = json.loads(v5.read_text()), json.loads(v6.read_text())
+          paired = json.loads(comparison.read_text())
+          raw_manifest_sha = hashlib.sha256(manifest.read_bytes()).hexdigest()
+          if training.get("model_architecture_version") != 6 or training.get("epochs", 0) < 20:
+              raise SystemExit("Selected V6 checkpoint is not a completed >=20-epoch model.")
+          if raw_manifest_sha != json.loads(audit.read_text()).get("lucid_source_split", {}).get("manifest_sha256"):
+              raise SystemExit("V6 source manifest does not match the dataset audit.")
+          if report_v5.get("images_evaluated") != 512 or report_v6.get("images_evaluated") != 512:
+              raise SystemExit("V5 and V6 must both have independent 512-scene reports.")
+          if paired.get("images_evaluated") != 512 or paired.get("benchmark_pairs_sha256") != report_v6.get("benchmark_pairs_sha256"):
+              raise SystemExit("V5/V6 comparison is not tied to the 512-scene benchmark.")
+          print("Verified V6 checkpoint and paired 512-scene reports.")
+          PY
+          {
+            echo "v5_checkpoint=$V5_CHECKPOINT"
+            echo "v5_metrics=$V5_METRICS"
+            echo "v6_checkpoint=$V6_CHECKPOINT"
+            echo "v6_metrics=$V6_METRICS"
+            echo "v6_audit=$V6_AUDIT"
+            echo "source_manifest=$SOURCE_MANIFEST"
+            echo "v5_benchmark=$V5_BENCHMARK"
+            echo "v6_benchmark=$V6_BENCHMARK"
+            echo "comparison=$COMPARISON"
+            echo "previous_manifest=$PREVIOUS_V6_MANIFEST"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Rebuild the exact historical-plus-HC512 validation split
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/prepare_lucid_historical_union.py \
+            --output "$DATASET_ROOT" \
+            --train-new-photos 4096 \
+            --validation-scenes 512 \
+            --seed 20261220 \
+            --cache-dir "$HF_CACHE_DIR" \
+            --previous-v6-manifest "${{ steps.locate.outputs.previous_manifest }}" \
+            --max-new-shards 64
+          EXPECTED_SHA="$(sha256sum "${{ steps.locate.outputs.source_manifest }}" | cut -d' ' -f1)"
+          REBUILT_SHA="$(sha256sum "$DATASET_ROOT/lucid_source_split.json" | cut -d' ' -f1)"
+          test "$EXPECTED_SHA" = "$REBUILT_SHA" || {
+            echo "Reconstructed source split does not match the completed V6 artifact." >&2
+            exit 1
+          }
+
+      - name: Audit reconstructed pairs against the exact V6 training fingerprint
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/audit_dataset.py \
+            --data "$DATASET_ROOT" \
+            --dataset-provenance "$DATA_PROVENANCE" \
+            --output "$ARTIFACT_ROOT/reconstructed-dataset-audit.json"
+          python - "${{ steps.locate.outputs.v6_metrics }}" "$ARTIFACT_ROOT/reconstructed-dataset-audit.json" <<'PY'
+          import hashlib, json, pathlib, sys
+          metrics = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          audit = json.loads(pathlib.Path(sys.argv[2]).read_text())
+          canonical = json.dumps(audit, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+          fingerprint = hashlib.sha256(canonical).hexdigest()
+          if fingerprint != metrics.get("dataset_audit_sha256"):
+              raise SystemExit("Reconstructed audit differs from the selected V6 training fingerprint.")
+          if audit.get("train_images") != 6782 or audit.get("validation_images") != 512:
+              raise SystemExit("Unexpected expanded train/validation counts.")
+          if audit.get("lucid_source_split", {}).get("train_source_overlap") != 0:
+              raise SystemExit("Reconstructed source split contains leakage.")
+          print("Exact training dataset and validation pair fingerprints verified.")
+          PY
+
+      - name: Evaluate paired V5/V6 LPIPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/evaluate_pulse_v6_lpips.py \
+            --v5-checkpoint "${{ steps.locate.outputs.v5_checkpoint }}" \
+            --v5-training-metrics "${{ steps.locate.outputs.v5_metrics }}" \
+            --v6-checkpoint "${{ steps.locate.outputs.v6_checkpoint }}" \
+            --v6-training-metrics "${{ steps.locate.outputs.v6_metrics }}" \
+            --v5-benchmark "${{ steps.locate.outputs.v5_benchmark }}" \
+            --v6-benchmark "${{ steps.locate.outputs.v6_benchmark }}" \
+            --v5-v6-comparison "${{ steps.locate.outputs.comparison }}" \
+            --hr-dir "$DATASET_ROOT/val" \
+            --lr-dir "$DATASET_ROOT/benchmark/x2" \
+            --output "$ARTIFACT_ROOT/v5-v6-lpips-512.json" \
+            --device cpu \
+            --crop-lr-size 128
+
+      - name: Upload LPIPS evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-v6-lpips-512-${{ inputs.v6_run_id }}-${{ github.run_id }}
+          path: /tmp/pulse-v6-lpips-artifacts/
+          if-no-files-found: warn
+          retention-days: 30

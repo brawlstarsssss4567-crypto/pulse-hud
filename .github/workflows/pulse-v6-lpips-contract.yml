@@ -1,0 +1,42 @@
+name: PULSE V6 paired LPIPS evaluation tests
+
+on:
+  push:
+    branches:
+      - pulse-v6-completion
+    paths:
+      - "payload/part4/v6/evaluate_pulse_v6_lpips.py"
+      - "payload/part4/v6/test_evaluate_pulse_v6_lpips.py"
+      - ".github/workflows/pulse-v6-lpips-contract.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-v6-lpips-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lpips-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pulse-v6-completion
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU torch and project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+      - name: Compile LPIPS evaluation code
+        run: python -m py_compile payload/part4/v6/evaluate_pulse_v6_lpips.py payload/part4/v6/test_evaluate_pulse_v6_lpips.py
+      - name: Run LPIPS contract tests without downloading pretrained LPIPS weights
+        working-directory: payload/part4/v6
+        env:
+          PYTHONPATH: .:../training
+        run: python -m unittest -v test_evaluate_pulse_v6_lpips

@@ -68,3 +68,13 @@ The V6-specific exporter is \`payload/part4/v6/export_pulse_v6_onnx.py\`. It exp
 - V6 PSNR >=35 dB, at least +0.05 dB over bicubic and at least +0.05 dB over V5; SSIM and LPIPS must not regress against V5.
 
 The exporter test performs a small CPU ONNX round-trip as a contract test. It is not a production-device benchmark. The exported manifest remains unsigned until the owner-controlled signing key and pinned public-key digest are available.
+
+
+## Paired V5/V6 LPIPS evaluation
+
+- Evaluator: \`payload/part4/v6/evaluate_pulse_v6_lpips.py\`.
+- Optional dependencies are pinned separately in \`payload/part4/v6/requirements-lpips.txt\`; normal spatial training and general CI do not install them.
+- The manual workflow \`.github/workflows/pulse-v6-lpips-evaluation.yml\` accepts a completed 6,782-photo V6 artifact, reconstructs the source split with the pinned recipe, compares the raw source manifest SHA and canonical audit fingerprint against the selected run, then evaluates both checkpoints.
+- One deterministic center crop of 128×128 LR / 256×256 HR is measured per source photo. Both V5 and V6 receive the same crop; the report records the full original HR/LR pair fingerprint, ordered scene names, checkpoint SHA-256 values, metric package/network and crop policy.
+- LPIPS is a separate metric. The report must use the same 512 scenes and checkpoint hashes as the PSNR/SSIM comparison. A missing LPIPS report blocks V6 Android manifest export.
+- The LPIPS CI contract tests do not download pretrained metric weights. The manual evaluation workflow downloads/uses the optional AlexNet LPIPS weights on a free CPU runner.

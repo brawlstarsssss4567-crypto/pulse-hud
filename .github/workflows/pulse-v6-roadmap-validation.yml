@@ -114,6 +114,12 @@ jobs:
           PYTHONPATH: .:../training
         run: python -m unittest -v test_export_pulse_v6_onnx
 
+      - name: Test V6 paired LPIPS comparison evidence contracts
+        working-directory: payload/part4/v6
+        env:
+          PYTHONPATH: .:../training
+        run: python -m unittest -v test_evaluate_pulse_v6_lpips
+
       - name: Enforce V6 release gate unit tests
         working-directory: payload/part4/v6
         env:

@@ -1,0 +1,5 @@
+# Optional CPU environment for PULSE V6 paired LPIPS evaluation.
+# Keep this separate from the default training requirements to avoid adding
+# torchvision/LPIPS dependencies to every CI and training run.
+torchvision==0.23.0
+lpips==0.1.4
