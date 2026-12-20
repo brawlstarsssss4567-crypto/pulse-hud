@@ -10,7 +10,8 @@ from PIL import Image
 from astra_benchmark import compare_v4_v5
 from astra_spatial_model import PULSEAstraSpatialReconstructionNet
 from evaluate_astra_spatial import evaluate
-from train_astra_spatial import run_training
+from train_astra_spatial import build_astra_spatial_sampler, run_training
+from active_learning_sampler import ActiveLearningReplaySampler, BoundedShuffleSampler, SQLiteAdaptiveReplaySampler
 
 
 class AstraSpatialTrainingTests(unittest.TestCase):
@@ -175,6 +176,80 @@ class AstraSpatialTrainingTests(unittest.TestCase):
         )
         self.assertAlmostEqual(report["quality"]["psnr_gain_db"], 0.1)
         self.assertFalse(report["quality"]["twenty_x_quality_target_reached"])
+
+    def test_large_lucid_folder_uses_bounded_shuffle_not_per_tile_priority_arrays(self):
+        generator = torch.Generator().manual_seed(7)
+        sampler = build_astra_spatial_sampler(
+            10,
+            index_db=None,
+            database_path=Path("unused.sqlite"),
+            dataset_fingerprint=None,
+            patches_per_image=1,
+            replay_fraction=0.1,
+            warmup_epochs=2,
+            ema_decay=0.9,
+            shuffle_buffer_size=4,
+            seed=7,
+            generator=generator,
+            large_corpus_threshold=5,
+        )
+        self.assertIsInstance(sampler, BoundedShuffleSampler)
+        sampler.set_epoch(1)
+        draws = list(sampler)
+        self.assertEqual(sorted(draws), list(range(10)))
+        self.assertEqual(len(draws), 10)
+        self.assertEqual(sampler.config["strategy"], "bounded_shuffle_v1")
+
+    def test_small_lucid_folder_keeps_active_learning_replay(self):
+        sampler = build_astra_spatial_sampler(
+            10,
+            index_db=None,
+            database_path=Path("unused.sqlite"),
+            dataset_fingerprint=None,
+            patches_per_image=1,
+            replay_fraction=0.1,
+            warmup_epochs=2,
+            ema_decay=0.9,
+            shuffle_buffer_size=4,
+            seed=7,
+            generator=torch.Generator().manual_seed(7),
+            large_corpus_threshold=10,
+        )
+        self.assertIsInstance(sampler, ActiveLearningReplaySampler)
+
+    def test_sqlite_dataset_uses_disk_backed_adaptive_replay(self):
+        with tempfile.TemporaryDirectory() as temp:
+            sampler = build_astra_spatial_sampler(
+                10,
+                index_db=Path(temp) / "index.sqlite",
+                database_path=Path(temp) / "difficulty.sqlite",
+                dataset_fingerprint="a" * 64,
+                patches_per_image=1,
+                replay_fraction=0.1,
+                warmup_epochs=2,
+                ema_decay=0.9,
+                shuffle_buffer_size=4,
+                seed=7,
+                generator=torch.Generator().manual_seed(7),
+            )
+            self.assertIsInstance(sampler, SQLiteAdaptiveReplaySampler)
+            sampler.close()
+
+    def test_sqlite_sampler_requires_an_audited_index_fingerprint(self):
+        with self.assertRaisesRegex(ValueError, "index fingerprint"):
+            build_astra_spatial_sampler(
+                10,
+                index_db=Path("index.sqlite"),
+                database_path=Path("difficulty.sqlite"),
+                dataset_fingerprint=None,
+                patches_per_image=1,
+                replay_fraction=0.1,
+                warmup_epochs=2,
+                ema_decay=0.9,
+                shuffle_buffer_size=4,
+                seed=7,
+                generator=torch.Generator().manual_seed(7),
+            )
 
     def test_loss_profile_and_provenance_are_validated(self):
         with tempfile.TemporaryDirectory() as temp:
