@@ -219,7 +219,8 @@ export async function publishLaptopBatch({
   source = {},
   fetchImpl = globalThis.fetch,
   now = new Date(),
-  onProgress = () => {}
+  onProgress = () => {},
+  uploadConcurrency = MAX_UPLOAD_CONCURRENCY
 } = {}) {
   const cleanToken = normalizeGitHubToken(token);
   validateRepository(repository, branch);
@@ -280,7 +281,10 @@ export async function publishLaptopBatch({
   const totalSteps = prepared.length + 2;
   let completedImages = 0;
   let uploadedBytes = 0;
-  const imageBlobs = await mapWithConcurrency(prepared, MAX_UPLOAD_CONCURRENCY, async (item, index) => {
+  const concurrency = Number.isSafeInteger(uploadConcurrency)
+    ? Math.max(1, Math.min(MAX_UPLOAD_CONCURRENCY, uploadConcurrency))
+    : MAX_UPLOAD_CONCURRENCY;
+  const imageBlobs = await mapWithConcurrency(prepared, concurrency, async (item, index) => {
     const bytes = new Uint8Array(await item.file.arrayBuffer());
     if (bytes.byteLength !== item.file.size) throw new Error("Размер файла изменился во время чтения: " + item.file.name);
     const sha = await createBlob({
