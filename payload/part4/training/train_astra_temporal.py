@@ -197,6 +197,7 @@ def run_training(
     )
     scaler = torch.amp.GradScaler("cuda", enabled=scaler_enabled)
     training_config = {
+        "architecture_config": dict(model.architecture_config),
         "batch_size": batch_size,
         "gradient_accumulation_steps": gradient_accumulation_steps,
         "effective_batch_size": batch_size * gradient_accumulation_steps,
