@@ -142,7 +142,7 @@ jobs:
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
       MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '512' }}
       EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5-40]') && '40') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5-30]') && '30') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '20') || '5' }}
-      RESUME_RUN_ID: ${{ inputs.resume_run_id || '' }}
+      RESUME_RUN_ID: ${{ inputs.resume_run_id || (github.event_name == 'push' && contains(github.event.head_commit.message, '[resume-run-50635360082]') && '50635360082') || '' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '1' }}
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '0' }}
       HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
@@ -475,19 +475,71 @@ jobs:
           DATA_PROVENANCE="Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
           ASTRA_RESUME_ARGS=()
           ASTRA_WARM_START_ARGS=()
+          ASTRA_SKIP_TRAINING=false
           if [ -n "${RESUME_RUN_ID:-}" ]; then
             ASTRA_RESUME_SOURCE="/tmp/pulse-astra-resume/astra-v5-spatial"
             ASTRA_RESUME_CHECKPOINT="$ASTRA_RESUME_SOURCE/last_training_state.pt"
-            test -s "$ASTRA_RESUME_CHECKPOINT" || {
-              echo "::error::Previous run artifact does not contain the Astra V5 resume checkpoint."
-              exit 1
-            }
-            test -s "$ASTRA_RESUME_SOURCE/best.pt" || {
-              echo "::error::Previous run artifact does not contain the Astra V5 best checkpoint."
-              exit 1
-            }
+            for file in best.pt training_metrics.json dataset_audit.json last_training_state.pt; do
+              test -s "$ASTRA_RESUME_SOURCE/$file" || {
+                echo "::error::Previous Astra V5.1 artifact is missing $file."
+                exit 1
+              }
+            done
+            python - "$DATASET_ROOT" "$DATA_PROVENANCE" "$ASTRA_OUTPUT/dataset_audit.json" "$ASTRA_RESUME_CHECKPOINT" "$EPOCHS" <<'PY'
+          import hashlib, json, pathlib, sys
+          import torch
+          sys.path.insert(0, "payload/part4/training")
+          from audit_dataset import audit_dataset
+          data_root, provenance, audit_path, checkpoint_path = map(pathlib.Path, sys.argv[1:5])
+          target_epochs = int(sys.argv[5])
+          audit = audit_dataset(data_root, provenance)
+          audit_json = json.dumps(audit, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+          audit_path.parent.mkdir(parents=True, exist_ok=True)
+          audit_path.write_text(audit_json, encoding="utf-8")
+          audit_hash = hashlib.sha256(audit_json.encode("utf-8")).hexdigest()
+          state = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+          if state.get("dataset_audit_sha256") != audit_hash:
+              raise SystemExit("Restored Astra checkpoint does not match the currently prepared, audited dataset.")
+          epoch = int(state.get("epoch", 0))
+          planned = int(state.get("epochs_planned", 0))
+          decision = "complete" if epoch >= target_epochs and planned >= target_epochs else "resume"
+          print(f"Astra checkpoint: epoch={epoch}/{planned}; requested={target_epochs}; decision={decision}")
+          print(decision)
+          PY
+            ASTRA_DECISION="$(python - "$DATASET_ROOT" "$DATA_PROVENANCE" "$ASTRA_OUTPUT/dataset_audit.json" "$ASTRA_RESUME_CHECKPOINT" "$EPOCHS" <<'PY'
+          import hashlib, json, pathlib, sys
+          import torch
+          sys.path.insert(0, "payload/part4/training")
+          from audit_dataset import audit_dataset
+          data_root = pathlib.Path(sys.argv[1])
+          provenance = sys.argv[2]
+          audit_path = pathlib.Path(sys.argv[3])
+          checkpoint_path = pathlib.Path(sys.argv[4])
+          target_epochs = int(sys.argv[5])
+          audit = audit_dataset(data_root, provenance)
+          audit_json = json.dumps(audit, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+          audit_path.parent.mkdir(parents=True, exist_ok=True)
+          audit_path.write_text(audit_json, encoding="utf-8")
+          audit_hash = hashlib.sha256(audit_json.encode("utf-8")).hexdigest()
+          state = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+          if state.get("dataset_audit_sha256") != audit_hash:
+              raise SystemExit("Restored Astra checkpoint does not match the currently prepared, audited dataset.")
+          epoch = int(state.get("epoch", 0))
+          planned = int(state.get("epochs_planned", 0))
+          decision = "complete" if epoch >= target_epochs and planned >= target_epochs else "resume"
+          print(f"Astra checkpoint: epoch={epoch}/{planned}; requested={target_epochs}; decision={decision}", file=sys.stderr)
+          print(decision)
+          PY
+            )"
             cp "$ASTRA_RESUME_SOURCE/best.pt" "$ASTRA_OUTPUT/best.pt"
-            ASTRA_RESUME_ARGS+=(--resume "$ASTRA_RESUME_CHECKPOINT" --extend-schedule)
+            cp "$ASTRA_RESUME_SOURCE/training_metrics.json" "$ASTRA_OUTPUT/training_metrics.json"
+            cp "$ASTRA_RESUME_SOURCE/last_training_state.pt" "$ASTRA_OUTPUT/last_training_state.pt"
+            if [ "$ASTRA_DECISION" = "complete" ]; then
+              ASTRA_SKIP_TRAINING=true
+              echo "Restored Astra V5.1 already completed the requested schedule; reusing the audited checkpoint and proceeding to independent evaluation/export."
+            else
+              ASTRA_RESUME_ARGS+=(--resume "$ASTRA_RESUME_CHECKPOINT" --extend-schedule)
+            fi
           else
             test -s "$MODEL_ARTIFACTS/best.pt" || {
               echo "::error::V4 incumbent checkpoint is missing; refusing random-only Astra initialization."
@@ -500,6 +552,7 @@ jobs:
             ASTRA_WARM_START_ARGS+=(--warm-start "$MODEL_ARTIFACTS/best.pt")
             ASTRA_WARM_START_ARGS+=(--warm-start-metrics "$MODEL_ARTIFACTS/training_metrics.json")
           fi
+          if [ "$ASTRA_SKIP_TRAINING" != "true" ]; then
           python payload/part4/training/train_astra_spatial.py \
             --data "$DATASET_ROOT" \
             --output "$ASTRA_OUTPUT" \
@@ -513,6 +566,9 @@ jobs:
             --max-validation-images 0 \
             --dataset-provenance "$DATA_PROVENANCE" \
             "${ASTRA_RESUME_ARGS[@]}" "${ASTRA_WARM_START_ARGS[@]}"
+          else
+            echo "Training skipped because the requested Astra checkpoint is already complete."
+          fi
           python payload/part4/training/evaluate_astra_spatial.py \
             --checkpoint "$ASTRA_OUTPUT/best.pt" \
             --training-metrics "$ASTRA_OUTPUT/training_metrics.json" \
@@ -570,6 +626,7 @@ jobs:
             --git-commit "$GITHUB_SHA"
 
       - name: Export ONNX and verify CPU parity
+        if: env.PROFILE == 'full_gpu'
         shell: bash
         run: |
           set -euo pipefail
