@@ -92,7 +92,7 @@ class AstraWarmStartTests(unittest.TestCase):
                 expected_validation_content_sha256="b" * 64,
             )
         self.assertEqual(report["source_architecture_version"], 4)
-        self.assertEqual(report["target_architecture_version"], 5)
+        self.assertEqual(report["target_architecture_version"], 6)
         self.assertGreaterEqual(report["target_parameter_coverage"], 0.35)
         self.assertFalse(report["optimizer_state_imported"])
         self.assertTrue(report["loaded_tensor_count"] > 10)
@@ -180,7 +180,7 @@ class AstraWarmStartTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             checkpoint, metrics = self.write_fixture(Path(temp), model)
             data = json.loads(metrics.read_text())
-            data["model_architecture_version"] = 5
+            data["model_architecture_version"] = 6
             metrics.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "measured PULSE V4"):
                 warm_start_v4_to_astra(
