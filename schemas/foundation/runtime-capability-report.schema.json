@@ -155,7 +155,8 @@
               "ONNX_PROVIDER_ENUMERATION",
               "VULKAN_PHYSICAL_DEVICE_QUERY",
               "VENDOR_API_QUERY",
-              "REFERENCE_FIXTURE"
+              "REFERENCE_FIXTURE",
+              "VULKAN_COMMAND_SUBMISSION"
             ]
           },
           "acceleratorGuarantee": {
@@ -210,7 +211,8 @@
             "featureDeclaration",
             "probeStatus",
             "apiVersion",
-            "computeQueueVerified"
+            "computeQueueVerified",
+            "commandSubmissionVerified"
           ],
           "properties": {
             "featureDeclaration": {
@@ -245,6 +247,9 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256
+            },
+            "commandSubmissionVerified": {
+              "type": "boolean"
             }
           }
         },
