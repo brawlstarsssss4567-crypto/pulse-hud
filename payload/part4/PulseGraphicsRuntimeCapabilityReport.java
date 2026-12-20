@@ -162,7 +162,7 @@ public final class PulseGraphicsRuntimeCapabilityReport {
         imageCompute.put("gpuTimestampReason", nativeImageCompute == null
             ? "GPU_TIMESTAMP_NOT_AVAILABLE" : nativeImageCompute.optString("gpuTimestampReason", "GPU_TIMESTAMP_REASON_UNAVAILABLE"));
         imageCompute.put("gpuTimestampDurationNs", nativeImageCompute == null
-            ? 0 : nativeImageCompute.optLong("gpuTimestampDurationNs", 0));
+            ? 0.0 : nativeImageCompute.optDouble("gpuTimestampDurationNs", 0.0));
         imageCompute.put("timestampValidBits", nativeImageCompute == null
             ? 0 : nativeImageCompute.optInt("timestampValidBits", 0));
         imageCompute.put("timestampPeriodNs", nativeImageCompute == null
