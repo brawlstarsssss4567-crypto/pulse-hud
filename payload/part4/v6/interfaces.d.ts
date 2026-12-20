@@ -73,6 +73,7 @@ export interface PulseV6ModelManifest {
   supportedBackends: PulseV6Backend[];
   signed: boolean;
   signatureVerifiedByTrustedLoader: boolean;
+  supportsSpatialFallback?: boolean;
 }
 
 export interface PulseV6ExecutionRequest {
