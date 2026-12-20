@@ -188,7 +188,7 @@ test("one-click workflow publisher sends a metadata-only report to the requested
 
 
 test("GitHub token sanitizer removes pasted whitespace and rejects non-ASCII token content", () => {
-  assert.equal(normalizeGitHubToken(" \\ngithub_pat_test_secret\\u200b "), "github_pat_test_secret");
+  assert.equal(normalizeGitHubToken(" \ngithub_pat_test_secret\u200b "), "github_pat_test_secret");
   assert.throws(() => normalizeGitHubToken("github_pat_секрет"), /распознан неверно/);
   assert.throws(() => normalizeGitHubToken(""), /Fine-grained token|GitHub token/);
 });
