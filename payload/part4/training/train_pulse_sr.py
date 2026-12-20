@@ -220,6 +220,65 @@ def choose_device(name: str) -> torch.device:
     return torch.device("cpu")
 
 
+def resolve_amp_precision(
+    device: torch.device,
+    requested: str,
+    bf16_supported: bool | None = None,
+) -> tuple[torch.dtype, str]:
+    """Choose a safe CUDA autocast dtype; CPU and disabled AMP stay FP32."""
+    if requested not in {"auto", "fp16", "bf16"}:
+        raise ValueError("AMP dtype must be 'auto', 'fp16', or 'bf16'.")
+    if device.type != "cuda":
+        return torch.float32, "fp32"
+    supported = (
+        bool(torch.cuda.is_bf16_supported())
+        if bf16_supported is None
+        else bool(bf16_supported)
+    )
+    if requested == "bf16" and not supported:
+        raise ValueError("BF16 AMP was requested, but this CUDA device does not report BF16 support.")
+    if requested == "auto":
+        requested = "bf16" if supported else "fp16"
+    return (torch.bfloat16, "bf16") if requested == "bf16" else (torch.float16, "fp16")
+
+
+def build_adamw_optimizer(
+    parameters,
+    learning_rate: float,
+    weight_decay: float,
+    device: torch.device,
+) -> tuple[torch.optim.Optimizer, str]:
+    """Prefer fused AdamW on CUDA, then foreach, with a portable fallback."""
+    if device.type == "cuda":
+        try:
+            return (
+                torch.optim.AdamW(
+                    parameters,
+                    lr=learning_rate,
+                    weight_decay=weight_decay,
+                    fused=True,
+                ),
+                "fused",
+            )
+        except (TypeError, RuntimeError, NotImplementedError):
+            try:
+                return (
+                    torch.optim.AdamW(
+                        parameters,
+                        lr=learning_rate,
+                        weight_decay=weight_decay,
+                        foreach=True,
+                    ),
+                    "foreach",
+                )
+            except (TypeError, RuntimeError, NotImplementedError):
+                pass
+    return (
+        torch.optim.AdamW(parameters, lr=learning_rate, weight_decay=weight_decay),
+        "standard",
+    )
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -415,7 +474,13 @@ def main() -> None:
     parser.add_argument("--active-learning-difficulty-power", type=float, default=1.0)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", default="auto")
-    parser.add_argument("--amp", action="store_true", help="Use CUDA FP16 autocast and gradient scaling.")
+    parser.add_argument("--amp", action="store_true", help="Use CUDA automatic mixed precision.")
+    parser.add_argument(
+        "--amp-dtype",
+        choices=("auto", "fp16", "bf16"),
+        default="auto",
+        help="Choose BF16 when supported, otherwise FP16; explicit modes are available for controlled comparisons.",
+    )
     parser.add_argument(
         "--gradient-checkpointing",
         action="store_true",
@@ -462,8 +527,20 @@ def main() -> None:
     use_amp = bool(args.amp and device.type == "cuda")
     if args.amp and not use_amp:
         parser.error("--amp requires a CUDA device.")
+    if not args.amp and args.amp_dtype != "auto":
+        parser.error("--amp-dtype requires --amp.")
+    try:
+        amp_dtype, amp_dtype_name = resolve_amp_precision(
+            device,
+            args.amp_dtype if use_amp else "auto",
+        )
+    except ValueError as error:
+        parser.error(str(error))
+    scaler_enabled = use_amp and amp_dtype is torch.float16
     if device.type == "cuda":
         torch.backends.cudnn.benchmark = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.backends.cuda.matmul.allow_tf32 = True
         torch.set_float32_matmul_precision("high")
         memory_format = torch.channels_last
     else:
@@ -544,11 +621,16 @@ def main() -> None:
     ema_model = deepcopy(model).eval()
     ema_model.set_gradient_checkpointing(False)
     ema_model.requires_grad_(False)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-5)
+    optimizer, optimizer_implementation = build_adamw_optimizer(
+        model.parameters(),
+        learning_rate=args.learning_rate,
+        weight_decay=1e-5,
+        device=device,
+    )
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=args.epochs, eta_min=args.learning_rate * 0.10
     )
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    scaler = torch.amp.GradScaler("cuda", enabled=scaler_enabled)
     best_psnr = float("-inf")
     best_model_source = "none"
     history: list[dict[str, float | int | str]] = []
@@ -614,6 +696,18 @@ def main() -> None:
             print(
                 "Dataset extension detected: resetting sampler state because the appended corpus may change sample indices.",
                 flush=True,
+            )
+        saved_amp_enabled = saved.get("amp_enabled")
+        if saved_amp_enabled is not None and bool(saved_amp_enabled) != use_amp:
+            parser.error("Resume must preserve whether CUDA AMP is enabled.")
+        saved_amp_dtype = saved.get("amp_dtype")
+        if saved_amp_dtype is not None and saved_amp_dtype != amp_dtype_name:
+            parser.error(
+                f"Resume must preserve AMP dtype ({saved_amp_dtype}); requested {amp_dtype_name}."
+            )
+        if saved_amp_dtype is None and use_amp and amp_dtype_name != "fp16":
+            parser.error(
+                "Legacy AMP checkpoints use FP16; resume them with --amp-dtype fp16 or start a fresh run."
             )
         model.load_state_dict(saved["model_state_dict"], strict=True)
         # Legacy checkpoints used mixed synthetic degradations; changing the
@@ -709,7 +803,11 @@ def main() -> None:
             if (step - 1) % args.gradient_accumulation_steps == 0:
                 optimizer.zero_grad(set_to_none=True)
             low = make_low_resolution(target, training=True, degradation_profile=args.degradation_profile)
-            autocast_context = torch.cuda.amp.autocast(enabled=use_amp, dtype=torch.float16) if use_amp else nullcontext()
+            autocast_context = (
+                torch.autocast(device_type="cuda", dtype=amp_dtype, enabled=True)
+                if use_amp
+                else nullcontext()
+            )
             with autocast_context:
                 prediction = model(low)
                 prediction_fp32 = prediction.float()
@@ -767,6 +865,10 @@ def main() -> None:
         else:
             active_observed = 0
             active_coverage = 0.0
+        # CUDA launches are asynchronous; synchronize once per epoch so the
+        # reported throughput includes queued GPU work without syncing each step.
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
         epoch_duration = time.perf_counter() - epoch_started
         sampling_stats = dict(train_sampler.last_epoch_stats)
         raw_val_l1, raw_val_psnr = validate(model, val_loader, device, memory_format)
@@ -794,6 +896,14 @@ def main() -> None:
             "training_draws": samples_seen,
             "epoch_duration_seconds": epoch_duration,
             "training_samples_per_second": samples_seen / max(epoch_duration, 1e-9),
+            "amp_enabled": use_amp,
+            "amp_dtype": amp_dtype_name,
+            "optimizer_implementation": optimizer_implementation,
+            "channels_last_enabled": device.type == "cuda",
+            "cudnn_benchmark_enabled": bool(device.type == "cuda"),
+            "tf32_enabled": bool(device.type == "cuda"),
+            "num_workers": args.num_workers,
+            "prefetch_factor": args.prefetch_factor if args.num_workers else None,
             "sampling_strategy": train_sampler.config.get("strategy", "active_learning_replay"),
             "active_learning_replay_draws": int(sampling_stats.get("replay_draw_count", 0)),
             "active_learning_observed_tiles": active_observed,
@@ -819,6 +929,9 @@ def main() -> None:
             "gradient_checkpointing": args.gradient_checkpointing,
             "degradation_profile": args.degradation_profile,
             "loss_profile": args.loss_profile,
+            "amp_enabled": use_amp,
+            "amp_dtype": amp_dtype_name,
+            "optimizer_implementation": optimizer_implementation,
             "ema_decay": args.ema_decay,
             "ema_model_state_dict": {key: value.detach().cpu() for key, value in ema_model.state_dict().items()},
             "best_validation_model": best_model_source,
@@ -875,6 +988,13 @@ def main() -> None:
             "torch_version": torch.__version__,
             "device": str(device),
             "amp_enabled": use_amp,
+            "amp_dtype": amp_dtype_name,
+            "optimizer_implementation": optimizer_implementation,
+            "channels_last_enabled": device.type == "cuda",
+            "cudnn_benchmark_enabled": bool(device.type == "cuda"),
+            "tf32_enabled": bool(device.type == "cuda"),
+            "num_workers": args.num_workers,
+            "prefetch_factor": args.prefetch_factor if args.num_workers else None,
             "schedule_extended": schedule_extended,
             "batch_size": args.batch_size,
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
@@ -928,6 +1048,13 @@ def main() -> None:
         "torch_version": torch.__version__,
         "device": str(device),
         "amp_enabled": use_amp,
+        "amp_dtype": amp_dtype_name,
+        "optimizer_implementation": optimizer_implementation,
+        "channels_last_enabled": device.type == "cuda",
+        "cudnn_benchmark_enabled": bool(device.type == "cuda"),
+        "tf32_enabled": bool(device.type == "cuda"),
+        "num_workers": args.num_workers,
+        "prefetch_factor": args.prefetch_factor if args.num_workers else None,
         "schedule_extended": schedule_extended,
         "batch_size": args.batch_size,
         "gradient_accumulation_steps": args.gradient_accumulation_steps,
@@ -955,6 +1082,9 @@ def main() -> None:
             "epochs": completed_epochs,
             "batch_size": args.batch_size,
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "amp_enabled": use_amp,
+            "amp_dtype": amp_dtype_name,
+            "optimizer_implementation": optimizer_implementation,
             "loss_profile": args.loss_profile,
             "degradation_profile": args.degradation_profile,
             "active_learning": train_sampler.config,
