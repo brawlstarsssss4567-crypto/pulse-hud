@@ -1,0 +1,398 @@
+"""Train the PULSE DLSS V6 Astra spatial x2 research model."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import random
+import sys
+import time
+from contextlib import nullcontext
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch.utils.data import DataLoader
+
+_TRAINING_DIR = Path(__file__).resolve().parents[1] / "training"
+if str(_TRAINING_DIR) not in sys.path:
+    sys.path.insert(0, str(_TRAINING_DIR))
+
+from active_learning_sampler import ActiveLearningReplaySampler
+from audit_dataset import audit_dataset
+from pulse_v6_spatial_model import PULSEV6SpatialNet, PULSE_V6_SPATIAL_ARCHITECTURE_VERSION
+from train_pulse_sr import HighResolutionPatches, choose_device, make_low_resolution
+
+
+def _atomic_torch_save(payload: object, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    torch.save(payload, temporary)
+    temporary.replace(path)
+
+
+@torch.inference_mode()
+def _validate(model: nn.Module, loader: DataLoader, device: torch.device) -> tuple[float, float]:
+    model.eval()
+    squared_error = torch.zeros((), dtype=torch.float64, device=device)
+    absolute_error = torch.zeros((), dtype=torch.float64, device=device)
+    elements = 0
+    for target in loader:
+        target = target.to(device, non_blocking=device.type == "cuda")
+        low = make_low_resolution(target, training=False, degradation_profile="benchmark")
+        difference = model(low).float() - target.float()
+        squared_error += difference.square().sum(dtype=torch.float64)
+        absolute_error += difference.abs().sum(dtype=torch.float64)
+        elements += target.numel()
+    if elements < 1:
+        raise RuntimeError("PULSE V6 validation split is empty.")
+    mse = max(float((squared_error / elements).item()), 1e-12)
+    l1 = float((absolute_error / elements).item())
+    return l1, -10.0 * float(np.log10(mse))
+
+
+@torch.no_grad()
+def _update_ema(ema_model: nn.Module, model: nn.Module, decay: float) -> None:
+    for ema_parameter, parameter in zip(ema_model.parameters(), model.parameters()):
+        ema_parameter.mul_(decay).add_(parameter.detach(), alpha=1.0 - decay)
+    for ema_buffer, buffer in zip(ema_model.buffers(), model.buffers()):
+        buffer.copy_(buffer.detach())
+
+
+def run_training(
+    data_root: Path,
+    output_dir: Path,
+    *,
+    epochs: int = 10,
+    batch_size: int = 1,
+    learning_rate: float = 1.5e-4,
+    num_workers: int = 0,
+    device_name: str = "cpu",
+    max_train_images: int = 256,
+    max_validation_images: int = 0,
+    seed: int = 20261220,
+    dataset_provenance: str,
+    replay_fraction: float = 0.05,
+    warmup_epochs: int = 2,
+    ema_decay: float = 0.995,
+    gradient_checkpointing: bool = True,
+    model_config: dict[str, int] | None = None,
+    resume: Path | None = None,
+) -> dict[str, Any]:
+    """Run bounded-memory V6 training using audited train/validation folders."""
+
+    if (
+        epochs < 1 or batch_size < 1 or learning_rate <= 0 or num_workers < 0
+        or max_train_images < 0 or max_validation_images < 0
+        or not 0.0 <= replay_fraction <= 1.0 or warmup_epochs < 0
+        or not 0.0 <= ema_decay < 1.0 or seed < 0
+    ):
+        raise ValueError("Invalid PULSE V6 training configuration.")
+    if len(dataset_provenance.strip()) < 12:
+        raise ValueError("dataset_provenance must state source and redistribution rights.")
+
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    device = choose_device(device_name)
+    if device.type == "cuda":
+        torch.backends.cudnn.benchmark = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.set_float32_matmul_precision("high")
+        torch.cuda.manual_seed_all(seed)
+
+    data_root = Path(data_root).resolve()
+    output_dir = Path(output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    audit = audit_dataset(data_root, dataset_provenance.strip())
+    audit_payload = json.dumps(audit, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    audit_sha256 = hashlib.sha256(audit_payload.encode("utf-8")).hexdigest()
+    (output_dir / "dataset_audit.json").write_text(
+        json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    train_data = HighResolutionPatches(
+        data_root / "train", training=True, max_images=max_train_images,
+        already_audited=True, return_index=True,
+    )
+    validation_data = HighResolutionPatches(
+        data_root / "val", training=False, max_images=max_validation_images,
+        already_audited=True,
+    )
+
+    generator = torch.Generator()
+    generator.manual_seed(seed)
+    sampler = ActiveLearningReplaySampler(
+        len(train_data),
+        replay_fraction=replay_fraction,
+        warmup_epochs=warmup_epochs,
+        ema_decay=0.90,
+        difficulty_power=1.0,
+        generator=generator,
+    )
+    loader_options: dict[str, Any] = {
+        "batch_size": batch_size,
+        "num_workers": num_workers,
+        "pin_memory": device.type == "cuda",
+    }
+    if num_workers:
+        loader_options["persistent_workers"] = True
+        loader_options["prefetch_factor"] = 2
+    train_loader = DataLoader(train_data, sampler=sampler, generator=generator, **loader_options)
+    validation_loader = DataLoader(validation_data, shuffle=False, **loader_options)
+
+    model_config = dict(model_config or {
+        "channels": 48, "depth": 4, "heads": 4, "window_size": 8
+    })
+    model = PULSEV6SpatialNet(**model_config).to(device)
+    model.set_gradient_checkpointing(gradient_checkpointing)
+    ema_model = deepcopy(model).eval().requires_grad_(False)
+    ema_model.set_gradient_checkpointing(False)
+
+    try:
+        optimizer = torch.optim.AdamW(
+            model.parameters(), lr=learning_rate, weight_decay=1e-5,
+            fused=(device.type == "cuda"),
+        )
+        optimizer_name = "adamw_fused" if device.type == "cuda" else "adamw"
+    except (TypeError, RuntimeError):
+        optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=1e-5)
+        optimizer_name = "adamw_portable"
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=epochs, eta_min=learning_rate * 0.05
+    )
+    training_config = {
+        "architecture_version": PULSE_V6_SPATIAL_ARCHITECTURE_VERSION,
+        "architecture_config": model_config,
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "learning_rate": learning_rate,
+        "optimizer": optimizer_name,
+        "replay_fraction": replay_fraction,
+        "warmup_epochs": warmup_epochs,
+        "ema_decay": ema_decay,
+        "gradient_checkpointing": gradient_checkpointing,
+        "seed": seed,
+    }
+
+    best_validation_psnr = float("-inf")
+    history: list[dict[str, Any]] = []
+    start_epoch = 1
+    state_path = output_dir / "last_training_state.pt"
+    scaler = torch.amp.GradScaler("cuda", enabled=False)
+
+    if resume is not None:
+        resume_path = Path(resume)
+        if not resume_path.is_file():
+            raise FileNotFoundError(f"V6 resume checkpoint does not exist: {resume_path}")
+        saved = torch.load(resume_path, map_location="cpu", weights_only=False)
+        if saved.get("schema_version") != 1 or saved.get("architecture_version") != 6:
+            raise ValueError("Unsupported PULSE V6 resume checkpoint.")
+        if saved.get("dataset_audit_sha256") != audit_sha256:
+            raise ValueError("V6 resume requires the exact same audited dataset content.")
+        if saved.get("training_config") != training_config:
+            raise ValueError("V6 resume requires an identical training configuration.")
+        model.load_state_dict(saved["model_state_dict"], strict=True)
+        ema_model.load_state_dict(saved["ema_model_state_dict"], strict=True)
+        optimizer.load_state_dict(saved["optimizer_state_dict"])
+        scheduler.load_state_dict(saved["scheduler_state_dict"])
+        sampler.load_state_dict(saved["sampler_state_dict"])
+        scaler.load_state_dict(saved.get("scaler_state_dict", {}))
+        best_validation_psnr = float(saved["best_validation_psnr_db"])
+        history = list(saved.get("history", []))
+        start_epoch = int(saved["epoch"]) + 1
+        random.setstate(saved["python_rng_state"])
+        np.random.set_state(saved["numpy_rng_state"])
+        torch.set_rng_state(saved["torch_rng_state"])
+        generator.set_state(saved["sampler_generator_state"])
+        model.to(device)
+        ema_model.to(device)
+
+    for epoch in range(start_epoch, epochs + 1):
+        sampler.set_epoch(epoch)
+        model.train()
+        epoch_started = time.perf_counter()
+        loss_total = 0.0
+        squared_total = 0.0
+        samples_seen = 0
+        for target, sample_indices in train_loader:
+            target = target.to(device, non_blocking=device.type == "cuda")
+            indices = sample_indices.to(device="cpu", dtype=torch.long)
+            low = make_low_resolution(target, training=True, degradation_profile="benchmark")
+            autocast = (
+                torch.autocast(device_type="cuda", dtype=torch.float16)
+                if device.type == "cuda" else nullcontext()
+            )
+            optimizer.zero_grad(set_to_none=True)
+            with autocast:
+                prediction = model(low)
+                per_sample_mse = F.mse_loss(
+                    prediction.float(), target.float(), reduction="none"
+                ).mean(dim=(1, 2, 3))
+                loss = per_sample_mse.mean()
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+            scaler.step(optimizer)
+            scaler.update()
+            _update_ema(ema_model, model, ema_decay)
+            sampler.update(indices, per_sample_mse.detach().cpu())
+            batch_count = int(target.shape[0])
+            loss_total += float(loss.detach().item()) * batch_count
+            squared_total += float(per_sample_mse.detach().sum().item())
+            samples_seen += batch_count
+
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+        duration = max(time.perf_counter() - epoch_started, 1e-9)
+        raw_l1, raw_psnr = _validate(model, validation_loader, device)
+        ema_l1, ema_psnr = _validate(ema_model, validation_loader, device)
+        if ema_psnr >= raw_psnr:
+            chosen_model, selected_source = ema_model, "ema"
+            validation_l1, validation_psnr = ema_l1, ema_psnr
+        else:
+            chosen_model, selected_source = model, "raw"
+            validation_l1, validation_psnr = raw_l1, raw_psnr
+
+        row = {
+            "epoch": epoch,
+            "training_mse": squared_total / max(1, samples_seen),
+            "training_loss": loss_total / max(1, samples_seen),
+            "raw_validation_l1": raw_l1,
+            "raw_validation_psnr_db": raw_psnr,
+            "ema_validation_l1": ema_l1,
+            "ema_validation_psnr_db": ema_psnr,
+            "validation_l1": validation_l1,
+            "validation_psnr_db": validation_psnr,
+            "selected_weights": selected_source,
+            "samples_seen": samples_seen,
+            "samples_per_second": samples_seen / duration,
+            "epoch_duration_seconds": duration,
+            "replay_draws": int(sampler.last_epoch_stats.get("replay_draw_count", 0)),
+            "difficulty_samples_observed": int(sampler.observed.sum().item()),
+            "learning_rate": float(optimizer.param_groups[0]["lr"]),
+        }
+        history.append(row)
+        print(json.dumps(row, ensure_ascii=False), flush=True)
+
+        if validation_psnr > best_validation_psnr:
+            best_validation_psnr = validation_psnr
+            _atomic_torch_save(
+                {key: value.detach().cpu() for key, value in chosen_model.state_dict().items()},
+                output_dir / "best.pt",
+            )
+        scheduler.step()
+        checkpoint = {
+            "schema_version": 1,
+            "architecture_version": PULSE_V6_SPATIAL_ARCHITECTURE_VERSION,
+            "architecture_config": model_config,
+            "training_config": training_config,
+            "dataset_audit_sha256": audit_sha256,
+            "epoch": epoch,
+            "epochs_planned": epochs,
+            "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
+            "ema_model_state_dict": {key: value.detach().cpu() for key, value in ema_model.state_dict().items()},
+            "optimizer_state_dict": optimizer.state_dict(),
+            "scheduler_state_dict": scheduler.state_dict(),
+            "scaler_state_dict": scaler.state_dict(),
+            "sampler_state_dict": sampler.state_dict(),
+            "best_validation_psnr_db": best_validation_psnr,
+            "history": history,
+            "python_rng_state": random.getstate(),
+            "numpy_rng_state": np.random.get_state(),
+            "torch_rng_state": torch.get_rng_state(),
+            "sampler_generator_state": generator.get_state(),
+        }
+        _atomic_torch_save(checkpoint, state_path)
+
+    if not (output_dir / "best.pt").is_file():
+        raise RuntimeError("V6 training did not produce best.pt.")
+
+    metrics = {
+        "schema_version": 1,
+        "architecture": "PULSEV6SpatialNet-x2",
+        "model_architecture_version": PULSE_V6_SPATIAL_ARCHITECTURE_VERSION,
+        "training_engine": "PULSE DLSS V6 Astra Spatial",
+        "dataset_provenance": dataset_provenance.strip(),
+        "dataset_audit_sha256": audit_sha256,
+        "train_content_sha256": audit.get("train_content_sha256"),
+        "validation_content_sha256": audit.get("validation_content_sha256"),
+        "train_images_audited": int(audit["train_images"]),
+        "validation_images_audited": int(audit["validation_images"]),
+        "train_images_used": len(train_data),
+        "validation_images_used": len(validation_data),
+        "seed": seed,
+        "epochs": int(history[-1]["epoch"]) if history else start_epoch - 1,
+        "epochs_planned": epochs,
+        "best_validation_psnr_db": best_validation_psnr,
+        "device": str(device),
+        "torch_version": torch.__version__,
+        "optimizer": optimizer_name,
+        "gradient_checkpointing": gradient_checkpointing,
+        "effective_batch_size": batch_size,
+        "architecture_config": model_config,
+        "training_config": training_config,
+        "sampling_strategy": sampler.config,
+        "history": history,
+    }
+    (output_dir / "training_metrics.json").write_text(
+        json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    metrics["checkpoint_sha256"] = _sha256_file(output_dir / "best.pt")
+    (output_dir / "training_metrics.json").write_text(
+        json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return metrics
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--epochs", type=int, default=10)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--learning-rate", type=float, default=1.5e-4)
+    parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--max-train-images", type=int, default=256)
+    parser.add_argument("--max-validation-images", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=20261220)
+    parser.add_argument("--dataset-provenance", required=True)
+    parser.add_argument("--resume", type=Path)
+    parser.add_argument("--no-gradient-checkpointing", action="store_true")
+    parser.add_argument("--channels", type=int, default=48)
+    parser.add_argument("--depth", type=int, default=4)
+    parser.add_argument("--heads", type=int, default=4)
+    parser.add_argument("--window-size", type=int, default=8)
+    args = parser.parse_args()
+    metrics = run_training(
+        args.data,
+        args.output,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        learning_rate=args.learning_rate,
+        num_workers=args.num_workers,
+        device_name=args.device,
+        max_train_images=args.max_train_images,
+        max_validation_images=args.max_validation_images,
+        seed=args.seed,
+        dataset_provenance=args.dataset_provenance,
+        gradient_checkpointing=not args.no_gradient_checkpointing,
+        model_config={
+            "channels": args.channels,
+            "depth": args.depth,
+            "heads": args.heads,
+            "window_size": args.window_size,
+        },
+        resume=args.resume,
+    )
+    print(json.dumps({key: value for key, value in metrics.items() if key != "history"}, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
