@@ -111,7 +111,7 @@ test("browser loader uses the pinned official Hub SDK and bounded TAR access", a
   assert.match(loader, /downloadFile/);
   assert.match(loader, /MAX_WINDOW_BYTES/);
   assert.match(loader, /MAX_PARALLEL_SHARDS = 3/);
-  assert.match(loader, /window\\.blob\\.slice/);
+  assert.match(loader, /window\.blob\.slice/);
   assert.doesNotMatch(loader, /datasets-server\.huggingface\.co|\/rows\?|\/splits\?/);
 });
 
@@ -133,8 +133,8 @@ test("Laptop Trainer offers both Hugging Face auto-intake and explicit local fil
   assert.match(app, /mountHuggingFaceIntake/);
   assert.match(app, /detectDesktop/);
   assert.match(app, /MOBILE_MODE/);
-  assert.match(app, /MAX_FILES = MOBILE_MODE \\? 8 : 32/);
-  assert.match(app, /MAX_TOTAL_BYTES = MOBILE_MODE \\? 16/);
+  assert.match(app, /MAX_FILES = MOBILE_MODE \? 8 : 32/);
+  assert.match(app, /MAX_TOTAL_BYTES = MOBILE_MODE \? 16/);
   assert.match(app, /addFiles/);
   assert.match(app, /publishLaptopBatch/);
   assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB|document\.cookie/);
@@ -219,7 +219,7 @@ test("Hub loader scans independent TAR shards concurrently without exceeding the
       }
     },
     async downloadFile(options) {
-      const index = Number(options.path.match(/shard-(\\d+)/)[1]);
+      const index = Number(options.path.match(/shard-(\d+)/)[1]);
       activeDownloads += 1;
       maxActiveDownloads = Math.max(maxActiveDownloads, activeDownloads);
       await new Promise(resolve => setTimeout(resolve, 8));
