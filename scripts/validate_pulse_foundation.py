@@ -234,6 +234,22 @@ def main() -> int:
     else:
         raise RuntimeError("Negative runtime fixture was unexpectedly accepted: upload without consent")
 
+    bad_vulkan_provider = copy.deepcopy(runtime_report)
+    bad_vulkan_provider["providers"].append({
+        "name": "VULKAN_COMPUTE",
+        "detected": True,
+        "sessionSmokeTested": False,
+        "source": "VULKAN_PHYSICAL_DEVICE_QUERY",
+        "acceleratorGuarantee": "not_claimed",
+        "limitations": ["Fixture only."]
+    })
+    try:
+        validate_runtime_capability_report(bad_vulkan_provider)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: Vulkan provider without a compute queue")
+
     bad_queue_claim = copy.deepcopy(runtime_report)
     bad_queue_claim["graphics"]["vulkan"]["probeStatus"] = "physical_device_queried"
     bad_queue_claim["graphics"]["vulkan"]["computeQueueVerified"] = True
@@ -269,7 +285,7 @@ def main() -> int:
 
     print(
         f"PULSE foundation contract validation passed: "
-        f"{len(validators)} schemas, {len(BINDINGS)} examples, 11 rejection tests."
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 12 rejection tests."
     )
     return 0
 
