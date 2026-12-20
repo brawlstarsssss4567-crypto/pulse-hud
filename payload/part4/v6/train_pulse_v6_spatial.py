@@ -90,6 +90,8 @@ def run_training(
     gradient_checkpointing: bool = True,
     model_config: dict[str, int] | None = None,
     resume: Path | None = None,
+    initialize_from: Path | None = None,
+    validation_interval: int = 2,
 ) -> dict[str, Any]:
     """Run bounded-memory V6 training using audited train/validation folders."""
 
@@ -98,6 +100,7 @@ def run_training(
         or max_train_images < 0 or max_validation_images < 0
         or not 0.0 <= replay_fraction <= 1.0 or warmup_epochs < 0
         or not 0.0 <= ema_decay < 1.0 or seed < 0
+        or validation_interval < 1
     ):
         raise ValueError("Invalid PULSE V6 training configuration.")
     if len(dataset_provenance.strip()) < 12:
@@ -162,6 +165,20 @@ def run_training(
     ema_model = deepcopy(model).eval().requires_grad_(False)
     ema_model.set_gradient_checkpointing(False)
 
+    if initialize_from is not None and resume is not None:
+        raise ValueError("initialize_from and resume are mutually exclusive.")
+    initial_weights_sha256 = None
+    if initialize_from is not None:
+        initial_path = Path(initialize_from)
+        if not initial_path.is_file():
+            raise FileNotFoundError(f"V6 warm-start weights do not exist: {initial_path}")
+        initial_weights_sha256 = _sha256_file(initial_path)
+        initial_state = torch.load(initial_path, map_location="cpu", weights_only=True)
+        if not isinstance(initial_state, dict) or not initial_state:
+            raise ValueError("V6 warm-start file must contain a model state_dict.")
+        model.load_state_dict(initial_state, strict=True)
+        ema_model.load_state_dict(model.state_dict(), strict=True)
+
     try:
         optimizer = torch.optim.AdamW(
             model.parameters(), lr=learning_rate, weight_decay=1e-5,
@@ -185,6 +202,8 @@ def run_training(
         "warmup_epochs": warmup_epochs,
         "ema_decay": ema_decay,
         "gradient_checkpointing": gradient_checkpointing,
+        "validation_interval": validation_interval,
+        "initial_weights_sha256": initial_weights_sha256,
         "seed": seed,
     }
 
@@ -260,23 +279,31 @@ def run_training(
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         duration = max(time.perf_counter() - epoch_started, 1e-9)
-        raw_l1, raw_psnr = _validate(model, validation_loader, device)
-        ema_l1, ema_psnr = _validate(ema_model, validation_loader, device)
-        if ema_psnr >= raw_psnr:
-            chosen_model, selected_source = ema_model, "ema"
-            validation_l1, validation_psnr = ema_l1, ema_psnr
-        else:
-            chosen_model, selected_source = model, "raw"
-            validation_l1, validation_psnr = raw_l1, raw_psnr
+        should_validate = (epoch % validation_interval == 0) or (epoch == epochs)
+        validation_l1 = None
+        validation_psnr = None
+        selected_source = "not_validated"
+        if should_validate:
+            # EMA-only full validation avoids a second complete CPU pass over
+            # 512 independent scenes. The final epoch is always validated.
+            validation_l1, validation_psnr = _validate(ema_model, validation_loader, device)
+            selected_source = "ema"
+            if validation_psnr > best_validation_psnr:
+                best_validation_psnr = validation_psnr
+                _atomic_torch_save(
+                    {key: value.detach().cpu() for key, value in ema_model.state_dict().items()},
+                    output_dir / "best.pt",
+                )
 
         row = {
             "epoch": epoch,
             "training_mse": squared_total / max(1, samples_seen),
             "training_loss": loss_total / max(1, samples_seen),
-            "raw_validation_l1": raw_l1,
-            "raw_validation_psnr_db": raw_psnr,
-            "ema_validation_l1": ema_l1,
-            "ema_validation_psnr_db": ema_psnr,
+            "validation_performed": should_validate,
+            "raw_validation_l1": None,
+            "raw_validation_psnr_db": None,
+            "ema_validation_l1": validation_l1,
+            "ema_validation_psnr_db": validation_psnr,
             "validation_l1": validation_l1,
             "validation_psnr_db": validation_psnr,
             "selected_weights": selected_source,
@@ -290,12 +317,6 @@ def run_training(
         history.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
 
-        if validation_psnr > best_validation_psnr:
-            best_validation_psnr = validation_psnr
-            _atomic_torch_save(
-                {key: value.detach().cpu() for key, value in chosen_model.state_dict().items()},
-                output_dir / "best.pt",
-            )
         scheduler.step()
         checkpoint = {
             "schema_version": 1,
@@ -344,6 +365,9 @@ def run_training(
         "torch_version": torch.__version__,
         "optimizer": optimizer_name,
         "gradient_checkpointing": gradient_checkpointing,
+        "validation_interval": validation_interval,
+        "initial_weights_sha256": initial_weights_sha256,
+        "warm_started": initial_weights_sha256 is not None,
         "effective_batch_size": batch_size,
         "architecture_config": model_config,
         "training_config": training_config,
@@ -374,6 +398,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=20261220)
     parser.add_argument("--dataset-provenance", required=True)
     parser.add_argument("--resume", type=Path)
+    parser.add_argument("--initialize-from", type=Path, help="Warm-start model weights only; optimizer and schedule are reset.")
+    parser.add_argument("--validation-interval", type=int, default=2)
     parser.add_argument("--no-gradient-checkpointing", action="store_true")
     parser.add_argument("--channels", type=int, default=48)
     parser.add_argument("--depth", type=int, default=4)
@@ -400,6 +426,8 @@ def main() -> None:
             "window_size": args.window_size,
         },
         resume=args.resume,
+        initialize_from=args.initialize_from,
+        validation_interval=args.validation_interval,
     )
     print(json.dumps({key: value for key, value in metrics.items() if key != "history"}, ensure_ascii=False, indent=2))
 
