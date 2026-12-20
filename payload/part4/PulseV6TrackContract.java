@@ -5,17 +5,31 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/** Fixed tensor and release-gate contract for PULSE V6 multi-input ONNX tracks. */
+/** Fixed tensor, benchmark and release-gate contract for PULSE V6 multi-input ONNX tracks. */
 public final class PulseV6TrackContract {
     public enum Track {
-        TEMPORAL_SR("temporal_sr", "pulse.v6.temporal"),
-        RTX_DENOISE("rtx_denoise", "pulse.v6.neural_rtx"),
-        FRAME_GENERATION("frame_generation", "pulse.v6.motion");
+        TEMPORAL_SR("temporal_sr", "pulse.v6.temporal", 1000L),
+        RTX_DENOISE("rtx_denoise", "pulse.v6.neural_rtx", 100L),
+        FRAME_GENERATION("frame_generation", "pulse.v6.motion", 1000L);
 
         public final String id;
         public final String modelId;
-        Track(String id, String modelId) { this.id = id; this.modelId = modelId; }
+        public final long minimumTrainingSourceGroups;
+        Track(String id, String modelId, long minimumTrainingSourceGroups) {
+            this.id = id;
+            this.modelId = modelId;
+            this.minimumTrainingSourceGroups = minimumTrainingSourceGroups;
+        }
     }
+
+    private static final int MIN_TRAINING_EPOCHS = 20;
+    private static final long MIN_TRAINING_SAMPLES = 100_000L;
+    private static final long MIN_TEST_SAMPLES = 100L;
+    private static final long MIN_TEST_SOURCE_GROUPS = 100L;
+    private static final double MIN_TEST_PSNR_DB = 30.0;
+    private static final double MIN_BASELINE_GAIN_DB = 0.05;
+    private static final double MIN_SSIM_GAIN = 0.0;
+    private static final double MAX_P95_LATENCY_MS = 33.333;
 
     private PulseV6TrackContract() { }
 
@@ -89,6 +103,18 @@ public final class PulseV6TrackContract {
         String benchmarkSplit,
         boolean sourceSplitVerified,
         String sourceSplitFingerprint,
+        int trainingEpochs,
+        long trainingSamples,
+        long trainingSourceGroups,
+        long testSamples,
+        long testSourceGroups,
+        double testPsnrDb,
+        double baselineGainDb,
+        double ssimGain,
+        boolean androidDeviceValidated,
+        boolean nativeRendererIntegrated,
+        String testedProvider,
+        double p95LatencyMs,
         List<String> inputNames,
         Map<String, long[]> inputShapes,
         List<String> outputNames,
@@ -104,6 +130,23 @@ public final class PulseV6TrackContract {
             || !sourceSplitVerified
             || sourceSplitFingerprint == null
             || !sourceSplitFingerprint.matches("[a-fA-F0-9]{64}")) return false;
+
+        if (trainingEpochs < MIN_TRAINING_EPOCHS
+            || trainingSamples < MIN_TRAINING_SAMPLES
+            || trainingSourceGroups < track.minimumTrainingSourceGroups
+            || testSamples < MIN_TEST_SAMPLES
+            || testSourceGroups < MIN_TEST_SOURCE_GROUPS) return false;
+
+        if (!Double.isFinite(testPsnrDb) || testPsnrDb < MIN_TEST_PSNR_DB
+            || !Double.isFinite(baselineGainDb) || baselineGainDb < MIN_BASELINE_GAIN_DB
+            || !Double.isFinite(ssimGain) || ssimGain < MIN_SSIM_GAIN) return false;
+
+        boolean supportedProvider = "NNAPI".equals(testedProvider)
+            || "XNNPACK".equals(testedProvider)
+            || "CPU".equals(testedProvider);
+        if (!androidDeviceValidated || !nativeRendererIntegrated || !supportedProvider
+            || !Double.isFinite(p95LatencyMs) || p95LatencyMs <= 0.0
+            || p95LatencyMs > MAX_P95_LATENCY_MS) return false;
 
         List<String> expectedInputs = inputNames(track);
         if (!expectedInputs.equals(inputNames)) return false;
