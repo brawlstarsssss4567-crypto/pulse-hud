@@ -56,3 +56,14 @@ It is not the historical-union run and should not be confused with the primary m
 - Corrected the V5/V6 benchmark report paths in this workflow so the final paired comparison reads the files that the preceding evaluation steps actually produce.
 
 This is a larger-data research experiment, not a claim that V6 is faster or better. It is separate from the primary 40-epoch historical-union run and does not change `main`.
+
+
+## Detail-aware quality diagnostics development
+
+- Branch: `pulse-v6-quality-diagnostics`
+- Commit: `b00b2aea4fb1d7ae5d225c3c2bfa678122a02a74`
+- CI run: <https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50639740407>
+- Added per-scene ground-truth Sobel detail score, edge reconstruction L1, and high-frequency reconstruction L1.
+- Added deterministic low/medium/high detail scene tertiles and paired V5/V6 PSNR/SSIM deltas inside each tier.
+- Added focused CPU unit tests and a lightweight CI workflow. At the latest check, CI was still installing the pinned CPU dependencies; test results were not yet available.
+- This branch changes evaluation/diagnostics only. It does not alter V6 checkpoint weights, training runs, the main branch, or production status.

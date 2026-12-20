@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T14:41:22.863Z",
+  "checked_at_utc": "2026-12-20T14:50:31.007Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -165,5 +165,19 @@
     "current_step": "Rebuild and merge verified historical photos with 4096 new HC512 photos",
     "steps_completed": 9,
     "total_steps": 19
+  },
+  "quality_diagnostics": {
+    "branch": "pulse-v6-quality-diagnostics",
+    "commit": "b00b2aea4fb1d7ae5d225c3c2bfa678122a02a74",
+    "ci_run_id": 50639740407,
+    "ci_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50639740407",
+    "status": "in_progress",
+    "changes": [
+      "Ground-truth Sobel detail score per scene",
+      "Edge reconstruction L1 and high-frequency reconstruction L1",
+      "Deterministic low/medium/high detail scene tertiles",
+      "Paired V5/V6 PSNR and SSIM deltas stratified by detail level"
+    ],
+    "scope": "Evaluation and diagnosis only; no model weights or deployed architecture changes."
   }
 }
