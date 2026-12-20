@@ -92,3 +92,26 @@ The completed 40-epoch V6 source-isolated HC512 control run \`50629517470\` was 
 This is a verified research-quality improvement on the stated HC512 2048/512 split, not production release approval: V6 absolute PSNR remains below 35 dB, and LPIPS, latency/memory comparison and physical Android testing remain outstanding. Run: https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50629517470
 
 The exact split can be reconstructed and evaluated for LPIPS by manually dispatching \`.github/workflows/pulse-v6-lpips-hc512-2048.yml\` after the workflow artifact is available. The process verifies the raw source-manifest hash and canonical dataset-audit hash before computing LPIPS on the same 512 pairs.
+
+
+## Additional completed V6 evidence — HC512 control run
+
+Run: https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50629517470
+
+The completed 40-epoch V6 spatial control model was evaluated on the same 512 independent HC512 scenes as the pinned V5 Astra checkpoint:
+- V5 PSNR 26.301218 dB / SSIM 0.877276.
+- V6 PSNR 26.976028 dB / SSIM 0.889468.
+- Paired improvement: +0.674810 dB PSNR and +0.012192 SSIM.
+
+The completed paired LPIPS evaluation is run 50651556691:
+- V5 AlexNet-LPIPS mean 0.202844.
+- V6 AlexNet-LPIPS mean 0.130321.
+- Difference −0.072522; V6 had lower LPIPS on all 512 deterministic center crops (128×128 LR / 256×256 HR).
+- The LPIPS run verifies the same full-scene pair fingerprint and exact V5/V6 checkpoint SHA-256 values as the PSNR/SSIM comparison.
+
+These results demonstrate a research-quality improvement for this specific 2,048/512 HC512 split. They do not meet the absolute 35 dB PSNR production floor, and the documented LPIPS score is a central-crop metric rather than a full-frame perceptual evaluation.
+
+## Internal Android debug build
+
+Run: https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556660 — successful.
+Artifact: \`PULSE-Black-Hole-5-part-internal-debug-1095\`, ID \`17376741730\`, about 30 MB. Contains ONNX Runtime libraries for arm64-v8a, armeabi-v7a, x86 and x86_64 and the integrated V6 runtime source. It is a debug build and does not include a signed V6 model package; physical device inference, thermal/memory measurement and owner-controlled signing remain release blockers.
