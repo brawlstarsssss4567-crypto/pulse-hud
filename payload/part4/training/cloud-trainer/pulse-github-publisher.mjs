@@ -3,6 +3,7 @@ const MAX_REPORT_BYTES = 256 * 1024;
 const MAX_TRAINING_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_TRAINING_BATCH_BYTES = 48 * 1024 * 1024;
 const MAX_TRAINING_IMAGES = 32;
+const MAX_REF_RETRIES = 4;
 
 export function normalizeGitHubToken(value) {
   if (typeof value !== "string" || !value.trim()) {
@@ -45,40 +46,114 @@ function encodeBase64Utf8(value) {
   return encodeBase64Bytes(new TextEncoder().encode(value));
 }
 
+function makeHeaders(token) {
+  return {
+    Accept: "application/vnd.github+json",
+    Authorization: "Bearer " + token,
+    "X-GitHub-Api-Version": "2022-11-28",
+    "Content-Type": "application/json"
+  };
+}
+
+async function githubRequest({ fetchImpl, token, url, method = "GET", body }) {
+  const response = await fetchImpl(url, {
+    method,
+    headers: makeHeaders(token),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  let result = {};
+  try { result = await response.json(); } catch (_) {}
+  if (!response.ok) {
+    const message = result.message || "";
+    const error = new Error(githubError(response.status, message));
+    error.status = response.status;
+    error.githubMessage = message;
+    throw error;
+  }
+  return result;
+}
+
 function githubError(status, detail = "") {
   const reason = detail ? " Ответ GitHub: " + detail : "";
   if (status === 401) return "GitHub не принял токен: он недействителен или отозван." + reason;
   if (status === 403) return "GitHub запретил запись. Проверь Repository access и Contents: Read and write." + reason;
   if (status === 404) return "Репозиторий или ветка не найдены либо недоступны этому токену." + reason;
-  if (status === 409 || status === 422) return "GitHub отклонил commit. Проверь имя ветки и ограничения репозитория." + reason;
+  if (status === 409 || status === 422) return "Ветка GitHub изменилась во время публикации или защищена правилами. Сайт попробует обновить её состояние." + reason;
   if (status === 429) return "GitHub ограничил частоту запросов. Повтори отправку позже." + reason;
   return "Запрос GitHub завершился с HTTP " + status + "." + reason;
 }
 
-async function putContent({ repository, branch, token, path, message, content, fetchImpl }) {
-  const urlPath = path.split("/").map(encodeURIComponent).join("/");
-  const response = await fetchImpl(API_ROOT + "/repos/" + repository + "/contents/" + urlPath, {
-    method: "PUT",
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: "Bearer " + token,
-      "X-GitHub-Api-Version": "2022-11-28",
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({ message, content, branch })
+function encodedBranchPath(branch) {
+  return branch.split("/").map(encodeURIComponent).join("/");
+}
+
+async function createBlob({ repository, token, content, fetchImpl }) {
+  const result = await githubRequest({
+    fetchImpl, token, method: "POST",
+    url: API_ROOT + "/repos/" + repository + "/git/blobs",
+    body: { content, encoding: "base64" }
   });
-  let result = {};
-  try { result = await response.json(); } catch (_) {}
-  if (!response.ok) throw new Error(githubError(response.status, result.message || ""));
-  if (!result.commit || typeof result.commit.sha !== "string" ||
-      !result.content || typeof result.content.path !== "string") {
-    throw new Error("GitHub не вернул подтверждение commit. Проверь результат в репозитории перед повтором.");
+  if (typeof result.sha !== "string") throw new Error("GitHub не вернул SHA созданного файла.");
+  return result.sha;
+}
+
+async function commitTreeAtomically({ repository, branch, token, entries, message, fetchImpl }) {
+  const refUrl = API_ROOT + "/repos/" + repository + "/git/ref/heads/" + encodedBranchPath(branch);
+  let lastRace = null;
+
+  for (let attempt = 1; attempt <= MAX_REF_RETRIES; attempt++) {
+    const ref = await githubRequest({ fetchImpl, token, url: refUrl });
+    const parentSha = ref.object && ref.object.sha;
+    if (typeof parentSha !== "string") throw new Error("GitHub не вернул текущий commit ветки.");
+
+    const parent = await githubRequest({
+      fetchImpl, token,
+      url: API_ROOT + "/repos/" + repository + "/git/commits/" + parentSha
+    });
+    const baseTree = parent.tree && parent.tree.sha;
+    if (typeof baseTree !== "string") throw new Error("GitHub не вернул дерево текущего commit.");
+
+    const tree = await githubRequest({
+      fetchImpl, token, method: "POST",
+      url: API_ROOT + "/repos/" + repository + "/git/trees",
+      body: {
+        base_tree: baseTree,
+        tree: entries.map(entry => ({
+          path: entry.path,
+          mode: "100644",
+          type: "blob",
+          sha: entry.sha
+        }))
+      }
+    });
+    if (typeof tree.sha !== "string") throw new Error("GitHub не создал дерево файлов.");
+
+    const commit = await githubRequest({
+      fetchImpl, token, method: "POST",
+      url: API_ROOT + "/repos/" + repository + "/git/commits",
+      body: { message, tree: tree.sha, parents: [parentSha] }
+    });
+    if (typeof commit.sha !== "string") throw new Error("GitHub не создал commit.");
+
+    try {
+      await githubRequest({
+        fetchImpl, token, method: "PATCH",
+        url: refUrl,
+        body: { sha: commit.sha, force: false }
+      });
+      return { commitSha: commit.sha, parentSha, attempts: attempt };
+    } catch (error) {
+      if (error.status !== 409 && error.status !== 422) throw error;
+      const latest = await githubRequest({ fetchImpl, token, url: refUrl });
+      const latestSha = latest.object && latest.object.sha;
+      if (typeof latestSha !== "string" || latestSha === parentSha) throw error;
+      lastRace = error;
+      if (attempt === MAX_REF_RETRIES) break;
+    }
   }
-  return {
-    path: result.content.path,
-    commitSha: result.commit.sha,
-    url: result.content.html_url || result.commit.html_url || ""
-  };
+
+  throw new Error("Ветка GitHub продолжает изменяться из-за параллельных commit. Не потеряны уже созданные файлы: они находятся в Git object storage; нажми публикацию ещё раз. " +
+    (lastRace && lastRace.message ? lastRace.message : ""));
 }
 
 function makeUploadRoot(manifest, now) {
@@ -96,6 +171,20 @@ function validateTrainPath(value) {
     throw new TypeError("Небезопасный путь обучающего файла: " + value);
   }
   return parts.join("/");
+}
+
+async function publishEntries({ repository, branch, token, entries, message, fetchImpl, onProgress }) {
+  const blobs = [];
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index];
+    const sha = await createBlob({ repository, token, content: entry.content, fetchImpl });
+    blobs.push({ path: entry.path, sha });
+    if (onProgress) onProgress(index + 1, entries.length, entry.label || entry.path);
+  }
+  const committed = await commitTreeAtomically({
+    repository, branch, token, entries: blobs, message, fetchImpl
+  });
+  return { blobs, commitSha: committed.commitSha, attempts: committed.attempts };
 }
 
 export async function publishTrainingData({
@@ -138,70 +227,62 @@ export async function publishTrainingData({
   }
 
   const root = makeUploadRoot(manifest, now);
-  const completed = [];
-  const totalFiles = samples.length + 2;
-  try {
-    for (let index = 0; index < samples.length; index++) {
-      const item = samples[index];
-      const bytes = new Uint8Array(await item.blob.arrayBuffer());
-      if (bytes.byteLength !== item.blob.size) {
-        throw new Error("Размер изображения изменился во время чтения: " + (item.name || paths[index]));
-      }
-      const result = await putContent({
-        repository, branch, token: cleanToken,
-        path: root + "/" + paths[index],
-        message: "data: publish PULSE training sample " + String(index + 1).padStart(4, "0"),
-        content: encodeBase64Bytes(bytes), fetchImpl
-      });
-      completed.push(result);
-      onProgress(completed.length, totalFiles, item.name || paths[index]);
+  const entries = [];
+  for (let index = 0; index < samples.length; index++) {
+    const item = samples[index];
+    const bytes = new Uint8Array(await item.blob.arrayBuffer());
+    if (bytes.byteLength !== item.blob.size) {
+      throw new Error("Размер изображения изменился во время чтения: " + (item.name || paths[index]));
     }
-
-    const manifestText = JSON.stringify(manifest, null, 2);
-    const manifestBytes = new TextEncoder().encode(manifestText);
-    if (manifestBytes.byteLength > MAX_REPORT_BYTES) {
-      throw new RangeError("Manifest превышает безопасный лимит 256 KiB.");
-    }
-    const manifestResult = await putContent({
-      repository, branch, token: cleanToken,
-      path: root + "/pulse_training_manifest.json",
-      message: "data: publish PULSE training manifest",
-      content: encodeBase64Bytes(manifestBytes), fetchImpl
+    entries.push({
+      path: root + "/" + paths[index],
+      content: encodeBase64Bytes(bytes),
+      label: item.name || paths[index]
     });
-    completed.push(manifestResult);
-    onProgress(completed.length, totalFiles, "pulse_training_manifest.json");
-
-    const attribution = [
-      "PULSE Recursive Learning v4 — train-only dataset sample",
-      "Dataset: " + (manifest.source && manifest.source.repo_id || "unknown"),
-      "Revision: " + (manifest.source && manifest.source.immutable_revision || "unknown"),
-      "License: " + (manifest.source && manifest.source.license || "not specified"),
-      "This is a selected training sample, not a full audited dataset.",
-      "Validation and test data must remain independent."
-    ].join("\n") + "\n";
-    const attributionResult = await putContent({
-      repository, branch, token: cleanToken,
-      path: root + "/ATTRIBUTION.txt",
-      message: "data: publish PULSE dataset attribution",
-      content: encodeBase64Utf8(attribution), fetchImpl
-    });
-    completed.push(attributionResult);
-    onProgress(completed.length, totalFiles, "ATTRIBUTION.txt");
-  } catch (error) {
-    if (completed.length) {
-      throw new Error("GitHub уже сохранил " + completed.length + " файлов; отправка остановилась на ошибке: " + error.message);
-    }
-    throw error;
   }
+
+  const manifestText = JSON.stringify(manifest, null, 2);
+  const manifestBytes = new TextEncoder().encode(manifestText);
+  if (manifestBytes.byteLength > MAX_REPORT_BYTES) {
+    throw new RangeError("Manifest превышает безопасный лимит 256 KiB.");
+  }
+  entries.push({
+    path: root + "/pulse_training_manifest.json",
+    content: encodeBase64Bytes(manifestBytes),
+    label: "pulse_training_manifest.json"
+  });
+
+  const attribution = [
+    "PULSE Recursive Learning v4 — train-only dataset sample",
+    "Dataset: " + (manifest.source && manifest.source.repo_id || "unknown"),
+    "Revision: " + (manifest.source && manifest.source.immutable_revision || "unknown"),
+    "License: " + (manifest.source && manifest.source.license || "not specified"),
+    "This is a selected training sample, not a full audited dataset.",
+    "Validation and test data must remain independent."
+  ].join("\\n") + "\\n";
+  entries.push({
+    path: root + "/ATTRIBUTION.txt",
+    content: encodeBase64Utf8(attribution),
+    label: "ATTRIBUTION.txt"
+  });
+
+  const committed = await publishEntries({
+    repository, branch, token: cleanToken, entries,
+    message: "data: publish PULSE training dataset (" + samples.length + " images)",
+    fetchImpl,
+    onProgress: (done, total, name) => onProgress(done, total + 1, name)
+  });
+  onProgress(entries.length + 1, entries.length + 1, "Один атомарный commit создан в ветке " + branch);
 
   return {
     root,
-    files: completed,
-    count: completed.length,
+    files: entries.map(entry => ({ path: entry.path })),
+    count: entries.length,
     imageCount: samples.length,
     totalBytes,
-    commitSha: completed[completed.length - 1].commitSha,
-    url: completed[completed.length - 1].url
+    commitSha: committed.commitSha,
+    attempts: committed.attempts,
+    url: "https://github.com/" + repository + "/tree/" + branch + "/" + root
   };
 }
 
@@ -241,9 +322,16 @@ export async function publishExperimentReport({
     typeof manifest.samples[0].sha256 === "string" ? manifest.samples[0].sha256.slice(0, 12) : "metadata";
   const stamp = now.toISOString().replace(/[:.]/g, "-");
   const path = "payload/part4/training/web-runs/" + stamp + "-" + firstHash + ".json";
-  return putContent({
-    repository, branch, token: cleanToken, path,
+  const committed = await publishEntries({
+    repository, branch, token: cleanToken,
+    entries: [{ path, content: encodeBase64Utf8(encodedText), label: path }],
     message: "experiment: publish PULSE Recursive Learning data-preparation report",
-    content: encodeBase64Utf8(encodedText), fetchImpl
+    fetchImpl
   });
+  return {
+    path,
+    commitSha: committed.commitSha,
+    attempts: committed.attempts,
+    url: "https://github.com/" + repository + "/blob/" + branch + "/" + path
+  };
 }
