@@ -32,6 +32,8 @@ on:
       - "payload/part4/v6/evaluate_pulse_v6.py"
       - "payload/part4/v6/compare_pulse_v5_v6.py"
       - "payload/part4/v6/prepare_uhd_iqa_dataset.py"
+      - "payload/part4/v6/prepare_lucid_source_split.py"
+      - "payload/part4/v6/test_lucid_source_split.py"
       - "payload/part4/v6/test_*.py"
       - "payload/part4/training/audit_dataset.py"
       - "payload/part4/training/evaluate_astra_spatial.py"
@@ -60,7 +62,7 @@ jobs:
       DATASET_ROOT: /tmp/pulse-v6-uhdiqa-dataset
       ARTIFACT_ROOT: /tmp/pulse-v6-uhdiqa-artifacts
       HF_CACHE_DIR: /tmp/pulse-v6-hf-cache
-      DATA_PROVENANCE: "UHD-IQA Benchmark Database CC0-1.0; 2048 unique original source photos from official train split; 512 unique original source photos from official validation/test splits; prior 136 LUCID validation source IDs excluded; fixed 256x256 training crops and 512x512 validation scenes; source IDs and SHA-256 digests in uhd_iqa_manifest.json."
+      DATA_PROVENANCE: "Phips/lucid-cc0-v2-hc-512 CC0-1.0; 2048 unique original source-photo IDs for training and 512 different source-photo IDs held out for validation; all source IDs from previous V6 training excluded; one 512x512 high-complexity tile per source photo; source IDs and SHA-256 digests in lucid_source_split.json."
     steps:
       - name: Checkout V6 foundation
         uses: actions/checkout@v4
@@ -147,13 +149,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HF_CACHE_DIR" "$ARTIFACT_ROOT"
-          python payload/part4/v6/prepare_uhd_iqa_dataset.py \
+          python payload/part4/v6/prepare_lucid_source_split.py \
             --output "$DATASET_ROOT" \
             --train-images "$TRAIN_IMAGES" \
             --validation-scenes "$VALIDATION_SCENES" \
             --seed 20261220 \
-            --cache-dir "$HF_CACHE_DIR"
-          cp "$DATASET_ROOT/uhd_iqa_manifest.json" "$ARTIFACT_ROOT/uhd_iqa_manifest.json"
+            --cache-dir "$HF_CACHE_DIR" \
+            --previous-manifest /tmp/pulse-v6-previous/pulse-v6-dataset/lucid_ingestion.json \
+            --max-shards 12
+          cp "$DATASET_ROOT/lucid_source_split.json" "$ARTIFACT_ROOT/lucid_source_split.json"
           cp "$DATASET_ROOT/ATTRIBUTION.txt" "$ARTIFACT_ROOT/ATTRIBUTION.txt"
 
       - name: Audit the new corpus and enforce all 2048/512 source-level constraints
@@ -167,29 +171,30 @@ jobs:
           python - "$ARTIFACT_ROOT/dataset_audit_preflight.json" <<'PY'
           import json, pathlib, sys
           audit = json.loads(pathlib.Path(sys.argv[1]).read_text())
-          uhd = audit.get("uhd_iqa", {})
+          lucid = audit.get("lucid_source_split", {})
           required = {
               "train_images": 2048,
               "validation_images": 512,
               "train_source_photos": 2048,
               "validation_source_photos": 512,
               "train_source_overlap": 0,
-              "license": "CC0-1.0",
-              "previous_lucid_validation_scenes_excluded": 136,
+              "license": "cc0-1.0",
           }
           actual = {
               "train_images": audit.get("train_images"),
               "validation_images": audit.get("validation_images"),
-              "train_source_photos": uhd.get("train_source_photos"),
-              "validation_source_photos": uhd.get("validation_source_photos"),
-              "train_source_overlap": uhd.get("train_source_overlap"),
-              "license": uhd.get("license"),
-              "previous_lucid_validation_scenes_excluded": uhd.get("previous_lucid_validation_scenes_excluded"),
+              "train_source_photos": lucid.get("train_source_photos"),
+              "validation_source_photos": lucid.get("validation_source_photos"),
+              "train_source_overlap": lucid.get("train_source_overlap"),
+              "license": lucid.get("license"),
           }
+          excluded = lucid.get("previous_v6_training_source_photos_excluded", 0)
+          if not isinstance(excluded, int) or excluded < 50:
+              raise SystemExit(f"Too few previous V6 source photos were excluded: {excluded}")
           for key, expected in required.items():
               if actual.get(key) != expected:
                   raise SystemExit(f"{key}: expected {expected!r}, got {actual.get(key)!r}")
-          print("Source-level dataset audit passed:", json.dumps(actual, sort_keys=True))
+          print("Source-level dataset audit passed:", json.dumps(actual, sort_keys=True), "previous sources excluded:", excluded)
           PY
 
       - name: Train V6 for 40 epochs on 2048 new photos with batch size 5
