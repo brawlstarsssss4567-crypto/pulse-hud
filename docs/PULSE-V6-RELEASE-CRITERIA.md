@@ -78,3 +78,17 @@ The exporter test performs a small CPU ONNX round-trip as a contract test. It is
 - One deterministic center crop of 128×128 LR / 256×256 HR is measured per source photo. Both V5 and V6 receive the same crop; the report records the full original HR/LR pair fingerprint, ordered scene names, checkpoint SHA-256 values, metric package/network and crop policy.
 - LPIPS is a separate metric. The report must use the same 512 scenes and checkpoint hashes as the PSNR/SSIM comparison. A missing LPIPS report blocks V6 Android manifest export.
 - The LPIPS CI contract tests do not download pretrained metric weights. The manual evaluation workflow downloads/uses the optional AlexNet LPIPS weights on a free CPU runner.
+
+
+## First completed V6 versus V5 spatial result (research-only)
+
+The completed 40-epoch V6 source-isolated HC512 control run \`50629517470\` was evaluated against the pinned V5 Astra checkpoint on the same 512 paired scenes (pair fingerprint \`ff10a92da8aa80ce17553fd835d563e8bf4abe9c9bb13118003de3883a2607b6\`):
+
+- V5: 26.301218 dB PSNR, 0.877276 SSIM.
+- V6: 26.976028 dB PSNR, 0.889468 SSIM.
+- Paired delta: **+0.674810 dB PSNR**, **+0.012192 SSIM**.
+- V6 scored higher PSNR on 507 of the 512 scenes.
+
+This is a verified research-quality improvement on the stated HC512 2048/512 split, not production release approval: V6 absolute PSNR remains below 35 dB, and LPIPS, latency/memory comparison and physical Android testing remain outstanding. Run: https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50629517470
+
+The exact split can be reconstructed and evaluated for LPIPS by manually dispatching \`.github/workflows/pulse-v6-lpips-hc512-2048.yml\` after the workflow artifact is available. The process verifies the raw source-manifest hash and canonical dataset-audit hash before computing LPIPS on the same 512 pairs.
