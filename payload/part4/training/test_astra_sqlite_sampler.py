@@ -41,7 +41,7 @@ class AstraSQLiteSamplerTests(unittest.TestCase):
             self.assertTrue(torch.all(counts[:12] >= 1))
             self.assertEqual(int((counts - 1).sum()), 3)
             replayed = set(torch.nonzero(counts > 1, as_tuple=False).flatten().tolist())
-            self.assertTrue(replayed.issubset({4, 5, 6, 7}))
+            self.assertTrue(replayed.issubset({6, 7}))
             sampler.close()
 
     def test_store_persists_and_checkpoint_state_is_validated(self):
