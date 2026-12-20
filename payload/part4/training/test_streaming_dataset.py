@@ -58,9 +58,9 @@ class StreamingDatasetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             sidecar = self._corpus(root)
-            Image.open(root / "train" / "a.png").save(root / "train" / "duplicate.jpg")
+            Image.open(root / "train" / "a.png").save(root / "train" / "duplicate.bmp")
             records = sidecar.read_text(encoding="utf-8")
-            extra = {"split": "train", "path": "duplicate.jpg", "source_id": "photo-a", "source_url": "https://example.org/a", "license": "CC0-1.0"}
+            extra = {"split": "train", "path": "duplicate.bmp", "source_id": "photo-a", "source_url": "https://example.org/a", "license": "CC0-1.0"}
             sidecar.write_text(records + json.dumps(extra) + "\n", encoding="utf-8")
             report = build_index(root, root / "index.sqlite", sidecar)
             self.assertEqual(report["train_images"], 2)
