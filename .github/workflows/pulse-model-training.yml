@@ -29,12 +29,17 @@ on:
       epochs:
         description: CPU smoke epochs (default 5, maximum 10); full_gpu is set to 20 or the configured target
         required: true
-        default: "1"
+        default: "5"
         type: string
       batch_size:
         description: CPU smoke batch size; full_gpu is fixed to 32
         required: true
         default: "1"
+        type: string
+      resume_run_id:
+        description: Previous successful CPU run ID whose Astra V5 checkpoint should be continued
+        required: false
+        default: ""
         type: string
   workflow_call:
     inputs:
@@ -58,11 +63,15 @@ on:
         type: string
       epochs:
         required: false
-        default: "1"
+        default: "5"
         type: string
       batch_size:
         required: false
         default: "1"
+        type: string
+      resume_run_id:
+        required: false
+        default: ""
         type: string
   push:
     branches: [pulse-black-hole-foundation]
@@ -108,6 +117,7 @@ on:
       - ".github/workflows/pulse-model-training.yml"
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -129,6 +139,7 @@ jobs:
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
       MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '256' }}
       EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || '5' }}
+      RESUME_RUN_ID: ${{ inputs.resume_run_id || '' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '1' }}
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '0' }}
       HF_CACHE_DIR: /tmp/pulse-lucid-hf-cache
@@ -367,6 +378,16 @@ jobs:
               --cache-dir "$HF_CACHE_DIR"
           fi
 
+      - name: Restore Astra V5 checkpoint from previous CPU run
+        if: env.PROFILE == 'cpu_smoke' && inputs.resume_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-graphics-x2-${{ inputs.resume_run_id }}
+          path: /tmp/pulse-astra-resume
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.resume_run_id }}
+
       - name: Train PULSE x2
         shell: bash
         run: |
@@ -405,6 +426,15 @@ jobs:
           set -euo pipefail
           ASTRA_OUTPUT="$MODEL_ARTIFACTS/astra-v5-spatial"
           DATA_PROVENANCE="Phips/lucid-cc0-v2 CC0-1.0 base tiles plus optional Phips/lucid-cc0-v2-hc-512/Phips/lucid-cc0-v2-hc supplemental CC0-1.0 tiles; Phips/lucid-val-512 CC0-1.0 held-out scenes; immutable revisions and shard provenance recorded."
+          ASTRA_RESUME_ARGS=()
+          if [ -n "${RESUME_RUN_ID:-}" ]; then
+            ASTRA_RESUME_CHECKPOINT="/tmp/pulse-astra-resume/astra-v5-spatial/last_training_state.pt"
+            test -s "$ASTRA_RESUME_CHECKPOINT" || {
+              echo "::error::Previous run artifact does not contain the Astra V5 resume checkpoint."
+              exit 1
+            }
+            ASTRA_RESUME_ARGS+=(--resume "$ASTRA_RESUME_CHECKPOINT" --extend-schedule)
+          fi
           python payload/part4/training/train_astra_spatial.py \
             --data "$DATASET_ROOT" \
             --output "$ASTRA_OUTPUT" \
@@ -416,7 +446,8 @@ jobs:
             --no-gradient-checkpointing \
             --max-train-images "$MAX_TRAIN_IMAGES" \
             --max-validation-images 0 \
-            --dataset-provenance "$DATA_PROVENANCE"
+            --dataset-provenance "$DATA_PROVENANCE" \
+            "${ASTRA_RESUME_ARGS[@]}"
           python payload/part4/training/evaluate_astra_spatial.py \
             --checkpoint "$ASTRA_OUTPUT/best.pt" \
             --training-metrics "$ASTRA_OUTPUT/training_metrics.json" \
