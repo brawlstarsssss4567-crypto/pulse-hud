@@ -69,3 +69,12 @@ For Hugging Face intake both the UI and publisher enforce the dataset-card licen
 - Compact/mobile mode limits Hugging Face commits to eight images and scans one TAR shard at a time; it does not block the rest of the site.
 - Hugging Face intake scans up to three TAR shards in parallel while respecting the selected image count and 12 MiB intake batch cap.
 - The page preconnects to the Hub, GitHub API and CDN to reduce connection setup delay. Tokens remain in tab memory.
+
+
+## Control Center 2.0 dashboard
+
+The Cloud Trainer page includes a system overview with on-demand GitHub and Hugging Face API diagnostics, adaptive browser/network status, publication counters, a last-commit link and a bounded activity log. API diagnostics are read-only: they verify that the repository branch and dataset metadata can be read; they do not create test commits or prove write permission. Actual GitHub write access is confirmed only when a real batch is published.
+
+Publication counters are stored locally in the current browser under a dedicated dashboard key. Only aggregate counts, byte totals, a commit SHA, a safe GitHub tree URL and a timestamp are stored. GitHub and Hugging Face tokens remain in page memory only and are never included in the dashboard record. The activity log lives in the current tab and is not uploaded.
+
+Mobile and compact browsers remain supported with reduced batch limits; whole-folder selection is desktop-only. This is a data intake and delivery tool, not a neural training runtime: no PSNR, SSIM, model-quality or FPS improvement is inferred from successful image publication.

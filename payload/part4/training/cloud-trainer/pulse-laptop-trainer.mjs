@@ -344,6 +344,13 @@ async function publish() {
     link.textContent = "Открыть папку набора в GitHub ↗";
     box.append(strong, details, link);
     box.classList.remove("hidden");
+    const sourceKinds = new Set(state.files.map(item => item.source && item.source.provider || "local"));
+    const sourceLabel = sourceKinds.size === 1 && sourceKinds.has("huggingface") ? "Hugging Face" :
+      sourceKinds.size > 1 ? "Смешанный набор" : "Локальные файлы";
+    window.dispatchEvent(new CustomEvent("pulse:batch-published", { detail: {
+      imageCount: result.imageCount, totalBytes: result.totalBytes,
+      commitSha: result.commitSha, url: result.url, source: sourceLabel
+    }}));
     clearFiles();
     return { success: true, imageCount: result.imageCount, commitSha: result.commitSha, url: result.url };
   } catch (error) {

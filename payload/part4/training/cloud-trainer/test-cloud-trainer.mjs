@@ -121,6 +121,7 @@ test("Laptop Trainer offers both Hugging Face auto-intake and explicit local fil
   const hf = await readFile(new URL("./pulse-huggingface-intake.mjs", import.meta.url), "utf8");
   const loader = await readFile(new URL("./pulse-webdataset-loader.mjs", import.meta.url), "utf8");
   const publisher = await readFile(new URL("./pulse-laptop-github-publisher.mjs", import.meta.url), "utf8");
+  const dashboard = await readFile(new URL("./pulse-cloud-dashboard.mjs", import.meta.url), "utf8");
   assert.match(html, /PULSE Cloud Trainer/);
   assert.match(html, /id="deviceNotice"/);
   assert.doesNotMatch(html, /id="deviceBlocked"/);
@@ -129,6 +130,13 @@ test("Laptop Trainer offers both Hugging Face auto-intake and explicit local fil
   assert.match(html, /id="folderInput"/);
   assert.match(html, /id="hfDatasetId"/);
   assert.match(html, /id="hfStartBtn"/);
+  assert.ok(html.includes('id="healthCheckBtn"'));
+  assert.ok(html.includes('id="activityFeed"'));
+  assert.ok(html.includes('pulse-cloud-dashboard.mjs'));
+  assert.ok(dashboard.includes('pulse:batch-published'));
+  assert.ok(dashboard.includes('https://api.github.com/'));
+  assert.ok(dashboard.includes('https://huggingface.co/api/datasets/'));
+  assert.ok(dashboard.includes('localStorage'));
   assert.match(html, /Запустить автоматический сбор и отправку/);
   assert.doesNotMatch(html, /id="hfConnectBtn"|id="hfAutoLoadBtn"/);
   assert.match(html, /https:\/\/cdn\.jsdelivr\.net/);
