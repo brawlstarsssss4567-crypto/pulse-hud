@@ -499,6 +499,7 @@ def audit_lucid_historical_union_manifest(
 
     return {
         "dataset_id": payload["dataset_id"],
+        "license": "cc0-1.0",
         "historical_source_photos": historical_count,
         "new_source_photos": new_count,
         "train_source_photos": len(train_ids),
