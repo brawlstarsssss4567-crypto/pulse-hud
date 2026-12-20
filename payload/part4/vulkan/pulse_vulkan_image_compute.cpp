@@ -487,8 +487,8 @@ bool pulseRunImageTransformComputeSmokeTest(
             resources.device, &queryPoolInfo, nullptr, &resources.timestampQueryPool);
         if (queryPoolStatus == VK_SUCCESS
             && resources.timestampQueryPool != VK_NULL_HANDLE) {
-            result->gpuTimestampStatus = "pending";
-            result->gpuTimestampReason = "GPU_TIMESTAMP_QUERY_POOL_CREATED";
+            result->gpuTimestampStatus = "not_available";
+            result->gpuTimestampReason = "GPU_TIMESTAMP_QUERY_POOL_READY_BUT_NOT_SUBMITTED";
         } else {
             result->gpuTimestampStatus = "failed";
             result->gpuTimestampReason = "VK_CREATE_TIMESTAMP_QUERY_POOL_FAILED";
@@ -844,9 +844,17 @@ bool pulseRunImageTransformComputeSmokeTest(
     const auto submitStart = std::chrono::steady_clock::now();
     status = functions.queueSubmit(queue, 1, &submitInfo, resources.fence);
     if (status != VK_SUCCESS) {
+        if (resources.timestampQueryPool != VK_NULL_HANDLE) {
+            result->gpuTimestampStatus = "failed";
+            result->gpuTimestampReason = "VK_TIMESTAMP_QUEUE_SUBMIT_FAILED";
+        }
         result->status = "failed";
         result->reason = "VK_IMAGE_QUEUE_SUBMIT_FAILED";
         return false;
+    }
+    if (resources.timestampQueryPool != VK_NULL_HANDLE) {
+        result->gpuTimestampStatus = "pending";
+        result->gpuTimestampReason = "GPU_TIMESTAMP_QUERY_AWAITING_FENCE";
     }
     status = functions.waitForFences(
         resources.device, 1, &resources.fence, VK_TRUE, 1000000000ULL);
@@ -855,6 +863,10 @@ bool pulseRunImageTransformComputeSmokeTest(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             submitEnd - submitStart).count());
     if (status != VK_SUCCESS) {
+        if (resources.timestampQueryPool != VK_NULL_HANDLE) {
+            result->gpuTimestampStatus = "failed";
+            result->gpuTimestampReason = "GPU_TIMESTAMP_FENCE_DID_NOT_COMPLETE";
+        }
         resources.keepAliveUntilProcessExit = true;
         *quarantineNativeContext = true;
         result->status = "failed";
