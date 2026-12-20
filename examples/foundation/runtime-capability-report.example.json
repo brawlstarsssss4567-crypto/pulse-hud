@@ -1,0 +1,78 @@
+{
+  "exampleOnly": true,
+  "schemaVersion": "1.0",
+  "reportId": "illustrative-android-runtime",
+  "capturedAt": "2026-12-20T00:00:00Z",
+  "platform": {
+    "os": "android",
+    "apiLevel": 35,
+    "abi": "arm64-v8a",
+    "deviceClass": "reference_fixture"
+  },
+  "runtime": {
+    "sdkAbiVersion": 1,
+    "rendererIntegration": "not_integrated",
+    "inferenceRuntime": {
+      "name": "onnxruntime",
+      "status": "provider_discovery_complete",
+      "version": "example-only"
+    }
+  },
+  "providers": [
+    {
+      "name": "CPU",
+      "detected": true,
+      "sessionSmokeTested": false,
+      "source": "REFERENCE_FIXTURE",
+      "acceleratorGuarantee": "not_claimed",
+      "precisions": [
+        "fp32"
+      ],
+      "limitations": [
+        "Illustrative fixture only; no inference session was executed."
+      ]
+    },
+    {
+      "name": "NNAPI",
+      "detected": false,
+      "sessionSmokeTested": false,
+      "source": "REFERENCE_FIXTURE",
+      "acceleratorGuarantee": "unknown",
+      "precisions": [],
+      "limitations": [
+        "Provider availability was not established in this fixture."
+      ]
+    }
+  ],
+  "graphics": {
+    "vulkan": {
+      "featureDeclaration": false,
+      "probeStatus": "not_run",
+      "apiVersion": null,
+      "computeQueueVerified": false
+    },
+    "rayTracing": {
+      "status": "not_probed",
+      "bufferDeviceAddress": false,
+      "accelerationStructure": false,
+      "rayQuery": false
+    }
+  },
+  "telemetry": {
+    "gpuUtilization": {
+      "status": "not_probed"
+    },
+    "gpuTemperature": {
+      "status": "unavailable"
+    },
+    "gpuMemory": {
+      "status": "driver_managed"
+    }
+  },
+  "privacy": {
+    "framePixelsUploaded": false,
+    "uploadConsentRecorded": false,
+    "deviceIdentifiersCollected": false,
+    "rawFrameRetention": "none"
+  }
+}
