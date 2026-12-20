@@ -66,7 +66,8 @@ bool submitEmptyCommandBuffer(
     VkPhysicalDevice physicalDevice,
     uint32_t queueFamilyIndex,
     PFN_vkGetInstanceProcAddr getProcAddress,
-    std::string* failureReason
+    std::string* failureReason,
+    bool* quarantineNativeContext
 ) {
     auto createDevice = reinterpret_cast<PFN_vkCreateDevice>(
         getProcAddress(instance, "vkCreateDevice"));
@@ -121,13 +122,18 @@ bool submitEmptyCommandBuffer(
     auto waitForFences = reinterpret_cast<PFN_vkWaitForFences>(
         getDeviceProcAddr(device, "vkWaitForFences"));
 
-    if (destroyDevice == nullptr || getDeviceQueue == nullptr || createCommandPool == nullptr
+    if (destroyDevice == nullptr) {
+        *failureReason = "VK_DESTROY_DEVICE_ENTRY_POINT_MISSING_CONTEXT_QUARANTINED";
+        *quarantineNativeContext = true;
+        return false;
+    }
+    if (getDeviceQueue == nullptr || createCommandPool == nullptr
         || destroyCommandPool == nullptr || allocateCommandBuffers == nullptr
         || beginCommandBuffer == nullptr || endCommandBuffer == nullptr
         || createFence == nullptr || destroyFence == nullptr || queueSubmit == nullptr
         || waitForFences == nullptr) {
         *failureReason = "VULKAN_DEVICE_COMMAND_ENTRY_POINT_MISSING";
-        if (destroyDevice != nullptr) destroyDevice(device, nullptr);
+        destroyDevice(device, nullptr);
         return false;
     }
 
@@ -212,16 +218,22 @@ bool submitEmptyCommandBuffer(
 
     // One-second hard ceiling: capability probing must never wait indefinitely.
     operationResult = waitForFences(device, 1, &fence, VK_TRUE, 1000000000ULL);
-    const bool completed = operationResult == VK_SUCCESS;
-    *failureReason = completed
-        ? "EMPTY_COMMAND_BUFFER_SUBMITTED_AND_FENCE_SIGNALED"
-        : (operationResult == VK_TIMEOUT ? "VK_COMMAND_SUBMISSION_TIMEOUT" : "VK_FENCE_WAIT_FAILED");
+    if (operationResult != VK_SUCCESS) {
+        // A submitted command buffer may still reference its pool/device. Do not
+        // destroy in-flight Vulkan objects after a timeout or device error.
+        // Quarantine this one probe context until process exit instead.
+        *quarantineNativeContext = true;
+        *failureReason = operationResult == VK_TIMEOUT
+            ? "VK_COMMAND_SUBMISSION_TIMEOUT_CONTEXT_QUARANTINED"
+            : "VK_FENCE_WAIT_FAILED_CONTEXT_QUARANTINED";
+        return false;
+    }
 
+    *failureReason = "EMPTY_COMMAND_BUFFER_SUBMITTED_AND_FENCE_SIGNALED";
     destroyFence(device, fence, nullptr);
     destroyCommandPool(device, commandPool, nullptr);
-    // Device destruction releases its queue after the submission has completed.
     destroyDevice(device, nullptr);
-    return completed;
+    return true;
 }
 
 }  // namespace
@@ -229,6 +241,7 @@ bool submitEmptyCommandBuffer(
 extern "C" JNIEXPORT jstring JNICALL
 Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
     ProbeResult result;
+    bool quarantineNativeContext = false;
     void* library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     if (library == nullptr) {
         result.status = "unsupported";
@@ -395,7 +408,7 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
         std::string submissionReason;
         result.commandSubmissionVerified = submitEmptyCommandBuffer(
             instance, selectedComputeDevice, selectedQueueFamilyIndex,
-            getProcAddress, &submissionReason);
+            getProcAddress, &submissionReason, &quarantineNativeContext);
         result.reason = submissionReason;
         if (result.commandSubmissionVerified) {
             result.status = "command_submitted";
@@ -466,8 +479,10 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
         result.reason = "NO_COMPUTE_QUEUE_FAMILY_FOUND";
     }
 
-    if (destroyInstance != nullptr) destroyInstance(instance, nullptr);
+    if (!quarantineNativeContext) {
+        if (destroyInstance != nullptr) destroyInstance(instance, nullptr);
+        dlclose(library);
+    }
     const std::string json = toJson(result);
-    dlclose(library);
     return env->NewStringUTF(json.c_str());
 }
