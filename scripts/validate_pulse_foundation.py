@@ -86,14 +86,26 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
         )
 
     vulkan = report["graphics"]["vulkan"]
+    command_submission_verified = vulkan["commandSubmissionVerified"]
+    if command_submission_verified and vulkan["probeStatus"] != "command_submitted":
+        raise RuntimeError("Command submission evidence requires the command_submitted probe state")
+    if vulkan["probeStatus"] == "command_submitted" and not command_submission_verified:
+        raise RuntimeError("The command_submitted probe state requires a completed fence-backed submission")
+    if command_submission_verified and not vulkan["computeQueueVerified"]:
+        raise RuntimeError("A command submission cannot be verified without a compute-capable queue")
+
     vulkan_provider_entries = [
         provider for provider in providers if provider["name"] == "VULKAN_COMPUTE"
     ]
     if vulkan_provider_entries and not vulkan["computeQueueVerified"]:
         raise RuntimeError("Vulkan compute provider cannot be detected without a verified compute queue family")
     for provider in vulkan_provider_entries:
-        if provider["source"] != "VULKAN_PHYSICAL_DEVICE_QUERY" or provider["sessionSmokeTested"]:
-            raise RuntimeError("Vulkan queue discovery must not be presented as a provider session smoke test")
+        expected_source = (
+            "VULKAN_COMMAND_SUBMISSION"
+            if command_submission_verified else "VULKAN_PHYSICAL_DEVICE_QUERY"
+        )
+        if provider["source"] != expected_source or provider["sessionSmokeTested"]:
+            raise RuntimeError("Vulkan capability evidence must match the strongest completed probe and is not an inference session test")
     if vulkan["computeQueueVerified"] and vulkan["probeStatus"] not in {
         "compute_queue_verified", "command_submitted"
     }:
@@ -250,6 +262,25 @@ def main() -> int:
     else:
         raise RuntimeError("Negative runtime fixture was unexpectedly accepted: Vulkan provider without a compute queue")
 
+    bad_submission_claim = copy.deepcopy(runtime_report)
+    bad_submission_claim["graphics"]["vulkan"]["probeStatus"] = "command_submitted"
+    bad_submission_claim["graphics"]["vulkan"]["computeQueueVerified"] = True
+    try:
+        validate_runtime_capability_report(bad_submission_claim)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: command_submitted without fence evidence")
+
+    bad_submission_flag = copy.deepcopy(runtime_report)
+    bad_submission_flag["graphics"]["vulkan"]["commandSubmissionVerified"] = True
+    try:
+        validate_runtime_capability_report(bad_submission_flag)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: command submission without command_submitted state")
+
     bad_queue_claim = copy.deepcopy(runtime_report)
     bad_queue_claim["graphics"]["vulkan"]["probeStatus"] = "physical_device_queried"
     bad_queue_claim["graphics"]["vulkan"]["computeQueueVerified"] = True
@@ -285,7 +316,7 @@ def main() -> int:
 
     print(
         f"PULSE foundation contract validation passed: "
-        f"{len(validators)} schemas, {len(BINDINGS)} examples, 12 rejection tests."
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 14 rejection tests."
     )
     return 0
 
