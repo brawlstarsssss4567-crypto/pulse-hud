@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from db_metrics import analyze_psnr_gain
+
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
@@ -220,6 +222,9 @@ def evaluate(
 
     if total_pixels == 0:
         raise RuntimeError("No images were evaluated.")
+    pulse_global_psnr_db = psnr_from_mse(pulse_total_mse / total_pixels)
+    bicubic_global_psnr_db = psnr_from_mse(bicubic_total_mse / total_pixels)
+    db_gain_analysis = analyze_psnr_gain(pulse_global_psnr_db, bicubic_global_psnr_db)
     report = {
         "schema_version": 1,
         "model": "PULSEReconstructionNet-x2",
@@ -231,8 +236,9 @@ def evaluate(
         "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
         "tile_size": 64,
         "images_evaluated": len(per_image),
-        "pulse_global_psnr_db": psnr_from_mse(pulse_total_mse / total_pixels),
-        "bicubic_global_psnr_db": psnr_from_mse(bicubic_total_mse / total_pixels),
+        "pulse_global_psnr_db": pulse_global_psnr_db,
+        "bicubic_global_psnr_db": bicubic_global_psnr_db,
+        "db_gain_analysis": db_gain_analysis,
         "pulse_mean_image_psnr_db": sum(x["pulse_psnr_db"] for x in per_image) / len(per_image),
         "bicubic_mean_image_psnr_db": sum(x["bicubic_psnr_db"] for x in per_image) / len(per_image),
         "mean_image_gain_db": sum(x["gain_db"] for x in per_image) / len(per_image),
