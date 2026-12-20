@@ -15,6 +15,7 @@ struct ProbeResult {
     std::string apiVersion;
     uint32_t deviceCount = 0;
     bool computeQueueVerified = false;
+    bool commandSubmissionVerified = false;
     std::string rayStatus = "not_probed";
     bool bufferDeviceAddress = false;
     bool accelerationStructure = false;
@@ -39,6 +40,7 @@ std::string toJson(const ProbeResult& result) {
     else out << "\"" << result.apiVersion << "\"";
     out << ",\"deviceCount\":" << result.deviceCount
         << ",\"computeQueueVerified\":" << (result.computeQueueVerified ? "true" : "false")
+        << ",\"commandSubmissionVerified\":" << (result.commandSubmissionVerified ? "true" : "false")
         << ",\"rayTracing\":{"
         << "\"status\":\"" << result.rayStatus << "\","
         << "\"bufferDeviceAddress\":" << (result.bufferDeviceAddress ? "true" : "false") << ","
@@ -57,6 +59,169 @@ bool hasExtension(const std::vector<VkExtensionProperties>& extensions, const ch
 
 uint32_t minVersion(uint32_t left, uint32_t right) {
     return left < right ? left : right;
+}
+
+bool submitEmptyCommandBuffer(
+    VkInstance instance,
+    VkPhysicalDevice physicalDevice,
+    uint32_t queueFamilyIndex,
+    PFN_vkGetInstanceProcAddr getProcAddress,
+    std::string* failureReason
+) {
+    auto createDevice = reinterpret_cast<PFN_vkCreateDevice>(
+        getProcAddress(instance, "vkCreateDevice"));
+    auto getDeviceProcAddr = reinterpret_cast<PFN_vkGetDeviceProcAddr>(
+        getProcAddress(instance, "vkGetDeviceProcAddr"));
+    if (createDevice == nullptr || getDeviceProcAddr == nullptr) {
+        *failureReason = "LOGICAL_DEVICE_ENTRY_POINT_MISSING";
+        return false;
+    }
+
+    const float queuePriority = 1.0f;
+    VkDeviceQueueCreateInfo queueInfo{};
+    queueInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+    queueInfo.queueFamilyIndex = queueFamilyIndex;
+    queueInfo.queueCount = 1;
+    queueInfo.pQueuePriorities = &queuePriority;
+
+    VkPhysicalDeviceFeatures enabledFeatures{};
+    VkDeviceCreateInfo deviceInfo{};
+    deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    deviceInfo.queueCreateInfoCount = 1;
+    deviceInfo.pQueueCreateInfos = &queueInfo;
+    deviceInfo.pEnabledFeatures = &enabledFeatures;
+
+    VkDevice device = VK_NULL_HANDLE;
+    const VkResult deviceResult = createDevice(physicalDevice, &deviceInfo, nullptr, &device);
+    if (deviceResult != VK_SUCCESS || device == VK_NULL_HANDLE) {
+        *failureReason = "VK_CREATE_DEVICE_FAILED";
+        return false;
+    }
+
+    auto destroyDevice = reinterpret_cast<PFN_vkDestroyDevice>(
+        getDeviceProcAddr(device, "vkDestroyDevice"));
+    auto getDeviceQueue = reinterpret_cast<PFN_vkGetDeviceQueue>(
+        getDeviceProcAddr(device, "vkGetDeviceQueue"));
+    auto createCommandPool = reinterpret_cast<PFN_vkCreateCommandPool>(
+        getDeviceProcAddr(device, "vkCreateCommandPool"));
+    auto destroyCommandPool = reinterpret_cast<PFN_vkDestroyCommandPool>(
+        getDeviceProcAddr(device, "vkDestroyCommandPool"));
+    auto allocateCommandBuffers = reinterpret_cast<PFN_vkAllocateCommandBuffers>(
+        getDeviceProcAddr(device, "vkAllocateCommandBuffers"));
+    auto beginCommandBuffer = reinterpret_cast<PFN_vkBeginCommandBuffer>(
+        getDeviceProcAddr(device, "vkBeginCommandBuffer"));
+    auto endCommandBuffer = reinterpret_cast<PFN_vkEndCommandBuffer>(
+        getDeviceProcAddr(device, "vkEndCommandBuffer"));
+    auto createFence = reinterpret_cast<PFN_vkCreateFence>(
+        getDeviceProcAddr(device, "vkCreateFence"));
+    auto destroyFence = reinterpret_cast<PFN_vkDestroyFence>(
+        getDeviceProcAddr(device, "vkDestroyFence"));
+    auto queueSubmit = reinterpret_cast<PFN_vkQueueSubmit>(
+        getDeviceProcAddr(device, "vkQueueSubmit"));
+    auto waitForFences = reinterpret_cast<PFN_vkWaitForFences>(
+        getDeviceProcAddr(device, "vkWaitForFences"));
+
+    if (destroyDevice == nullptr || getDeviceQueue == nullptr || createCommandPool == nullptr
+        || destroyCommandPool == nullptr || allocateCommandBuffers == nullptr
+        || beginCommandBuffer == nullptr || endCommandBuffer == nullptr
+        || createFence == nullptr || destroyFence == nullptr || queueSubmit == nullptr
+        || waitForFences == nullptr) {
+        *failureReason = "VULKAN_DEVICE_COMMAND_ENTRY_POINT_MISSING";
+        if (destroyDevice != nullptr) destroyDevice(device, nullptr);
+        return false;
+    }
+
+    VkQueue queue = VK_NULL_HANDLE;
+    getDeviceQueue(device, queueFamilyIndex, 0, &queue);
+    if (queue == VK_NULL_HANDLE) {
+        *failureReason = "VK_GET_DEVICE_QUEUE_RETURNED_NULL";
+        destroyDevice(device, nullptr);
+        return false;
+    }
+
+    VkCommandPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+    poolInfo.queueFamilyIndex = queueFamilyIndex;
+
+    VkCommandPool commandPool = VK_NULL_HANDLE;
+    VkResult operationResult = createCommandPool(device, &poolInfo, nullptr, &commandPool);
+    if (operationResult != VK_SUCCESS || commandPool == VK_NULL_HANDLE) {
+        *failureReason = "VK_CREATE_COMMAND_POOL_FAILED";
+        destroyDevice(device, nullptr);
+        return false;
+    }
+
+    VkCommandBufferAllocateInfo allocateInfo{};
+    allocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    allocateInfo.commandPool = commandPool;
+    allocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    allocateInfo.commandBufferCount = 1;
+
+    VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
+    operationResult = allocateCommandBuffers(device, &allocateInfo, &commandBuffer);
+    if (operationResult != VK_SUCCESS || commandBuffer == VK_NULL_HANDLE) {
+        *failureReason = "VK_ALLOCATE_COMMAND_BUFFER_FAILED";
+        destroyCommandPool(device, commandPool, nullptr);
+        destroyDevice(device, nullptr);
+        return false;
+    }
+
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    operationResult = beginCommandBuffer(commandBuffer, &beginInfo);
+    if (operationResult != VK_SUCCESS) {
+        *failureReason = "VK_BEGIN_COMMAND_BUFFER_FAILED";
+        destroyCommandPool(device, commandPool, nullptr);
+        destroyDevice(device, nullptr);
+        return false;
+    }
+
+    operationResult = endCommandBuffer(commandBuffer);
+    if (operationResult != VK_SUCCESS) {
+        *failureReason = "VK_END_COMMAND_BUFFER_FAILED";
+        destroyCommandPool(device, commandPool, nullptr);
+        destroyDevice(device, nullptr);
+        return false;
+    }
+
+    VkFenceCreateInfo fenceInfo{};
+    fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    VkFence fence = VK_NULL_HANDLE;
+    operationResult = createFence(device, &fenceInfo, nullptr, &fence);
+    if (operationResult != VK_SUCCESS || fence == VK_NULL_HANDLE) {
+        *failureReason = "VK_CREATE_FENCE_FAILED";
+        destroyCommandPool(device, commandPool, nullptr);
+        destroyDevice(device, nullptr);
+        return false;
+    }
+
+    VkSubmitInfo submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &commandBuffer;
+    operationResult = queueSubmit(queue, 1, &submitInfo, fence);
+    if (operationResult != VK_SUCCESS) {
+        *failureReason = "VK_QUEUE_SUBMIT_FAILED";
+        destroyFence(device, fence, nullptr);
+        destroyCommandPool(device, commandPool, nullptr);
+        destroyDevice(device, nullptr);
+        return false;
+    }
+
+    // One-second hard ceiling: capability probing must never wait indefinitely.
+    operationResult = waitForFences(device, 1, &fence, VK_TRUE, 1000000000ULL);
+    const bool completed = operationResult == VK_SUCCESS;
+    *failureReason = completed
+        ? "EMPTY_COMMAND_BUFFER_SUBMITTED_AND_FENCE_SIGNALED"
+        : (operationResult == VK_TIMEOUT ? "VK_COMMAND_SUBMISSION_TIMEOUT" : "VK_FENCE_WAIT_FAILED");
+
+    destroyFence(device, fence, nullptr);
+    destroyCommandPool(device, commandPool, nullptr);
+    // Device destruction releases its queue after the submission has completed.
+    destroyDevice(device, nullptr);
+    return completed;
 }
 
 }  // namespace
@@ -184,6 +349,7 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
     result.rayStatus = "unavailable";
 
     VkPhysicalDevice selectedComputeDevice = VK_NULL_HANDLE;
+    uint32_t selectedQueueFamilyIndex = UINT32_MAX;
     uint32_t selectedDeviceVersion = 0;
     uint32_t highestEnumeratedVersion = VK_API_VERSION_1_0;
 
@@ -202,17 +368,20 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
 
         std::vector<VkQueueFamilyProperties> queues(queueCount);
         getQueueFamilyProperties(device, &queueCount, queues.data());
-        bool hasComputeQueue = false;
-        for (const auto& queue : queues) {
+        uint32_t computeQueueFamilyIndex = UINT32_MAX;
+        for (uint32_t queueIndex = 0; queueIndex < queueCount; ++queueIndex) {
+            const auto& queue = queues[queueIndex];
             if (queue.queueCount > 0 && (queue.queueFlags & VK_QUEUE_COMPUTE_BIT) != 0) {
-                hasComputeQueue = true;
+                computeQueueFamilyIndex = queueIndex;
                 break;
             }
         }
 
-        if (hasComputeQueue && (selectedComputeDevice == VK_NULL_HANDLE
-            || properties.apiVersion > selectedDeviceVersion)) {
+        if (computeQueueFamilyIndex != UINT32_MAX
+            && (selectedComputeDevice == VK_NULL_HANDLE
+                || properties.apiVersion > selectedDeviceVersion)) {
             selectedComputeDevice = device;
+            selectedQueueFamilyIndex = computeQueueFamilyIndex;
             selectedDeviceVersion = properties.apiVersion;
         }
     }
@@ -222,6 +391,15 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
         result.apiVersion = versionString(selectedDeviceVersion);
         result.status = "compute_queue_verified";
         result.reason = "COMPUTE_QUEUE_FAMILY_FOUND";
+
+        std::string submissionReason;
+        result.commandSubmissionVerified = submitEmptyCommandBuffer(
+            instance, selectedComputeDevice, selectedQueueFamilyIndex,
+            getProcAddress, &submissionReason);
+        result.reason = submissionReason;
+        if (result.commandSubmissionVerified) {
+            result.status = "command_submitted";
+        }
 
         uint32_t extensionCount = 0;
         VkResult extResult = enumerateDeviceExtensions(
