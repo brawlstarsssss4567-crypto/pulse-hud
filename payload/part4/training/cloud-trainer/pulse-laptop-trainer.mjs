@@ -1,4 +1,4 @@
-import { publishLaptopBatch } from "./pulse-laptop-github-publisher.mjs";
+import { publishLaptopBatch, normalizeGitHubToken } from "./pulse-laptop-github-publisher.mjs";
 import { mountHuggingFaceIntake } from "./pulse-huggingface-intake.mjs";
 
 const REPOSITORY = "brawlstarsssss4567-crypto/pulse-hud";
@@ -15,6 +15,7 @@ const state = {
   totalBytes: 0,
   duplicates: 0,
   busy: false,
+  automationBusy: false,
   platform: "desktop"
 };
 
@@ -57,10 +58,11 @@ function setProgress(done, total, label) {
 }
 
 function updateButtons() {
-  $("publishBtn").disabled = state.busy || state.files.length === 0 || !$("githubToken").value.trim();
-  $("clearQueueBtn").disabled = state.busy || state.files.length === 0;
-  $("pickFilesBtn").disabled = state.busy;
-  $("pickFolderBtn").disabled = state.busy;
+  const locked = state.busy || state.automationBusy;
+  $("publishBtn").disabled = locked || state.files.length === 0 || !$("githubToken").value.trim();
+  $("clearQueueBtn").disabled = locked || state.files.length === 0;
+  $("pickFilesBtn").disabled = locked;
+  $("pickFolderBtn").disabled = locked;
 }
 
 function clearFiles() {
@@ -237,7 +239,7 @@ function clearToken() {
 }
 
 async function publish() {
-  if (state.busy || !state.files.length) return;
+  if (state.busy || !state.files.length) return false;
   const token = $("githubToken").value;
   state.busy = true;
   $("resultBox").classList.add("hidden");
@@ -285,8 +287,10 @@ async function publish() {
     box.append(strong, details, link);
     box.classList.remove("hidden");
     clearFiles();
+    return { success: true, imageCount: result.imageCount, commitSha: result.commitSha, url: result.url };
   } catch (error) {
     setStatus("publishStatus", error && error.message ? error.message : "Не удалось опубликовать данные.", "error");
+    return false;
   } finally {
     state.busy = false;
     updateButtons();
@@ -317,7 +321,15 @@ function initialize() {
     addFiles(event.target.files);
     event.target.value = "";
   });
-  mountHuggingFaceIntake({ addFiles: (files, sourceProvider) => addFiles(files, sourceProvider) });
+  mountHuggingFaceIntake({
+    addFiles: (files, sourceProvider) => addFiles(files, sourceProvider),
+    publishBatch: () => publish(),
+    validatePublisher: () => normalizeGitHubToken($("githubToken").value),
+    onRunState: active => {
+      state.automationBusy = Boolean(active);
+      updateButtons();
+    }
+  });
 
   $("githubToken").addEventListener("input", updateButtons);
   $("clearTokenBtn").addEventListener("click", clearToken);
@@ -333,7 +345,7 @@ function initialize() {
   dropZone.addEventListener("drop", event => {
     event.preventDefault();
     dropZone.classList.remove("dragover");
-    addFiles(event.dataTransfer && event.dataTransfer.files);
+    if (!state.automationBusy) addFiles(event.dataTransfer && event.dataTransfer.files);
   });
 
   window.addEventListener("beforeunload", () => {
