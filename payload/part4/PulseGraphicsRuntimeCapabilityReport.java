@@ -1,0 +1,144 @@
+package ru.pulse.hud;
+
+import android.content.Context;
+import android.os.Build;
+import com.getcapacitor.JSObject;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.UUID;
+
+/**
+ * Builds a privacy-minimal, evidence-graded capability report from public Android
+ * and ONNX Runtime probes. A detected provider is never reported as session-tested.
+ */
+public final class PulseGraphicsRuntimeCapabilityReport {
+    private PulseGraphicsRuntimeCapabilityReport() { }
+
+    public static JSObject read(Context context) {
+        JSObject androidCapabilities = PulseGraphicsAndroidCapabilities.read(context);
+        boolean runtimeAvailable = androidCapabilities.optBoolean("onnxRuntimeAvailable", false);
+
+        JSObject report = new JSObject();
+        report.put("schemaVersion", "1.0");
+        report.put("reportId", "runtime-" + UUID.randomUUID().toString());
+        report.put("capturedAt", utcNow());
+
+        JSObject platform = new JSObject();
+        platform.put("os", "android");
+        platform.put("apiLevel", Build.VERSION.SDK_INT);
+        platform.put("abi", primaryAbi());
+        platform.put("deviceClass", "unknown");
+        report.put("platform", platform);
+
+        JSObject runtime = new JSObject();
+        runtime.put("sdkAbiVersion", 1);
+        // The current app bridge has no end-to-end owned renderer attached.
+        runtime.put("rendererIntegration", "not_integrated");
+
+        JSObject inference = new JSObject();
+        inference.put("name", runtimeAvailable ? "onnxruntime" : "none");
+        inference.put("status", runtimeAvailable
+            ? "provider_discovery_complete" : "unavailable");
+        inference.put("version", runtimeAvailable
+            ? androidCapabilities.optString("onnxRuntimeVersion", "unknown")
+            : JSONObject.NULL);
+        runtime.put("inferenceRuntime", inference);
+        report.put("runtime", runtime);
+
+        JSONArray providers = new JSONArray();
+        addProvider(providers, androidCapabilities, "cpuProviderAvailable",
+            "CPU", "not_claimed", null);
+        addProvider(providers, androidCapabilities, "nnapiProviderAvailable",
+            "NNAPI", "delegate_only",
+            "NNAPI availability does not prove that inference executes on a dedicated NPU.");
+        addProvider(providers, androidCapabilities, "xnnpackProviderAvailable",
+            "XNNPACK", "not_claimed", null);
+        report.put("providers", providers);
+
+        JSObject graphics = new JSObject();
+        JSObject vulkan = new JSObject();
+        // PackageManager declarations are recorded separately from an actual Vulkan probe.
+        vulkan.put("featureDeclaration",
+            androidCapabilities.optBoolean("vulkanFeatureDeclared", false));
+        vulkan.put("probeStatus", "not_run");
+        vulkan.put("apiVersion", JSONObject.NULL);
+        vulkan.put("computeQueueVerified", false);
+        graphics.put("vulkan", vulkan);
+
+        JSObject rayTracing = new JSObject();
+        rayTracing.put("status", "not_probed");
+        rayTracing.put("bufferDeviceAddress", false);
+        rayTracing.put("accelerationStructure", false);
+        rayTracing.put("rayQuery", false);
+        graphics.put("rayTracing", rayTracing);
+        report.put("graphics", graphics);
+
+        JSObject telemetry = new JSObject();
+        JSObject gpuUtilization = new JSObject();
+        gpuUtilization.put("status", "unavailable");
+        telemetry.put("gpuUtilization", gpuUtilization);
+        JSObject gpuTemperature = new JSObject();
+        gpuTemperature.put("status", "unavailable");
+        telemetry.put("gpuTemperature", gpuTemperature);
+        JSObject gpuMemory = new JSObject();
+        gpuMemory.put("status", "driver_managed");
+        telemetry.put("gpuMemory", gpuMemory);
+        report.put("telemetry", telemetry);
+
+        JSObject privacy = new JSObject();
+        privacy.put("framePixelsUploaded", false);
+        privacy.put("uploadConsentRecorded", false);
+        privacy.put("deviceIdentifiersCollected", false);
+        privacy.put("rawFrameRetention", "none");
+        report.put("privacy", privacy);
+
+        return report;
+    }
+
+    private static void addProvider(
+        JSONArray providers,
+        JSObject capabilities,
+        String availabilityKey,
+        String providerName,
+        String acceleratorGuarantee,
+        String limitation
+    ) {
+        if (!capabilities.optBoolean(availabilityKey, false)) return;
+
+        JSObject provider = new JSObject();
+        provider.put("name", providerName);
+        provider.put("detected", true);
+        // Discovery is not an inference smoke test.
+        provider.put("sessionSmokeTested", false);
+        provider.put("source", "ONNX_PROVIDER_ENUMERATION");
+        provider.put("acceleratorGuarantee", acceleratorGuarantee);
+
+        JSONArray limitations = new JSONArray();
+        if (limitation != null) limitations.put(limitation);
+        provider.put("limitations", limitations);
+        providers.put(provider);
+    }
+
+    private static String primaryAbi() {
+        if (Build.SUPPORTED_ABIS != null) {
+            for (String abi : Build.SUPPORTED_ABIS) {
+                if ("arm64-v8a".equals(abi) || "armeabi-v7a".equals(abi)
+                    || "x86".equals(abi) || "x86_64".equals(abi)) {
+                    return abi;
+                }
+            }
+        }
+        return "unknown";
+    }
+
+    private static String utcNow() {
+        SimpleDateFormat format =
+            new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return format.format(new Date());
+    }
+}
