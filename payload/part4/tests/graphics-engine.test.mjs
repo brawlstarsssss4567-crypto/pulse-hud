@@ -13,6 +13,11 @@ test('ONNX Runtime Android dependency and native signed-model runner are wired',
   assert.ok(native.includes('OrtEnvironment.getAvailableProviders'));
   assert.ok(native.includes('options.addNnapi()'));
   assert.ok(native.includes('options.addXnnpack'));
+  assert.ok(native.indexOf('tryOpen(env, model, "XNNPACK")')
+    < native.indexOf('tryOpen(env, model, "NNAPI")'),
+    'float spatial model should try XNNPACK before NNAPI, then CPU');
+  assert.ok(native.includes('spatialModelLoaded'));
+  assert.ok(native.includes('rtxDenoiserModelLoaded'));
   assert.ok(native.includes('SHA256withECDSA'));
   assert.ok(native.includes('SHA-256'));
   assert.ok(native.includes('trainingSampleUnit'));
@@ -28,6 +33,9 @@ test('ONNX Runtime Android dependency and native signed-model runner are wired',
   assert.ok(native.includes('inputBuffer = ByteBuffer.allocateDirect'));
   assert.ok(native.includes('enforceMemoryBudget(context, expected)'));
   assert.ok(capabilities.includes('PulseGraphicsInferenceRuntime.readCapabilities'));
+  assert.ok(capabilities.includes('lowRamDevice'));
+  assert.ok(capabilities.includes('memoryClassMb'));
+  assert.ok(capabilities.includes('supports64BitAbi'));
 });
 
 test('Native signed-model lifecycle is reachable from Graphics Lab', async () => {

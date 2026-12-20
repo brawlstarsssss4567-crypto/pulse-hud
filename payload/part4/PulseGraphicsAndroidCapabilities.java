@@ -106,6 +106,8 @@ public final class PulseGraphicsAndroidCapabilities {
             out.put(key, inference.opt(key));
         }
         boolean inferenceRuntimeConnected = inference.optBoolean("onnxRuntimeAvailable", false);
+        out.put("spatialModelLoaded", inference.optBoolean("spatialModelLoaded", false));
+        out.put("rtxDenoiserModelLoaded", inference.optBoolean("rtxDenoiserModelLoaded", false));
         out.put("neuralRuntimeProbe", inferenceRuntimeConnected
             ? "ONNX_RUNTIME_CONNECTED" : "NO_INFERENCE_PROVIDER_CONNECTED");
         String modelPackage = inference.optString("modelPackage", "MODEL_WEIGHTS_NOT_BUNDLED");

@@ -99,7 +99,7 @@ public final class PulseGraphicsInferenceRuntime {
         return activeModel;
     }
 
-    public static JSObject readCapabilities(Context context) {
+    public static synchronized JSObject readCapabilities(Context context) {
         JSObject out=new JSObject();
         try {
             OrtEnvironment env=OrtEnvironment.getEnvironment();
@@ -113,10 +113,12 @@ public final class PulseGraphicsInferenceRuntime {
             out.put("xnnpackProviderAvailable",xnn);
             out.put("cpuProviderAvailable",cpu);
             out.put("nnapiMeaning","ANDROID_UNIFIED_ACCELERATOR_DELEGATE_NOT_NPU_GUARANTEE");
-            out.put("inferenceProviderOrder",nnapi?(xnn?"NNAPI_THEN_XNNPACK_THEN_CPU":"NNAPI_THEN_CPU"):(xnn?"XNNPACK_THEN_CPU":"CPU_ONLY"));
+            out.put("inferenceProviderOrder",xnn?(nnapi?"XNNPACK_THEN_NNAPI_THEN_CPU":"XNNPACK_THEN_CPU"):(nnapi?"NNAPI_THEN_CPU":"CPU_ONLY"));
             out.put("modelPackage",hasAssets(context)?"SIGNED_PACKAGE_PRESENT_VERIFICATION_ON_LOAD":"MODEL_WEIGHTS_NOT_BUNDLED");
             out.put("signatureVerifierAvailable",true);
             out.put("inferenceRuntimeStatus","RUNTIME_CONNECTED");
+            out.put("spatialModelLoaded",activeModel!=null);
+            out.put("rtxDenoiserModelLoaded",false);
         } catch(Exception | LinkageError error) {
             out.put("onnxRuntimeAvailable",false);
             out.put("onnxRuntimeVersion","unavailable");
@@ -148,12 +150,14 @@ public final class PulseGraphicsInferenceRuntime {
         File model = verifyAndStage(context);
         OrtEnvironment env = OrtEnvironment.getEnvironment();
         EnumSet<OrtProvider> providers = OrtEnvironment.getAvailableProviders();
-        if (providers.contains(OrtProvider.NNAPI)) {
-            LoadedModel loaded = tryOpen(env, model, "NNAPI");
-            if (loaded != null) return loaded;
-        }
+        // Current PULSE x2 weights are floating-point; ONNX Runtime recommends
+        // XNNPACK first for non-quantized mobile models, then NNAPI, then CPU.
         if (providers.contains(OrtProvider.XNNPACK)) {
             LoadedModel loaded = tryOpen(env, model, "XNNPACK");
+            if (loaded != null) return loaded;
+        }
+        if (providers.contains(OrtProvider.NNAPI)) {
+            LoadedModel loaded = tryOpen(env, model, "NNAPI");
             if (loaded != null) return loaded;
         }
         if (providers.contains(OrtProvider.CPU)) {
