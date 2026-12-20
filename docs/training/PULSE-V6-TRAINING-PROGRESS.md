@@ -118,3 +118,27 @@ This is a larger-data research experiment, not a claim that V6 is faster or bett
 - `50648053164`: integrated completion CI queued.
 
 The project remains **BETA** until the release gate has real, completed model benchmarks, trained Temporal/RTX/Motion tracks, real renderer evidence and physical Android test reports.
+
+
+## Roadmap integration update — V6 multi-track work
+
+- Active development branch: [pulse-v6-roadmap-integration](https://github.com/brawlstarsssss4567-crypto/pulse-hud/tree/pulse-v6-roadmap-integration)
+- Latest integration commit: \`07ec37ba7e6bd80da25b0ab37cf95b06e65cd1e8\`.
+- Last full integration validation: [run 50649022767](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50649022767) — successful. It covered the V6 exporter/quality gate, Java manifest contract, Temporal and RTX CPU smoke paths, four-track CPU dispatcher, and base denoiser/FrameGen tests.
+- V4/V5/V6 spatial ONNX parity: [run 50649246949](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50649246949) — successful, three export/ONNX Runtime CPU parity tests.
+- Added deterministic CPU reference video generation with source-isolated train/validation/test sequences, depth, normals, albedo, backward flow and confidence masks.
+- Added V6 Spatial-backed Temporal training/evaluation entry points and tests for camera/history fallback.
+- Added V6-facing Neural RTX and Motion Engine adapters. Synthetic one-epoch checks are smoke tests only: RTX improvement over noisy input was about +0.000071 dB on one tile; the FrameGen experiment regressed substantially against linear blending. Neither track is approved for quality or deployment.
+- Added a four-track CPU dispatcher. It runs only CPU plans and rejects a Vulkan/NNAPI plan rather than falsely reporting mobile acceleration.
+- V6 Spatial model reconstruction is now supported by the ONNX exporter, strict quality gate and Java manifest contract. The gate still requires >=1,000,000 audited CC0 source photos/tiles, >=20 epochs, >=100 independent benchmark scenes, >=35 dB PSNR, >=0.05 dB improvement and no SSIM regression. The current 4,734/6,782 image experiments therefore remain research-only.
+- Added experimental multi-input ONNX exporter/parity tests for Temporal, RTX Denoise and Motion. Latest workflow [run 50649537223](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50649537223) was queued at the last status check; no parity result is claimed yet.
+- Current spatial runs: historical 4,734-photo run \`50632653152\` is still training; new-only control \`50629517470\` was evaluating V5 on its identical 512-scene holdout; expanded 6,782-photo run \`50638720418\` is still training. No final artifacts/PSNR/SSIM from those runs were available at the last check.
+
+### Remaining blockers for full completion
+
+1. Finalize all active Spatial runs and measure V5/V6 on identical held-out pairs; diagnose detail buckets before changing Vision Core weights.
+2. Expand the procedural reference renderer beyond a small synthetic 2.5D fixture and capture real 3D/game-renderer buffers.
+3. Train Temporal, Neural RTX and Motion on diverse, source-isolated real/synthetic corpora; beat their respective baselines on independent test sets.
+4. Export/sign every track, build a true Android multi-session native runtime and integrate it with Unity/Unreal or another owned renderer.
+5. Run physical Android device tests for provider availability, frame latency, FPS, memory, thermals, camera cuts, occlusions and fallback.
+6. Build and verify a release APK only after every release gate passes. No changes were made to \`main\` and no production release is declared.
