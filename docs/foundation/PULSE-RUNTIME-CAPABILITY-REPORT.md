@@ -12,7 +12,7 @@ PULSE must distinguish four separate facts: an API/feature is declared by Androi
 - NNAPI is an execution delegate. Its presence does not prove that inference ran on an NPU. Mark `npu_verified` only with device-specific evidence; otherwise use `delegate_only`, `not_claimed` or `unknown`.
 - Android PackageManager Vulkan feature declarations are not a Vulkan physical-device query. Use `featureDeclaration` only for the declaration and advance `probeStatus` only after the corresponding runtime operation succeeds.
 - Vulkan compute readiness requires an actual compute-queue query. A renderer is end-to-end validated only after the real render/inference/present path passes on a physical device.
-- Ray-query and acceleration-structure support must be recorded independently. An API version alone does not establish either feature.
+- Ray-query and acceleration-structure support must be recorded independently. An API version alone does not establish either feature. When status is `not_probed`, false feature flags mean **not verified**, not proof that the hardware lacks the feature.
 - GPU utilization, temperature and memory values must include source and measurement time. When the OS/OEM does not expose a trustworthy value, report `unavailable` or `driver_managed`; never synthesize a number.
 - A measured value must not be emitted with a non-measured status. Conversely, a measured status without a value, provenance source and timestamp is invalid.
 - Uploading frame pixels requires recorded user consent. The fixture defaults to no upload, no device identifiers and no retention.
@@ -27,6 +27,8 @@ PULSE must distinguish four separate facts: an API/feature is declared by Androi
 | End-to-end validated | The named integrated path passed on the recorded physical device and build |
 
 A report is incomplete evidence, not a release approval. Performance and quality claims still require the independent benchmark and device-test reports.
+
+The Android bridge exposes the report through `getGraphicsCapabilityReport`; the allow-listed JavaScript facade exposes it as `PulseGraphicsNative.getCapabilityReport()`. The current producer deliberately reports Vulkan and ray-tracing as unprobed until a native physical-device/queue/feature probe is implemented.
 
 ## Fixture
 
