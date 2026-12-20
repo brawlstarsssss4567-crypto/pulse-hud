@@ -62,6 +62,14 @@ class AstraSpatialModelTests(unittest.TestCase):
             12,
         )
 
+    def test_group_boundaries_and_adaptive_branches_avoid_identity_convolutions(self):
+        model = self.make_model()
+        for group in model.groups:
+            self.assertIsInstance(group[-1], torch.nn.Identity)
+        for branch in model.context.local.branches:
+            self.assertEqual(len(branch), 2)
+            self.assertIsInstance(branch[1], torch.nn.LeakyReLU)
+
     def test_invalid_input_shape_is_rejected(self):
         model = self.make_model()
         with self.assertRaises(ValueError):
