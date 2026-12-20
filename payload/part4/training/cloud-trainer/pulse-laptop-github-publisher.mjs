@@ -171,6 +171,16 @@ async function commitAtomically({ repository, branch, token, blobs, message, fet
   throw new Error("Не удалось обновить ветку после нескольких безопасных попыток.");
 }
 
+function sanitizeSourceMetadata(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const allowed = ["provider", "intake", "dataset", "revision", "license", "shard", "member"];
+  const clean = {};
+  for (const key of allowed) {
+    if (typeof value[key] === "string" && value[key].length) clean[key] = value[key].slice(0, 300);
+  }
+  return Object.keys(clean).length ? clean : null;
+}
+
 function safeBatchId(now) {
   const stamp = now.toISOString().replace(/[:.]/g, "-");
   const suffix = Math.random().toString(36).slice(2, 9);
@@ -224,7 +234,17 @@ export async function publishLaptopBatch({
         item.width < 128 || item.height < 128) {
       throw new TypeError("Не прошла проверка размеров изображения: " + (file.name || path));
     }
-    prepared.push({ file, path, sha256: hash, width: item.width, height: item.height });
+    const itemSource = sanitizeSourceMetadata(item.source);
+    if (itemSource && itemSource.provider === "huggingface") {
+      if (itemSource.license !== "cc0-1.0") {
+        throw new Error("Публикация изображений Hugging Face разрешена только после подтверждения CC0-1.0.");
+      }
+      if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(itemSource.dataset || "") ||
+          !/^[a-f0-9]{40}$/i.test(itemSource.revision || "")) {
+        throw new Error("Не удалось подтвердить ID и неизменяемую ревизию датасета Hugging Face.");
+      }
+    }
+    prepared.push({ file, path, sha256: hash, width: item.width, height: item.height, source: itemSource });
   }
 
   const root = "payload/part4/training/laptop-inbox/" + id;
@@ -246,7 +266,8 @@ export async function publishLaptopBatch({
       bytes: item.file.size,
       width: item.width,
       height: item.height,
-      sha256: item.sha256
+      sha256: item.sha256,
+      ...(item.source ? { source: item.source } : {})
     });
     onProgress(index + 1, totalSteps, item.file.name || item.path);
   }
@@ -260,7 +281,8 @@ export async function publishLaptopBatch({
     split: "train",
     created_at: now.toISOString(),
     source: {
-      intake: "user_selected_local_files",
+      intake: String(source.intake || "user_selected_local_files").slice(0, 80),
+      provider: String(source.provider || "local").slice(0, 40),
       device_class: "desktop_browser",
       device_gate: "browser-side desktop check; not hardware attestation",
       platform: String(source.platform || "desktop").slice(0, 80),
@@ -284,8 +306,9 @@ export async function publishLaptopBatch({
   const attribution = [
     "PULSE Laptop Trainer — local training image batch",
     "Project: PULSE: Black Hole / PULSE DLSS v5 Astra",
-    "Source: files explicitly selected by the user from a desktop browser.",
-    "The uploader does not certify ownership or license status.",
+    "Source: files selected on a desktop browser or retrieved from the declared Hugging Face dataset.",
+    "Each sample manifest entry records its provider, dataset revision and source shard when available.",
+    "The uploader does not certify ownership or license status beyond the declared dataset card.",
     "Verify the rights and permitted use of every image before training or redistribution.",
     "Validation and test data must remain independent from this train-only intake."
   ].join("\n") + "\n";
