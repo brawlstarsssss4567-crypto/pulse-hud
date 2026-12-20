@@ -9,7 +9,7 @@ from typing import Any
 import torch
 from torch.nn import functional as F
 
-from astra_spatial_model import PULSEAstraSpatialReconstructionNet
+from astra_spatial_model import ASTRA_SPATIAL_ARCHITECTURE_VERSION, PULSEAstraSpatialReconstructionNet
 from evaluate_paired_sr import (
     choose_device,
     image_tensor,
@@ -31,7 +31,9 @@ def load_training_metrics(path: Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError("Astra spatial training metrics must be a JSON object.")
     if value.get("architecture") != "PULSEAstraSpatialReconstructionNet-x2":
-        raise ValueError("Training metrics do not describe the Astra v5 spatial model.")
+        raise ValueError("Training metrics do not describe the Astra spatial model.")
+    if value.get("model_architecture_version") != ASTRA_SPATIAL_ARCHITECTURE_VERSION:
+        raise ValueError("Training metrics use an incompatible Astra spatial architecture schema.")
     config = value.get("architecture_config")
     if not isinstance(config, dict):
         raise ValueError("Astra spatial metrics are missing architecture_config.")
@@ -132,7 +134,7 @@ def evaluate(
     report = {
         "schema_version": 1,
         "model": "PULSEAstraSpatialReconstructionNet-x2",
-        "model_architecture_version": 5,
+        "model_architecture_version": ASTRA_SPATIAL_ARCHITECTURE_VERSION,
         "checkpoint_sha256": sha256_file(checkpoint),
         "dataset_provenance": provenance.strip(),
         "benchmark_pairs_sha256": benchmark_pairs_sha256,
