@@ -1,0 +1,559 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pulse:foundation:runtime-capability-report:1",
+  "title": "PULSE Runtime Capability and Provenance Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "reportId",
+    "capturedAt",
+    "platform",
+    "runtime",
+    "providers",
+    "graphics",
+    "telemetry",
+    "privacy"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "reportId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{2,95}$"
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "os",
+        "apiLevel",
+        "abi",
+        "deviceClass"
+      ],
+      "properties": {
+        "os": {
+          "const": "android"
+        },
+        "apiLevel": {
+          "type": "integer",
+          "minimum": 26
+        },
+        "abi": {
+          "enum": [
+            "arm64-v8a",
+            "armeabi-v7a",
+            "x86",
+            "x86_64",
+            "unknown"
+          ]
+        },
+        "deviceClass": {
+          "enum": [
+            "entry",
+            "midrange",
+            "flagship",
+            "reference_fixture",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sdkAbiVersion",
+        "rendererIntegration",
+        "inferenceRuntime"
+      ],
+      "properties": {
+        "sdkAbiVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rendererIntegration": {
+          "enum": [
+            "not_integrated",
+            "adapter_present",
+            "end_to_end_validated"
+          ]
+        },
+        "inferenceRuntime": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "status",
+            "version"
+          ],
+          "properties": {
+            "name": {
+              "enum": [
+                "onnxruntime",
+                "vendor",
+                "none"
+              ]
+            },
+            "status": {
+              "enum": [
+                "unavailable",
+                "library_loaded",
+                "provider_discovery_complete",
+                "session_smoke_tested"
+              ]
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64
+            }
+          }
+        }
+      }
+    },
+    "providers": {
+      "type": "array",
+      "maxItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "detected",
+          "sessionSmokeTested",
+          "source",
+          "acceleratorGuarantee",
+          "limitations"
+        ],
+        "properties": {
+          "name": {
+            "enum": [
+              "NNAPI",
+              "XNNPACK",
+              "CPU",
+              "VENDOR",
+              "VULKAN_COMPUTE"
+            ]
+          },
+          "detected": {
+            "type": "boolean"
+          },
+          "sessionSmokeTested": {
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "ONNX_PROVIDER_ENUMERATION",
+              "VULKAN_PHYSICAL_DEVICE_QUERY",
+              "VENDOR_API_QUERY",
+              "REFERENCE_FIXTURE"
+            ]
+          },
+          "acceleratorGuarantee": {
+            "enum": [
+              "not_claimed",
+              "delegate_only",
+              "npu_verified",
+              "gpu_verified",
+              "unknown"
+            ]
+          },
+          "acceleratorEvidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "precisions": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "fp32",
+                "fp16",
+                "bf16",
+                "int8",
+                "int4"
+              ]
+            }
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        }
+      }
+    },
+    "graphics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vulkan",
+        "rayTracing"
+      ],
+      "properties": {
+        "vulkan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "featureDeclaration",
+            "probeStatus",
+            "apiVersion",
+            "computeQueueVerified"
+          ],
+          "properties": {
+            "featureDeclaration": {
+              "type": "boolean"
+            },
+            "probeStatus": {
+              "enum": [
+                "not_run",
+                "loader_available",
+                "instance_created",
+                "physical_device_queried",
+                "compute_queue_verified",
+                "command_submitted",
+                "unsupported"
+              ]
+            },
+            "apiVersion": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+            },
+            "computeQueueVerified": {
+              "type": "boolean"
+            }
+          }
+        },
+        "rayTracing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "bufferDeviceAddress",
+            "accelerationStructure",
+            "rayQuery"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "not_probed",
+                "unavailable",
+                "extensions_present",
+                "features_verified",
+                "build_smoke_tested"
+              ]
+            },
+            "bufferDeviceAddress": {
+              "type": "boolean"
+            },
+            "accelerationStructure": {
+              "type": "boolean"
+            },
+            "rayQuery": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gpuUtilization",
+        "gpuTemperature",
+        "gpuMemory"
+      ],
+      "properties": {
+        "gpuUtilization": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "not_probed",
+                "unavailable",
+                "measured"
+              ]
+            },
+            "valuePercent": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "measuredAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "measured"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "then": {
+                "required": [
+                  "valuePercent",
+                  "source",
+                  "measuredAt"
+                ]
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "valuePercent"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "source"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "measuredAt"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "gpuTemperature": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "not_probed",
+                "unavailable",
+                "measured"
+              ]
+            },
+            "valueCelsius": {
+              "type": "number",
+              "minimum": -50,
+              "maximum": 200
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "measuredAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "measured"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "then": {
+                "required": [
+                  "valueCelsius",
+                  "source",
+                  "measuredAt"
+                ]
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "valueCelsius"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "source"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "measuredAt"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "gpuMemory": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "not_probed",
+                "unavailable",
+                "driver_managed",
+                "measured"
+              ]
+            },
+            "availableBytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "measuredAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "measured"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "then": {
+                "required": [
+                  "availableBytes",
+                  "source",
+                  "measuredAt"
+                ]
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "availableBytes"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "source"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "measuredAt"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "framePixelsUploaded",
+        "uploadConsentRecorded",
+        "deviceIdentifiersCollected",
+        "rawFrameRetention"
+      ],
+      "properties": {
+        "framePixelsUploaded": {
+          "type": "boolean"
+        },
+        "uploadConsentRecorded": {
+          "type": "boolean"
+        },
+        "deviceIdentifiersCollected": {
+          "type": "boolean"
+        },
+        "rawFrameRetention": {
+          "enum": [
+            "none",
+            "session_only",
+            "persisted"
+          ]
+        }
+      }
+    },
+    "exampleOnly": {
+      "const": true,
+      "description": "Present only in illustrative fixtures; omit from production reports."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "framePixelsUploaded": {
+            "const": true
+          }
+        },
+        "required": [
+          "framePixelsUploaded"
+        ]
+      },
+      "then": {
+        "properties": {
+          "privacy": {
+            "properties": {
+              "uploadConsentRecorded": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
