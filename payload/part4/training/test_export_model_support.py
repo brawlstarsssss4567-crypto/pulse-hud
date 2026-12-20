@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import unittest
+
+from astra_spatial_model import PULSEAstraSpatialReconstructionNet
+from export_model_support import (
+    V4_ARCHITECTURE,
+    V5_ARCHITECTURE,
+    build_export_model,
+)
+from model import PULSEReconstructionNet
+
+
+class ExportModelSupportTests(unittest.TestCase):
+    def test_builds_v4_model_from_legacy_training_metrics(self):
+        model, name, version = build_export_model({
+            "architecture": V4_ARCHITECTURE,
+            "model_architecture_version": 4,
+        })
+        self.assertIsInstance(model, PULSEReconstructionNet)
+        self.assertEqual(name, V4_ARCHITECTURE)
+        self.assertEqual(version, 4)
+
+    def test_builds_v5_model_from_recorded_architecture_config(self):
+        config = {
+            "channels": 16,
+            "groups": 2,
+            "blocks_per_group": 1,
+            "growth_channels": 8,
+        }
+        model, name, version = build_export_model({
+            "architecture": V5_ARCHITECTURE,
+            "model_architecture_version": 5,
+            "architecture_config": config,
+        })
+        self.assertIsInstance(model, PULSEAstraSpatialReconstructionNet)
+        self.assertEqual(model.architecture_config, config)
+        self.assertEqual(name, V5_ARCHITECTURE)
+        self.assertEqual(version, 5)
+
+    def test_rejects_v5_metrics_without_architecture_config(self):
+        with self.assertRaisesRegex(ValueError, "missing architecture_config"):
+            build_export_model({
+                "architecture": V5_ARCHITECTURE,
+                "model_architecture_version": 5,
+            })
+
+    def test_rejects_wrong_architecture_version(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported model architecture"):
+            build_export_model({
+                "architecture": V5_ARCHITECTURE,
+                "model_architecture_version": 4,
+                "architecture_config": {
+                    "channels": 8,
+                    "groups": 2,
+                    "blocks_per_group": 1,
+                    "growth_channels": 4,
+                },
+            })
+
+    def test_rejects_invalid_v5_configuration(self):
+        with self.assertRaisesRegex(ValueError, "missing or invalid"):
+            build_export_model({
+                "architecture": V5_ARCHITECTURE,
+                "model_architecture_version": 5,
+                "architecture_config": {
+                    "channels": 8,
+                    "groups": 2,
+                    "blocks_per_group": 1,
+                },
+            })
+
+
+if __name__ == "__main__":
+    unittest.main()
