@@ -24,7 +24,7 @@ struct PulseImageComputeResult {
     uint64_t cpuReferenceValidationDurationNs = 0;
     std::string gpuTimestampStatus = "not_available";
     std::string gpuTimestampReason = "GPU_TIMESTAMP_NOT_ATTEMPTED";
-    uint64_t gpuTimestampDurationNs = 0;
+    double gpuTimestampDurationNs = 0.0;
     uint32_t timestampValidBits = 0;
     double timestampPeriodNs = 0.0;
 };
