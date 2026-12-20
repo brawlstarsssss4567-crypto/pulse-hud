@@ -133,8 +133,21 @@ def build_source(
                 Image.fromarray(previous_frame, mode="RGB").save(previous_path, optimize=True)
                 Image.fromarray(frame, mode="RGB").save(current_path, optimize=True)
 
-                previous_lr = cv2.resize(previous_frame, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_CUBIC)
-                current_lr = cv2.resize(frame, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_CUBIC)
+                # Match AstraTemporalDataset exactly: PIL bicubic downsampling to x2 LR.
+                previous_lr = np.asarray(
+                    Image.fromarray(previous_frame, mode="RGB").resize(
+                        (previous_frame.shape[1] // 2, previous_frame.shape[0] // 2),
+                        Image.Resampling.BICUBIC,
+                    ),
+                    dtype=np.uint8,
+                )
+                current_lr = np.asarray(
+                    Image.fromarray(frame, mode="RGB").resize(
+                        (frame.shape[1] // 2, frame.shape[0] // 2),
+                        Image.Resampling.BICUBIC,
+                    ),
+                    dtype=np.uint8,
+                )
                 previous_gray = cv2.cvtColor(previous_lr, cv2.COLOR_RGB2GRAY)
                 current_gray = cv2.cvtColor(current_lr, cv2.COLOR_RGB2GRAY)
                 # backward flow is defined at current pixels and points into previous_lr.
