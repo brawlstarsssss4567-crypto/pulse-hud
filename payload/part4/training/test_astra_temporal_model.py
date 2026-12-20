@@ -100,6 +100,15 @@ class AstraTemporalModelTests(unittest.TestCase):
         self.assertIsNotNone(model.temporal_refine[-1].weight.grad)
         self.assertTrue(torch.isfinite(model.temporal_refine[-1].weight.grad).all())
 
+    def test_invalid_spatial_backbone_output_shape_is_rejected(self):
+        class InvalidSpatialBackbone(torch.nn.Module):
+            def forward(self, value):
+                return value
+
+        model = PULSEAstraTemporalReconstructionNet(spatial_model=InvalidSpatialBackbone())
+        with self.assertRaisesRegex(ValueError, "exactly 2x input resolution"):
+            model(torch.rand(1, 3, 8, 8))
+
     def test_missing_one_of_previous_frame_or_flow_is_rejected(self):
         model = self.make_model()
         current, previous, flow, *_ = self.make_inputs()
