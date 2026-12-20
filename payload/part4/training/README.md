@@ -31,6 +31,43 @@ The repository includes `kaggle_pulse_x2_training.ipynb` for an interactive, fre
 
 The notebook intentionally does not sign or package its checkpoint. Eight shards are a large training experiment, but remain below the one-million-unique-tile production signing requirement. Continue adding audited shards and epochs only after reviewing the independent PSNR/SSIM report. The output version should be saved in Kaggle so `last_training_state.pt`, the dataset audit and prepared tiles can be reused after a session limit.
 
+## Multi-million-image streaming corpus
+
+For corpora that outgrow a normal folder scan, build a SQLite index before training. The indexer walks the three split folders incrementally, stores image paths and provenance in SQLite, validates decoded-pixel SHA-256 duplicates, and rejects any original-source ID that crosses train/val/test. It does not create a Python list of all image paths.
+
+Expected folder layout:
+
+    corpus/
+      train/
+      val/
+      test/        # optional
+      sources.jsonl
+
+The UTF-8 JSONL sidecar contains one record per image file. The `path` is relative to its split folder; `source_id` identifies the original photograph and must remain the same for every crop/tile derived from that source. Example:
+
+    {"split":"train","path":"shard-0001/image-00001.png","source_id":"photo-00001","source_url":"https://example.org/source","license":"CC0-1.0"}
+    {"split":"val","path":"scene-00001.png","source_id":"validation-photo-00001","source_url":"https://example.org/validation","license":"CC0-1.0"}
+
+Supported license identifiers are CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0, PUBLIC-DOMAIN and OWNED. Public-source URLs are required except for OWNED/PUBLIC-DOMAIN; CC-BY records also require an attribution field. The source sidecar itself is streamed into SQLite, not held in RAM. Keep the sidecar, image files and database on storage with enough free space; a multi-million-image corpus can require terabytes depending on resolution and encoding.
+
+Build the index:
+
+    python payload/part4/training/build_streaming_index.py --data-root /data/pulse-corpus --index /data/pulse-corpus.sqlite --provenance-jsonl /data/pulse-corpus/sources.jsonl
+
+Train 20 full epochs, generating one random 128x128 crop per source image per epoch:
+
+    python payload/part4/training/train_pulse_sr.py --data /data/pulse-corpus --index-db /data/pulse-corpus.sqlite --output /data/pulse-artifacts --epochs 20 --batch-size 1 --gradient-accumulation-steps 8 --patches-per-image 1 --shuffle-buffer-size 65536 --num-workers 4 --prefetch-factor 4 --amp --dataset-provenance "Per-image source and license metadata is indexed in the SQLite corpus."
+
+Set `--patches-per-image 2` or higher to generate more virtual training tiles from each source photograph per epoch. This increases the number of training draws and compute in direct proportion; it does not create duplicate files or claim that additional photographs were downloaded. The bounded shuffle sampler uses O(shuffle-buffer-size) Python memory rather than randperm(N), and streaming mode does not allocate per-image active-learning tensors. Actual throughput is recorded in `training_metrics.json` as samples/second.
+
+Add more licensed material without rebuilding the existing index:
+
+    python payload/part4/training/build_streaming_index.py --data-root /data/pulse-corpus --index /data/pulse-corpus.sqlite --provenance-jsonl /data/new-batch/sources.jsonl --append
+
+The append records the previous index fingerprint. To resume an existing training run against this strictly append-only corpus, retain the validation split unchanged and pass `--allow-dataset-extension` plus a higher total epoch target. For example, after a 20-epoch checkpoint, use `--epochs 40` to give the expanded corpus 20 additional complete epochs. Dataset extensions with changed validation data or an unrelated index ancestry are rejected.
+
+This architecture counts original source images separately from virtual crop tiles: at one crop per image, the source-image count and per-epoch training draws are equal; increasing `--patches-per-image` raises the tile/draw count without inflating the original-photo count.
+
 ## Train PULSE x2
 
     python train_pulse_sr.py --data /absolute/path/to/pulse-lucid --output artifacts --epochs 40 --batch-size 8 --dataset-provenance "Phips/lucid-cc0-v2 CC0-1.0; Phips/lucid-val-512 CC0-1.0; immutable revisions and source provenance retained."
