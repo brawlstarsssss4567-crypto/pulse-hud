@@ -24,7 +24,7 @@ function makeGitHubMock({ raceFirstUpdate = false } = {}) {
 function makeImageFile(name = "scene.png", bytes = Uint8Array.from([137,80,78,71,13,10,26,10,1,2,3])) {
   return { name, type: "image/png", size: bytes.byteLength, async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); } };
 }
-function makeItem(path = "images/train/a1-scene.png") { return { file: makeImageFile(), path, sha256: "a".repeat(64), width: 512, height: 512 }; }
+function makeItem(path = "images/train/a1-scene.png", source = null) { return { file: makeImageFile(), path, sha256: "a".repeat(64), width: 512, height: 512, ...(source ? { source } : {}) }; }
 test("laptop publisher writes images, manifest and attribution under laptop-inbox in one commit", async () => {
   const { state, fetchImpl } = makeGitHubMock();
   const result = await publishLaptopBatch({ repository:"brawlstarsssss4567-crypto/pulse-hud", branch:"pulse-black-hole-foundation", token:"github_pat_exampletoken123", batchId:"desktop-test-batch-001", files:[makeItem()], fetchImpl, now:new Date("2026-12-20T12:00:00.000Z") });
@@ -37,6 +37,54 @@ test("laptop publisher writes images, manifest and attribution under laptop-inbo
   const manifest=Buffer.from(state.blobs[1].content,"base64").toString("utf8");
   assert.match(manifest,/PULSE DLSS v5 Astra/); assert.match(manifest,/laptop_local_training_images/);
 });
+test("Hugging Face provenance is written into the manifest with immutable dataset revision", async () => {
+  const { state, fetchImpl } = makeGitHubMock();
+  const source = {
+    provider: "huggingface",
+    intake: "huggingface_hub_dataset",
+    dataset: "pulse-lab/cc0-webdataset",
+    revision: "b".repeat(40),
+    license: "cc0-1.0",
+    shard: "shard-00001.tar",
+    member: "images/scene-01.png"
+  };
+  await publishLaptopBatch({
+    repository:"brawlstarsssss4567-crypto/pulse-hud",
+    branch:"pulse-black-hole-foundation",
+    token:"github_pat_exampletoken123",
+    batchId:"desktop-test-hf-source-001",
+    files:[makeItem("images/train/hf-scene.png", source)],
+    source:{provider:"huggingface",intake:"huggingface_hub_dataset"},
+    fetchImpl
+  });
+  const manifest = JSON.parse(Buffer.from(state.blobs[1].content,"base64").toString("utf8"));
+  assert.equal(manifest.source.provider, "huggingface");
+  assert.equal(manifest.samples[0].source.dataset, "pulse-lab/cc0-webdataset");
+  assert.equal(manifest.samples[0].source.revision, "b".repeat(40));
+  assert.equal(manifest.samples[0].source.license, "cc0-1.0");
+  assert.equal(manifest.samples[0].source.shard, "shard-00001.tar");
+});
+
+test("Hugging Face images without CC0 license are rejected before GitHub writes", async () => {
+  const { state, fetchImpl } = makeGitHubMock();
+  const source = {
+    provider: "huggingface",
+    intake: "huggingface_hub_dataset",
+    dataset: "pulse-lab/other-dataset",
+    revision: "c".repeat(40),
+    license: "mit"
+  };
+  await assert.rejects(() => publishLaptopBatch({
+    repository:"brawlstarsssss4567-crypto/pulse-hud",
+    branch:"pulse-black-hole-foundation",
+    token:"github_pat_exampletoken123",
+    batchId:"desktop-test-hf-license-001",
+    files:[makeItem("images/train/hf-scene.png", source)],
+    fetchImpl
+  }), /CC0-1.0/);
+  assert.equal(state.calls.length, 0);
+});
+
 test("laptop publisher retries after a concurrent branch update without a partial commit", async () => {
   const { state, fetchImpl }=makeGitHubMock({raceFirstUpdate:true});
   const result=await publishLaptopBatch({repository:"brawlstarsssss4567-crypto/pulse-hud",branch:"pulse-black-hole-foundation",token:"github_pat_exampletoken123",batchId:"desktop-test-race-001",files:[makeItem()],fetchImpl,now:new Date("2026-12-20T12:00:00.000Z")});
