@@ -61,6 +61,8 @@ jobs:
           python -m unittest -v test_contracts test_architecture_manifest test_pulse_v6_quality_diagnostics test_pulse_v6_pipeline
       - name: Render deterministic temporal and video fixtures, train/evaluate V6 temporal adapter
         working-directory: payload/part4/v6
+        env:
+          PYTHONPATH: .:../training
         run: python -m unittest -v test_pulse_v6_temporal_and_renderer
       - name: Verify the shared RTX denoiser and motion engine research models
         run: |
