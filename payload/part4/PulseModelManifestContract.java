@@ -6,6 +6,8 @@ import java.util.Map;
 public final class PulseModelManifestContract {
     public static final String V4_ARCHITECTURE = "PULSEReconstructionNet-x2";
     public static final String V5_ARCHITECTURE = "PULSEAstraSpatialReconstructionNet-x2";
+    public static final int V5_LEGACY_SCHEMA_VERSION = 5;
+    public static final int V5_CURRENT_SCHEMA_VERSION = 6;
     public static final String LUCID_TILE = "LUCID_TILE";
     public static final String SOURCE_IMAGE_RANDOM_PATCH = "SOURCE_IMAGE_RANDOM_PATCH";
 
@@ -13,7 +15,8 @@ public final class PulseModelManifestContract {
 
     public static boolean isSupportedArchitecture(String architecture, int version) {
         return (V4_ARCHITECTURE.equals(architecture) && version == 4)
-            || (V5_ARCHITECTURE.equals(architecture) && version == 5);
+            || (V5_ARCHITECTURE.equals(architecture)
+                && (version == V5_LEGACY_SCHEMA_VERSION || version == V5_CURRENT_SCHEMA_VERSION));
     }
 
     public static boolean isValidTrainingContract(
