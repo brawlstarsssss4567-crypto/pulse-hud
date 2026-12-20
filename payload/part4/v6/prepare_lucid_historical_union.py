@@ -421,7 +421,7 @@ def prepare_historical_union(
             })
             used_train_pixels.add(pixel_digest(Image.open(target_path)))
 
-        # Add 2,048 new high-complexity photos, source-disjoint from every old version.
+        # Add the requested high-complexity photos, source-disjoint from every old version.
         for index, row in enumerate(selected_train):
             name = f"new_{index:05d}.png"
             target_path = output / "train" / "new" / name

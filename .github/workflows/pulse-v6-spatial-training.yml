@@ -1,4 +1,4 @@
-name: PULSE DLSS V6 Astra — historical V3–V6 photo union + 2048 new photos
+name: PULSE DLSS V6 Astra — historical V3–V6 photo union + 4096 HC512 photos (20 epochs)
 
 on:
   workflow_dispatch:
@@ -6,12 +6,12 @@ on:
       epochs:
         description: "Training epochs (fixed research recipe: 40)"
         required: true
-        default: "40"
+        default: "20"
         type: string
       train_images:
         description: New HC512 source photos to add alongside all verified historical version photos
         required: true
-        default: "2048"
+        default: "4096"
         type: string
       validation_scenes:
         description: Independent HC512 validation scenes, held out by original source-photo ID
@@ -27,6 +27,7 @@ on:
     branches:
       - pulse-dlss-v6-foundation
       - pulse-v6-historical-photo-union
+      - pulse-v6-expanded-hc512-4096
     paths:
       - "payload/part4/v6/pulse_v6_spatial_model.py"
       - "payload/part4/v6/train_pulse_v6_spatial.py"
@@ -58,14 +59,14 @@ jobs:
     env:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
-      EPOCHS: ${{ inputs.epochs || '40' }}
-      TRAIN_IMAGES: ${{ inputs.train_images || '2048' }}
+      EPOCHS: ${{ inputs.epochs || '20' }}
+      TRAIN_IMAGES: ${{ inputs.train_images || '4096' }}
       VALIDATION_SCENES: ${{ inputs.validation_scenes || '512' }}
       BATCH_SIZE: ${{ inputs.batch_size || '5' }}
       DATASET_ROOT: /tmp/pulse-v6-historical-union-dataset
       ARTIFACT_ROOT: /tmp/pulse-v6-historical-union-artifacts
       HF_CACHE_DIR: /tmp/pulse-v6-hf-cache
-      DATA_PROVENANCE: "PULSE historical photo union: V3, V4, V5 Unified, V5 Astra and V6 baseline LUCID source photos reproduced against immutable CC0-1.0 content hashes; plus 2048 new source-disjoint Phips/lucid-cc0-v2-hc-512 CC0-1.0 photos; 512 independent HC512 source photos reserved for validation; one training sample per original photo ID."
+      DATA_PROVENANCE: "PULSE expanded photo union: V3, V4, V5 Unified, V5 Astra and V6 baseline LUCID source photos reproduced against immutable CC0-1.0 content hashes; plus 4096 new source-disjoint 512x512 Phips/lucid-cc0-v2-hc-512 CC0-1.0 photos; 512 independent HC512 source photos reserved for validation; one training sample per original photo ID."
     steps:
       - name: Checkout V6 foundation
         uses: actions/checkout@v4
@@ -87,8 +88,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$EPOCHS" = "40"
-          test "$TRAIN_IMAGES" = "2048"
+          test "$EPOCHS" = "20"
+          test "$TRAIN_IMAGES" = "4096"
           test "$VALIDATION_SCENES" = "512"
           test "$BATCH_SIZE" = "5"
           echo "PULSE V6 CPU recipe: epochs=$EPOCHS train_images=$TRAIN_IMAGES validation_scenes=$VALIDATION_SCENES batch_size=$BATCH_SIZE"
@@ -147,7 +148,7 @@ jobs:
           print("Verified V6 warm-start checkpoint:", v6_metrics["checkpoint_sha256"])
           PY
 
-      - name: Rebuild and merge verified V3–V6 historical photos with 2048 new photos
+      - name: Rebuild and merge verified V3–V6 historical photos with 4096 new HC512 photos
         shell: bash
         run: |
           set -euo pipefail
@@ -182,7 +183,7 @@ jobs:
               raise SystemExit("Audited training photo count differs from the historical union manifest.")
           if union.get("train_source_overlap") != 0:
               raise SystemExit("Source-photo leakage detected.")
-          if union.get("historical_source_photos", 0) < 1 or union.get("new_source_photos") != 2048:
+          if union.get("historical_source_photos", 0) < 1 or union.get("new_source_photos") != 4096:
               raise SystemExit("Historical union or new HC512 training photos are missing.")
           previous = manifest.get("previous_v6_training", {})
           if previous.get("source_ids_included") != previous.get("source_ids_total") or not previous.get("all_previous_v6_sources_restored"):
@@ -199,7 +200,7 @@ jobs:
           }, sort_keys=True))
           PY
 
-      - name: Train V6 for 40 epochs on historical union plus 2048 new photos, batch size 5
+      - name: Train V6 for 20 epochs on historical union plus 4096 new HC512 photos, batch size 5
         shell: bash
         run: |
           set -euo pipefail
@@ -232,8 +233,8 @@ jobs:
           audit = json.loads(audit_path.read_text())
           checks = {
               "model_architecture_version": 6,
-              "epochs": 40,
-              "epochs_planned": 40,
+              "epochs": 20,
+              "epochs_planned": 20,
               "train_images_used": audit["train_images"],
               "validation_images_used": 512,
               "effective_batch_size": 5,
@@ -245,7 +246,7 @@ jobs:
           if len(metrics.get("history", [])) != 40:
               raise SystemExit("Training metrics do not contain all 40 completed epochs.")
           validation_epochs = [row["epoch"] for row in metrics["history"] if row.get("validation_performed")]
-          if validation_epochs[-1] != 40 or len(validation_epochs) != 20:
+          if validation_epochs[-1] != 20 or len(validation_epochs) != 10:
               raise SystemExit("512-scene validation did not run at the required cadence/final epoch.")
           print("Verified training metrics:", json.dumps({k: metrics.get(k) for k in checks}, sort_keys=True))
           print("Full validation epochs:", validation_epochs)
@@ -282,15 +283,15 @@ jobs:
         run: |
           set -euo pipefail
           python payload/part4/v6/compare_pulse_v5_v6.py \
-            --v5-report "$ARTIFACT_ROOT/v5-reference-on-uhdiqa-512.json" \
-            --v6-report "$ARTIFACT_ROOT/v6-spatial/uhdiqa_512_benchmark_metrics.json" \
+            --v5-report "$ARTIFACT_ROOT/v5-reference-on-historical-union-512.json" \
+            --v6-report "$ARTIFACT_ROOT/v6-spatial/historical_union_512_benchmark_metrics.json" \
             --output "$ARTIFACT_ROOT/v6-vs-v5-historical-union-512-comparison.json"
 
       - name: Save V6 model checkpoint and benchmark evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-v6-historical-union-40e-${{ github.run_id }}
+          name: pulse-v6-expanded-hc512-4096-20e-${{ github.run_id }}
           path: |
             /tmp/pulse-v6-historical-union-artifacts/
           if-no-files-found: warn
