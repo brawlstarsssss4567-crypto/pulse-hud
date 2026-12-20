@@ -32,6 +32,17 @@ public final class PulseGraphicsVulkanProbe {
             fallback.put("deviceCount", 0);
             fallback.put("computeQueueVerified", false);
             fallback.put("commandSubmissionVerified", false);
+            JSONObject compute = new JSONObject();
+            compute.put("shaderId", "PULSE_VECTOR_ADD_COMPUTE_SHADER_V1");
+            compute.put("status", "not_run");
+            compute.put("reason", "COMPUTE_SHADER_NOT_RUN");
+            compute.put("dispatchCompleted", false);
+            compute.put("readbackVerified", false);
+            compute.put("elementsValidated", 0);
+            compute.put("bufferBytes", 0);
+            compute.put("hostSubmitToFenceDurationNs", 0);
+            compute.put("cpuReferenceValidationDurationNs", 0);
+            fallback.put("computeShader", compute);
             JSONObject ray = new JSONObject();
             ray.put("status", "not_probed");
             ray.put("bufferDeviceAddress", false);
@@ -49,7 +60,8 @@ public final class PulseGraphicsVulkanProbe {
             if (!result.has("probeStatus") || !result.has("computeQueueVerified")
                 || !result.has("commandSubmissionVerified") || !result.has("computeShader")
                 || !result.has("rayTracing")) {
-                return fallback;
+                cachedResult = fallback;
+                return cachedResult;
             }
             cachedResult = result;
             return cachedResult;
