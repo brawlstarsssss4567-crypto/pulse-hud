@@ -166,6 +166,30 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
     if probe_stage not in {"compute_queue_verified", "command_submitted"} and vulkan["computeQueueVerified"]:
         raise RuntimeError("computeQueueVerified cannot be true before the queue probe succeeds")
 
+    image_format = vulkan["imageComputeFormat"]
+    image_flags = (
+        image_format["storageImageSupported"],
+        image_format["transferSourceSupported"],
+        image_format["transferDestinationSupported"],
+    )
+    image_feature_count = sum(image_flags)
+    if image_format["status"] == "supported":
+        if not image_format["queried"] or image_feature_count != 3:
+            raise RuntimeError("RGBA8 image format may be marked supported only when storage and both transfer features were queried")
+    elif image_format["status"] == "partial_support":
+        if not image_format["queried"] or image_feature_count not in {1, 2}:
+            raise RuntimeError("RGBA8 partial_support requires a query and one or two required format features")
+    elif image_format["status"] == "unsupported":
+        if image_format["queried"] and image_feature_count != 0:
+            raise RuntimeError("RGBA8 unsupported cannot report any required format feature")
+        if not image_format["queried"] and not vulkan["computeQueueVerified"]:
+            raise RuntimeError("RGBA8 unsupported without a format query requires a discovered physical device")
+    elif image_format["status"] == "not_probed":
+        if image_format["queried"] or image_feature_count != 0:
+            raise RuntimeError("RGBA8 not_probed cannot contain query or feature evidence")
+        if vulkan["computeQueueVerified"]:
+            raise RuntimeError("A discovered compute device must report the RGBA8 format-query result")
+
     ray = report["graphics"]["rayTracing"]
     if ray["status"] in {"features_verified", "build_smoke_tested"}:
         if not all(
@@ -370,6 +394,22 @@ def main() -> int:
     else:
         raise RuntimeError("Negative runtime fixture was unexpectedly accepted: command_submitted without compute submission evidence")
 
+    bad_image_format_claim = copy.deepcopy(runtime_report)
+    bad_image_format_claim["graphics"]["vulkan"]["imageComputeFormat"] = {
+        "format": "VK_FORMAT_R8G8B8A8_UNORM",
+        "status": "supported",
+        "queried": True,
+        "storageImageSupported": True,
+        "transferSourceSupported": False,
+        "transferDestinationSupported": True
+    }
+    try:
+        validate_runtime_capability_report(bad_image_format_claim)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: RGBA8 supported without all required image/transfer features")
+
     bad_queue_claim = copy.deepcopy(runtime_report)
     bad_queue_claim["graphics"]["vulkan"]["probeStatus"] = "physical_device_queried"
     bad_queue_claim["graphics"]["vulkan"]["computeQueueVerified"] = True
@@ -405,7 +445,7 @@ def main() -> int:
 
     print(
         f"PULSE foundation contract validation passed: "
-        f"{len(validators)} schemas, {len(BINDINGS)} examples, 18 rejection tests."
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 19 rejection tests."
     )
     return 0
 
