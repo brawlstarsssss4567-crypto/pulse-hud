@@ -1,4 +1,4 @@
-"""Train the experimental PULSE DLSS v6 spatial candidate."""
+"""Train the capacity-retuned PULSE DLSS v6 spatial candidate."""
 from __future__ import annotations
 import argparse,json
 from pathlib import Path
@@ -36,8 +36,10 @@ def main():
     p.add_argument("--dataset-provenance",required=True)
     p.add_argument("--resume",type=Path)
     p.add_argument("--extend-schedule",action="store_true")
-    p.add_argument("--channels",type=int,default=32)
-    p.add_argument("--blocks",type=int,default=6)
+    # The first 32x6 CPU pilot narrowly trailed V5. Retest a wider/deeper
+    # 40x8 configuration while keeping the default parameter budget below 200k.
+    p.add_argument("--channels",type=int,default=40)
+    p.add_argument("--blocks",type=int,default=8)
     a=p.parse_args()
     model=PULSEDLSSV6ReconstructionNet(channels=a.channels,blocks=a.blocks)
     result=run_training(a.data,a.output,epochs=a.epochs,batch_size=a.batch_size,
