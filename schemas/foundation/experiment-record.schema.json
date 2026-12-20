@@ -189,6 +189,10 @@
         "INSUFFICIENT_TRAINING_SCALE",
         "INCOMPATIBLE"
       ]
+    },
+    "exampleOnly": {
+      "const": true,
+      "description": "Present only in illustrative fixtures; omit from production records."
     }
   }
 }

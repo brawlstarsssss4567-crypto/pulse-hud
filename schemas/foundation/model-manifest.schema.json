@@ -373,6 +373,10 @@
           "pattern": "^[A-Za-z0-9+/]+={0,2}$"
         }
       }
+    },
+    "exampleOnly": {
+      "const": true,
+      "description": "Present only in illustrative fixtures; omit from production records."
     }
   },
   "allOf": [
