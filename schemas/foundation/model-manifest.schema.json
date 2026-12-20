@@ -1,0 +1,397 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pulse:foundation:model-manifest:1",
+  "title": "PULSE Model Package Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifestSchemaVersion",
+    "modelId",
+    "modelVersion",
+    "packageStage",
+    "task",
+    "architectureRevision",
+    "contract",
+    "artifact",
+    "precision",
+    "inputs",
+    "outputs",
+    "trainingProvenance",
+    "runtimeRequirements"
+  ],
+  "properties": {
+    "manifestSchemaVersion": {
+      "const": "1.0"
+    },
+    "modelId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}$"
+    },
+    "modelVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "packageStage": {
+      "enum": [
+        "research",
+        "candidate",
+        "production"
+      ]
+    },
+    "task": {
+      "enum": [
+        "super_resolution",
+        "neural_radiance_denoising",
+        "frame_synthesis"
+      ]
+    },
+    "architectureRevision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputContract",
+        "outputContract"
+      ],
+      "properties": {
+        "inputContract": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outputContract": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileName",
+        "format",
+        "byteLength",
+        "sha256"
+      ],
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "format": {
+          "enum": [
+            "onnx",
+            "pulse-native",
+            "spirv-bundle",
+            "vendor-package",
+            "reference"
+          ]
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        }
+      }
+    },
+    "precision": {
+      "enum": [
+        "fp32",
+        "fp16",
+        "bf16",
+        "int8",
+        "mixed"
+      ]
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "semantic",
+          "layout",
+          "dtype",
+          "shape"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "semantic": {
+            "type": "string",
+            "minLength": 1
+          },
+          "layout": {
+            "enum": [
+              "NCHW",
+              "NHWC",
+              "HWC",
+              "CHW",
+              "SCALAR",
+              "OPAQUE"
+            ]
+          },
+          "dtype": {
+            "enum": [
+              "float32",
+              "float16",
+              "bfloat16",
+              "int8",
+              "uint8",
+              "int32",
+              "int64"
+            ]
+          },
+          "shape": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                }
+              ]
+            }
+          },
+          "colorSpace": {
+            "enum": [
+              "linear-rec709",
+              "srgb-rec709",
+              "linear-rec2020",
+              "pq-rec2020",
+              "hlg-rec2020",
+              "not-applicable"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "semantic",
+          "layout",
+          "dtype",
+          "shape"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "semantic": {
+            "type": "string",
+            "minLength": 1
+          },
+          "layout": {
+            "enum": [
+              "NCHW",
+              "NHWC",
+              "HWC",
+              "CHW",
+              "SCALAR",
+              "OPAQUE"
+            ]
+          },
+          "dtype": {
+            "enum": [
+              "float32",
+              "float16",
+              "bfloat16",
+              "int8",
+              "uint8",
+              "int32",
+              "int64"
+            ]
+          },
+          "shape": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                }
+              ]
+            }
+          },
+          "colorSpace": {
+            "enum": [
+              "linear-rec709",
+              "srgb-rec709",
+              "linear-rec2020",
+              "pq-rec2020",
+              "hlg-rec2020",
+              "not-applicable"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "trainingProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "experimentId",
+        "codeCommit",
+        "datasetId",
+        "datasetManifestSha256",
+        "splitManifestSha256",
+        "evaluatorVersion",
+        "benchmarkReportSha256"
+      ],
+      "properties": {
+        "experimentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "codeCommit": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{40}$"
+        },
+        "datasetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "datasetManifestSha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "splitManifestSha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "evaluatorVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "benchmarkReportSha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        }
+      }
+    },
+    "runtimeRequirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minimumRuntimeVersion",
+        "providers",
+        "requiredFeatures",
+        "maxWorkingSetBytes"
+      ],
+      "properties": {
+        "minimumRuntimeVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "providers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "vulkan",
+              "nnapi",
+              "xnnpack",
+              "cpu",
+              "vendor"
+            ]
+          }
+        },
+        "requiredFeatures": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "maxWorkingSetBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "supportedInputSizes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]+x[0-9]+$"
+          }
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "keyId",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ECDSA_P256_SHA256"
+        },
+        "keyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "packageStage": {
+            "const": "production"
+          }
+        },
+        "required": [
+          "packageStage"
+        ]
+      },
+      "then": {
+        "required": [
+          "signature"
+        ]
+      }
+    }
+  ]
+}

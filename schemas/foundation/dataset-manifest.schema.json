@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pulse:foundation:dataset-manifest:1",
+  "title": "PULSE Dataset Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "datasetId",
+    "revision",
+    "task",
+    "exampleOnly",
+    "sources",
+    "preprocessing",
+    "splits",
+    "deduplication",
+    "provenanceVerification"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "datasetId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task": {
+      "enum": [
+        "super_resolution",
+        "neural_radiance_denoising",
+        "frame_synthesis"
+      ]
+    },
+    "exampleOnly": {
+      "type": "boolean"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceId",
+          "sourceRevision",
+          "license",
+          "sampleCount"
+        ],
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "license": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origin": {
+            "type": "string",
+            "format": "uri"
+          },
+          "sampleCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attributionRequired": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "preprocessing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pipelineId",
+        "pipelineVersion",
+        "configSha256",
+        "colorDomain"
+      ],
+      "properties": {
+        "pipelineId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pipelineVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "configSha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "colorDomain": {
+          "enum": [
+            "srgb",
+            "linear-hdr",
+            "mixed-declared"
+          ]
+        },
+        "degradationProfile": {
+          "type": "string"
+        }
+      }
+    },
+    "splits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "groupingKey",
+        "train",
+        "validation",
+        "test"
+      ],
+      "properties": {
+        "groupingKey": {
+          "enum": [
+            "source-id",
+            "scene-id",
+            "sequence-id",
+            "asset-family"
+          ]
+        },
+        "train": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sampleCount",
+            "groupCount",
+            "manifestSha256"
+          ],
+          "properties": {
+            "sampleCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "groupCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "manifestSha256": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{64}$"
+            }
+          }
+        },
+        "validation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sampleCount",
+            "groupCount",
+            "manifestSha256"
+          ],
+          "properties": {
+            "sampleCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "groupCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "manifestSha256": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{64}$"
+            }
+          }
+        },
+        "test": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sampleCount",
+            "groupCount",
+            "manifestSha256"
+          ],
+          "properties": {
+            "sampleCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "groupCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "manifestSha256": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{64}$"
+            }
+          }
+        }
+      }
+    },
+    "deduplication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "exactHashChecked",
+        "perceptualHashChecked",
+        "groupIsolationVerified",
+        "reportSha256"
+      ],
+      "properties": {
+        "exactHashChecked": {
+          "type": "boolean"
+        },
+        "perceptualHashChecked": {
+          "type": "boolean"
+        },
+        "groupIsolationVerified": {
+          "type": "boolean"
+        },
+        "overlapCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reportSha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        }
+      }
+    },
+    "provenanceVerification": {
+      "enum": [
+        "independently-verified",
+        "partially-verified",
+        "upstream-asserted",
+        "unverified"
+      ]
+    },
+    "manifestFingerprint": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    }
+  }
+}

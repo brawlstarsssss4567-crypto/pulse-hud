@@ -1,0 +1,51 @@
+{
+  "exampleOnly": true,
+  "schemaVersion": "1.0",
+  "datasetId": "example-only-dataset",
+  "revision": "fixture-1",
+  "task": "super_resolution",
+  "sources": [
+    {
+      "sourceId": "synthetic-contract-fixture",
+      "sourceRevision": "fixture-1",
+      "license": "CC0-1.0",
+      "origin": "https://example.invalid/pulse-fixture",
+      "sampleCount": 3,
+      "attributionRequired": false
+    }
+  ],
+  "preprocessing": {
+    "pipelineId": "contract-fixture",
+    "pipelineVersion": "1.0.0",
+    "configSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "colorDomain": "linear-hdr",
+    "degradationProfile": "fixture-only"
+  },
+  "splits": {
+    "groupingKey": "scene-id",
+    "train": {
+      "sampleCount": 1,
+      "groupCount": 1,
+      "manifestSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "validation": {
+      "sampleCount": 1,
+      "groupCount": 1,
+      "manifestSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "test": {
+      "sampleCount": 1,
+      "groupCount": 1,
+      "manifestSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "deduplication": {
+    "exactHashChecked": true,
+    "perceptualHashChecked": true,
+    "groupIsolationVerified": true,
+    "overlapCount": 0,
+    "reportSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "provenanceVerification": "independently-verified",
+  "manifestFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+}

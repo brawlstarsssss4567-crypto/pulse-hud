@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pulse:foundation:experiment-record:1",
+  "title": "PULSE Experiment Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "experimentId",
+    "task",
+    "status",
+    "codeCommit",
+    "datasetId",
+    "datasetManifestSha256",
+    "splitManifestSha256",
+    "configSha256",
+    "seed",
+    "createdAt",
+    "environment",
+    "config"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "experimentId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task": {
+      "enum": [
+        "super_resolution",
+        "neural_radiance_denoising",
+        "frame_synthesis"
+      ]
+    },
+    "status": {
+      "enum": [
+        "planned",
+        "running",
+        "completed",
+        "failed",
+        "rejected"
+      ]
+    },
+    "codeCommit": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{40}$"
+    },
+    "datasetId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "datasetManifestSha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "splitManifestSha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "configSha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "startedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "finishedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "os",
+        "python",
+        "framework",
+        "precision",
+        "deviceClass"
+      ],
+      "properties": {
+        "os": {
+          "type": "string"
+        },
+        "python": {
+          "type": "string"
+        },
+        "framework": {
+          "type": "string"
+        },
+        "precision": {
+          "enum": [
+            "fp32",
+            "fp16",
+            "bf16",
+            "int8",
+            "mixed"
+          ]
+        },
+        "deviceClass": {
+          "enum": [
+            "cpu",
+            "nvidia-gpu",
+            "qualcomm-gpu",
+            "arm-gpu",
+            "samsung-gpu",
+            "other-gpu",
+            "mixed"
+          ]
+        },
+        "accelerator": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "driver": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "config": {
+      "type": "object"
+    },
+    "checkpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "sha256",
+          "byteLength"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "last",
+              "best",
+              "export",
+              "optimizer-state"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$"
+          },
+          "byteLength": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "benchmarkReportSha256": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "gate": {
+      "enum": [
+        "NOT_RUN",
+        "PASS",
+        "FAIL",
+        "INSUFFICIENT_EVIDENCE",
+        "INSUFFICIENT_TRAINING_SCALE",
+        "INCOMPATIBLE"
+      ]
+    }
+  }
+}

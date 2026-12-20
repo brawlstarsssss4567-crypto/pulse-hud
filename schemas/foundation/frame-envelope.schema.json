@@ -1,0 +1,453 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pulse:foundation:frame-envelope:1",
+  "title": "PULSE Frame Envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "streamId",
+    "frameId",
+    "captureTimestampNs",
+    "width",
+    "height",
+    "color",
+    "history"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": "1.0"
+    },
+    "streamId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "frameId": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "captureTimestampNs": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "presentTimestampNs": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16384
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16384
+    },
+    "color": {
+      "$ref": "#/$defs/color"
+    },
+    "depth": {
+      "$ref": "#/$defs/depth"
+    },
+    "normals": {
+      "$ref": "#/$defs/normals"
+    },
+    "motionVectors": {
+      "$ref": "#/$defs/motion"
+    },
+    "jitter": {
+      "$ref": "#/$defs/jitter"
+    },
+    "reactiveMask": {
+      "$ref": "#/$defs/mask"
+    },
+    "history": {
+      "$ref": "#/$defs/history"
+    },
+    "capabilityMask": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "depth",
+          "normals",
+          "motion_vectors",
+          "jitter",
+          "reactive_mask",
+          "history"
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resourceToken",
+        "width",
+        "height",
+        "format",
+        "colorSpace",
+        "transferFunction",
+        "alphaMode"
+      ],
+      "properties": {
+        "resourceToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "format": {
+          "enum": [
+            "rgba8-unorm",
+            "rgba16-float"
+          ]
+        },
+        "rowStrideBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "colorSpace": {
+          "enum": [
+            "rec709",
+            "display-p3",
+            "rec2020"
+          ]
+        },
+        "transferFunction": {
+          "enum": [
+            "linear",
+            "srgb",
+            "pq",
+            "hlg"
+          ]
+        },
+        "alphaMode": {
+          "enum": [
+            "opaque",
+            "straight",
+            "premultiplied"
+          ]
+        },
+        "origin": {
+          "enum": [
+            "top-left",
+            "bottom-left"
+          ]
+        }
+      }
+    },
+    "depth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resourceToken",
+        "width",
+        "height",
+        "format",
+        "encoding",
+        "units",
+        "reverseZ",
+        "invalidValue"
+      ],
+      "properties": {
+        "resourceToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "format": {
+          "enum": [
+            "r16-float",
+            "r32-float"
+          ]
+        },
+        "encoding": {
+          "enum": [
+            "linear-view-z",
+            "device-depth"
+          ]
+        },
+        "units": {
+          "enum": [
+            "meter",
+            "centimeter",
+            "normalized-device"
+          ]
+        },
+        "reverseZ": {
+          "type": "boolean"
+        },
+        "nearPlane": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "farPlane": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "invalidValue": {
+          "type": [
+            "number",
+            "string"
+          ]
+        }
+      }
+    },
+    "normals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resourceToken",
+        "width",
+        "height",
+        "format",
+        "coordinateSpace",
+        "handedness",
+        "encoding"
+      ],
+      "properties": {
+        "resourceToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "format": {
+          "enum": [
+            "rgba16-float",
+            "rgba8-unorm"
+          ]
+        },
+        "coordinateSpace": {
+          "enum": [
+            "world",
+            "view",
+            "tangent"
+          ]
+        },
+        "handedness": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "encoding": {
+          "enum": [
+            "signed-float",
+            "octahedral-unorm"
+          ]
+        }
+      }
+    },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resourceToken",
+        "width",
+        "height",
+        "format",
+        "direction",
+        "coordinateSpace",
+        "includesCameraMotion",
+        "jitterIncluded",
+        "invalidValue"
+      ],
+      "properties": {
+        "resourceToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "format": {
+          "enum": [
+            "rg16-float",
+            "rg32-float"
+          ]
+        },
+        "direction": {
+          "enum": [
+            "current-to-previous",
+            "previous-to-current",
+            "frame0-to-frame1",
+            "frame1-to-frame0"
+          ]
+        },
+        "coordinateSpace": {
+          "enum": [
+            "pixel",
+            "normalized-uv",
+            "clip-space"
+          ]
+        },
+        "includesCameraMotion": {
+          "type": "boolean"
+        },
+        "jitterIncluded": {
+          "type": "boolean"
+        },
+        "invalidValue": {
+          "type": [
+            "number",
+            "string"
+          ]
+        }
+      }
+    },
+    "jitter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "unit",
+        "sequence"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "pixel",
+            "normalized-uv"
+          ]
+        },
+        "sequence": {
+          "enum": [
+            "halton",
+            "sobol",
+            "custom",
+            "none"
+          ]
+        },
+        "sampleIndex": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "mask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resourceToken",
+        "width",
+        "height",
+        "format",
+        "meaning"
+      ],
+      "properties": {
+        "resourceToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "format": {
+          "enum": [
+            "r8-unorm",
+            "r16-float"
+          ]
+        },
+        "meaning": {
+          "enum": [
+            "reactive",
+            "disocclusion",
+            "confidence"
+          ]
+        }
+      }
+    },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valid",
+        "previousFrameId",
+        "resetReason"
+      ],
+      "properties": {
+        "valid": {
+          "type": "boolean"
+        },
+        "previousFrameId": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "resetReason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "camera-cut",
+            "resolution-change",
+            "fov-change",
+            "stream-reset",
+            "frame-gap",
+            "invalid-motion",
+            "manual-reset",
+            null
+          ]
+        }
+      }
+    }
+  }
+}

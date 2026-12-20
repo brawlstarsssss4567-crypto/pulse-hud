@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pulse:foundation:quality-report:1",
+  "title": "PULSE Independent Quality Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "benchmarkId",
+    "task",
+    "modelId",
+    "modelVersion",
+    "datasetId",
+    "splitManifestSha256",
+    "evaluatorVersion",
+    "protocolVersion",
+    "gate",
+    "metrics",
+    "evidence"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "benchmarkId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task": {
+      "enum": [
+        "super_resolution",
+        "neural_radiance_denoising",
+        "frame_synthesis"
+      ]
+    },
+    "modelId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "modelVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "datasetId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "splitManifestSha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "evaluatorVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "protocolVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "type": "string"
+        },
+        "soc": {
+          "type": "string"
+        },
+        "gpu": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "osBuild": {
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "vulkan",
+            "nnapi",
+            "xnnpack",
+            "cpu",
+            "vendor",
+            "reference"
+          ]
+        },
+        "precision": {
+          "enum": [
+            "fp32",
+            "fp16",
+            "bf16",
+            "int8",
+            "mixed"
+          ]
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "sceneStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scenesEvaluated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "meanDelta": {
+          "type": "number"
+        },
+        "medianDelta": {
+          "type": "number"
+        },
+        "p10Delta": {
+          "type": "number"
+        },
+        "regressionFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidenceInterval95": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "latencyMs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "p50": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p90": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p95": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p99": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "gate": {
+      "enum": [
+        "NOT_RUN",
+        "PASS",
+        "FAIL",
+        "INSUFFICIENT_EVIDENCE",
+        "INSUFFICIENT_TRAINING_SCALE",
+        "INCOMPATIBLE"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "sha256"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

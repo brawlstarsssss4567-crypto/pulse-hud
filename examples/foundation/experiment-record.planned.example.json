@@ -1,0 +1,33 @@
+{
+  "exampleOnly": true,
+  "schemaVersion": "1.0",
+  "experimentId": "example-planned-sr-ablation",
+  "task": "super_resolution",
+  "status": "planned",
+  "codeCommit": "0000000000000000000000000000000000000000",
+  "datasetId": "example-only-dataset",
+  "datasetManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "splitManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "configSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "seed": 20261220,
+  "createdAt": "2026-12-20T10:00:00Z",
+  "startedAt": null,
+  "finishedAt": null,
+  "environment": {
+    "os": "example-only",
+    "python": "3.11",
+    "framework": "pytorch",
+    "precision": "fp32",
+    "deviceClass": "cpu",
+    "accelerator": null,
+    "driver": null
+  },
+  "config": {
+    "purpose": "schema fixture only",
+    "trainingSteps": 0,
+    "notes": "Not a real training run"
+  },
+  "checkpoints": [],
+  "benchmarkReportSha256": null,
+  "gate": "NOT_RUN"
+}

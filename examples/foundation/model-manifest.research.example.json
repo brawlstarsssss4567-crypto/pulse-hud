@@ -1,0 +1,85 @@
+{
+  "exampleOnly": true,
+  "manifestSchemaVersion": "1.0",
+  "modelId": "pulse-sr-example",
+  "modelVersion": "0.0.0",
+  "packageStage": "research",
+  "task": "super_resolution",
+  "architectureRevision": "illustrative-not-trained",
+  "contract": {
+    "inputContract": "pulse-frame-envelope/1.0",
+    "outputContract": "pulse-reconstructed-color/1.0"
+  },
+  "artifact": {
+    "fileName": "example-model.onnx",
+    "format": "onnx",
+    "byteLength": 128,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "precision": "fp16",
+  "inputs": [
+    {
+      "name": "color_lr",
+      "semantic": "low-resolution linear color",
+      "layout": "NCHW",
+      "dtype": "float16",
+      "shape": [
+        "batch",
+        4,
+        540,
+        960
+      ],
+      "colorSpace": "linear-rec2020",
+      "required": true
+    },
+    {
+      "name": "motion",
+      "semantic": "current-to-previous normalized UV motion",
+      "layout": "NCHW",
+      "dtype": "float16",
+      "shape": [
+        "batch",
+        2,
+        540,
+        960
+      ],
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "color_hr",
+      "semantic": "reconstructed full-resolution color",
+      "layout": "NCHW",
+      "dtype": "float16",
+      "shape": [
+        "batch",
+        4,
+        1080,
+        1920
+      ],
+      "colorSpace": "linear-rec2020",
+      "required": true
+    }
+  ],
+  "trainingProvenance": {
+    "experimentId": "example-not-a-real-run",
+    "codeCommit": "0000000000000000000000000000000000000000",
+    "datasetId": "example-only",
+    "datasetManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "splitManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "evaluatorVersion": "not-run",
+    "benchmarkReportSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "runtimeRequirements": {
+    "minimumRuntimeVersion": "0.0.0",
+    "providers": [
+      "cpu"
+    ],
+    "requiredFeatures": [],
+    "maxWorkingSetBytes": 1048576,
+    "supportedInputSizes": [
+      "960x540"
+    ]
+  }
+}

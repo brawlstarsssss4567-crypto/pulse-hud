@@ -1,0 +1,80 @@
+{
+  "exampleOnly": true,
+  "contractVersion": "1.0",
+  "streamId": "fixture-render-stream",
+  "frameId": 42,
+  "captureTimestampNs": 42000000,
+  "presentTimestampNs": 43000000,
+  "width": 960,
+  "height": 540,
+  "color": {
+    "resourceToken": "fixture:42:color",
+    "width": 960,
+    "height": 540,
+    "format": "rgba16-float",
+    "rowStrideBytes": 7680,
+    "colorSpace": "rec2020",
+    "transferFunction": "linear",
+    "alphaMode": "opaque",
+    "origin": "top-left"
+  },
+  "depth": {
+    "resourceToken": "fixture:42:depth",
+    "width": 960,
+    "height": 540,
+    "format": "r32-float",
+    "encoding": "linear-view-z",
+    "units": "meter",
+    "reverseZ": false,
+    "nearPlane": 0.1,
+    "farPlane": 1000,
+    "invalidValue": "positive-infinity"
+  },
+  "normals": {
+    "resourceToken": "fixture:42:normals",
+    "width": 960,
+    "height": 540,
+    "format": "rgba16-float",
+    "coordinateSpace": "view",
+    "handedness": "right",
+    "encoding": "signed-float"
+  },
+  "motionVectors": {
+    "resourceToken": "fixture:42:motion",
+    "width": 960,
+    "height": 540,
+    "format": "rg16-float",
+    "direction": "current-to-previous",
+    "coordinateSpace": "normalized-uv",
+    "includesCameraMotion": true,
+    "jitterIncluded": false,
+    "invalidValue": "nan"
+  },
+  "jitter": {
+    "x": 0.25,
+    "y": -0.25,
+    "unit": "pixel",
+    "sequence": "halton",
+    "sampleIndex": 42
+  },
+  "reactiveMask": {
+    "resourceToken": "fixture:42:reactive",
+    "width": 960,
+    "height": 540,
+    "format": "r8-unorm",
+    "meaning": "reactive"
+  },
+  "history": {
+    "valid": true,
+    "previousFrameId": 41,
+    "resetReason": null
+  },
+  "capabilityMask": [
+    "depth",
+    "normals",
+    "motion_vectors",
+    "jitter",
+    "reactive_mask",
+    "history"
+  ]
+}
