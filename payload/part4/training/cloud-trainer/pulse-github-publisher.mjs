@@ -132,7 +132,7 @@ export async function publishTrainingData({
     }
     totalBytes += blob.size;
     if (totalBytes > MAX_TRAINING_BATCH_BYTES) {
-      throw new RangeError("Подготовленный набор превышает 30 MiB. Уменьши выборку и повтори отправку.");
+      throw new RangeError("Подготовленный набор превышает 48 MiB. Уменьши выборку и повтори отправку.");
     }
     paths.push(validateTrainPath(manifest.samples[index].path));
   }
