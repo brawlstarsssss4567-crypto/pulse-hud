@@ -27,3 +27,11 @@ The data-preparation script uses HTTP byte ranges to read only selected ZIP memb
 
 ## Honest scope
 The 40-epoch run trains **Vision Core / spatial x2 only**. Temporal Core, RTX Neural and Motion Engine remain separate tracks because they require source-isolated videos, aligned depth/motion/normal/albedo buffers, or paired noisy/clean HDR render data. The spatial checkpoint is not ready for deployment until quality, latency, memory, mobile runtime, renderer integration and device checks pass.
+
+
+## V6 quality diagnostics
+
+- The spatial evaluator records target-detail score (mean Sobel gradient magnitude), edge reconstruction error and high-frequency reconstruction error for each scene.
+- Scenes are split into deterministic, near-equal low/medium/high detail tertiles based on ground-truth HR detail.
+- The V5/V6 comparison reports paired PSNR and SSIM deltas for each detail tier, helping identify whether gains are concentrated in smooth images or textured scenes.
+- These are diagnostic metrics only. Promotion still depends on the frozen paired PSNR/SSIM benchmark, perceptual review, latency and mobile-runtime checks.
