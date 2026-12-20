@@ -136,6 +136,16 @@ class EvolutionGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "scene_ids must be unique"):
             assess_candidate(metrics)
 
+    def test_scene_id_count_and_empty_ids_are_rejected(self):
+        metrics = self.metrics()
+        metrics["scene_ids"] = metrics["scene_ids"][:-1]
+        with self.assertRaisesRegex(ValueError, "scene_ids must be unique"):
+            assess_candidate(metrics)
+        metrics = self.metrics()
+        metrics["scene_ids"][0] = "   "
+        with self.assertRaisesRegex(ValueError, "scene_ids must be unique"):
+            assess_candidate(metrics)
+
 
 class LedgerTests(unittest.TestCase):
     def test_jsonl_experiments_round_trip(self):
