@@ -184,7 +184,9 @@ def run_training(
     history: list[dict[str, Any]] = []
     start_epoch = 1
     state_path = output_dir / "last_training_state.pt"
-    scaler = torch.amp.GradScaler("cuda", enabled=False)
+    amp_dtype = torch.bfloat16 if device.type == "cuda" and torch.cuda.is_bf16_supported() else torch.float16
+    scaler_enabled = device.type == "cuda" and amp_dtype is torch.float16
+    scaler = torch.amp.GradScaler("cuda", enabled=scaler_enabled)
 
     if resume is not None:
         resume_path = Path(resume)
@@ -225,7 +227,7 @@ def run_training(
             indices = sample_indices.to(device="cpu", dtype=torch.long)
             low = make_low_resolution(target, training=True, degradation_profile="benchmark")
             autocast = (
-                torch.autocast(device_type="cuda", dtype=torch.float16)
+                torch.autocast(device_type="cuda", dtype=amp_dtype)
                 if device.type == "cuda" else nullcontext()
             )
             optimizer.zero_grad(set_to_none=True)
