@@ -49,6 +49,12 @@ Ray-tracing state is independent:
 
 A positive RT feature report is not evidence that an acceleration structure has been built or that a ray-query shader has run.
 
+## RGBA8 image-compute candidate
+
+A second build-time shader, `pulse_image_transform.comp`, defines the next image-oriented smoke task: 16×16 `VK_FORMAT_R8G8B8A8_UNORM`, 8×8 local workgroups, invert RGB and preserve alpha. The independent CPU reference handles explicit row stride and validates every output byte.
+
+The capability probe queries `optimalTilingFeatures` for storage-image, transfer-source and transfer-destination bits on the selected physical device. A future optimal-tiling image runner must require all three before allocating the storage images. The shader is compiled to SPIR-V and a dedicated generated header is checked by CI, but no Vulkan image has been allocated or dispatched in this version. See [the image compute contract](../../../docs/foundation/PULSE-IMAGE-COMPUTE-CONTRACT.md).
+
 ## Safety, synchronization and resource lifetime
 
 - The bridge runs on a dedicated worker thread; shader compilation happens at build time.
