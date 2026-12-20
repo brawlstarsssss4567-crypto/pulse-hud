@@ -1,4 +1,4 @@
-name: PULSE DLSS V6 Astra — 40 epochs, 2048 new photos, 512 independent scenes
+name: PULSE DLSS V6 Astra — historical V3–V6 photo union + 2048 new photos
 
 on:
   workflow_dispatch:
@@ -9,12 +9,12 @@ on:
         default: "40"
         type: string
       train_images:
-        description: Unique UHD-IQA source photos for training
+        description: New HC512 source photos to add alongside all verified historical version photos
         required: true
         default: "2048"
         type: string
       validation_scenes:
-        description: Independent UHD-IQA validation/test scenes
+        description: Independent HC512 validation scenes, held out by original source-photo ID
         required: true
         default: "512"
         type: string
@@ -26,12 +26,15 @@ on:
   push:
     branches:
       - pulse-dlss-v6-foundation
+      - pulse-v6-historical-photo-union
     paths:
       - "payload/part4/v6/pulse_v6_spatial_model.py"
       - "payload/part4/v6/train_pulse_v6_spatial.py"
       - "payload/part4/v6/evaluate_pulse_v6.py"
       - "payload/part4/v6/compare_pulse_v5_v6.py"
       - "payload/part4/v6/prepare_uhd_iqa_dataset.py"
+      - "payload/part4/v6/prepare_lucid_historical_union.py"
+      - "payload/part4/v6/test_lucid_historical_union.py"
       - "payload/part4/v6/prepare_lucid_source_split.py"
       - "payload/part4/v6/test_lucid_source_split.py"
       - "payload/part4/v6/test_*.py"
@@ -59,10 +62,10 @@ jobs:
       TRAIN_IMAGES: ${{ inputs.train_images || '2048' }}
       VALIDATION_SCENES: ${{ inputs.validation_scenes || '512' }}
       BATCH_SIZE: ${{ inputs.batch_size || '5' }}
-      DATASET_ROOT: /tmp/pulse-v6-uhdiqa-dataset
-      ARTIFACT_ROOT: /tmp/pulse-v6-uhdiqa-artifacts
+      DATASET_ROOT: /tmp/pulse-v6-historical-union-dataset
+      ARTIFACT_ROOT: /tmp/pulse-v6-historical-union-artifacts
       HF_CACHE_DIR: /tmp/pulse-v6-hf-cache
-      DATA_PROVENANCE: "Phips/lucid-cc0-v2-hc-512 CC0-1.0; 2048 unique original source-photo IDs for training and 512 different source-photo IDs held out for validation; all source IDs from previous V6 training excluded; one 512x512 high-complexity tile per source photo; source IDs and SHA-256 digests in lucid_source_split.json."
+      DATA_PROVENANCE: "PULSE historical photo union: V3, V4, V5 Unified, V5 Astra and V6 baseline LUCID source photos reproduced against immutable CC0-1.0 content hashes; plus 2048 new source-disjoint Phips/lucid-cc0-v2-hc-512 CC0-1.0 photos; 512 independent HC512 source photos reserved for validation; one training sample per original photo ID."
     steps:
       - name: Checkout V6 foundation
         uses: actions/checkout@v4
@@ -144,23 +147,23 @@ jobs:
           print("Verified V6 warm-start checkpoint:", v6_metrics["checkpoint_sha256"])
           PY
 
-      - name: Prepare 2048 new training photos and 512 independent validation scenes
+      - name: Rebuild and merge verified V3–V6 historical photos with 2048 new photos
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$HF_CACHE_DIR" "$ARTIFACT_ROOT"
-          python payload/part4/v6/prepare_lucid_source_split.py \
+          python payload/part4/v6/prepare_lucid_historical_union.py \
             --output "$DATASET_ROOT" \
-            --train-images "$TRAIN_IMAGES" \
+            --train-new-photos "$TRAIN_IMAGES" \
             --validation-scenes "$VALIDATION_SCENES" \
             --seed 20261220 \
             --cache-dir "$HF_CACHE_DIR" \
-            --previous-manifest /tmp/pulse-v6-previous/pulse-v6-dataset/lucid_ingestion.json \
-            --max-shards 24
+            --previous-v6-manifest /tmp/pulse-v6-previous/pulse-v6-dataset/lucid_ingestion.json \
+            --max-new-shards 64
           cp "$DATASET_ROOT/lucid_source_split.json" "$ARTIFACT_ROOT/lucid_source_split.json"
           cp "$DATASET_ROOT/ATTRIBUTION.txt" "$ARTIFACT_ROOT/ATTRIBUTION.txt"
 
-      - name: Audit the new corpus and enforce all 2048/512 source-level constraints
+      - name: Audit the historical photo union and enforce source-level isolation
         shell: bash
         run: |
           set -euo pipefail
@@ -168,36 +171,35 @@ jobs:
             --data "$DATASET_ROOT" \
             --dataset-provenance "$DATA_PROVENANCE" \
             --output "$ARTIFACT_ROOT/dataset_audit_preflight.json"
-          python - "$ARTIFACT_ROOT/dataset_audit_preflight.json" <<'PY'
+          python - "$ARTIFACT_ROOT/dataset_audit_preflight.json" "$DATASET_ROOT/lucid_source_split.json" <<'PY'
           import json, pathlib, sys
           audit = json.loads(pathlib.Path(sys.argv[1]).read_text())
-          lucid = audit.get("lucid_source_split", {})
-          required = {
-              "train_images": 2048,
-              "validation_images": 512,
-              "train_source_photos": 2048,
-              "validation_source_photos": 512,
-              "train_source_overlap": 0,
-              "license": "cc0-1.0",
-          }
-          actual = {
-              "train_images": audit.get("train_images"),
-              "validation_images": audit.get("validation_images"),
-              "train_source_photos": lucid.get("train_source_photos"),
-              "validation_source_photos": lucid.get("validation_source_photos"),
-              "train_source_overlap": lucid.get("train_source_overlap"),
-              "license": lucid.get("license"),
-          }
-          excluded = lucid.get("previous_v6_training_source_photos_excluded", 0)
-          if not isinstance(excluded, int) or excluded < 50:
-              raise SystemExit(f"Too few previous V6 source photos were excluded: {excluded}")
-          for key, expected in required.items():
-              if actual.get(key) != expected:
-                  raise SystemExit(f"{key}: expected {expected!r}, got {actual.get(key)!r}")
-          print("Source-level dataset audit passed:", json.dumps(actual, sort_keys=True), "previous sources excluded:", excluded)
+          manifest = json.loads(pathlib.Path(sys.argv[2]).read_text())
+          union = audit.get("lucid_source_split", {})
+          if audit.get("validation_images") != 512 or union.get("validation_source_photos") != 512:
+              raise SystemExit("Expected 512 independent validation scenes.")
+          if audit.get("train_images") != manifest.get("train_images"):
+              raise SystemExit("Audited training photo count differs from the historical union manifest.")
+          if union.get("train_source_overlap") != 0:
+              raise SystemExit("Source-photo leakage detected.")
+          if union.get("historical_source_photos", 0) < 1 or union.get("new_source_photos") != 2048:
+              raise SystemExit("Historical union or new HC512 training photos are missing.")
+          previous = manifest.get("previous_v6_training", {})
+          if previous.get("source_ids_included") != previous.get("source_ids_total") or not previous.get("all_previous_v6_sources_restored"):
+              raise SystemExit("Previous V6 training sources were not fully restored.")
+          if union.get("historical_hashes_verified") != manifest.get("historical_training", {}).get("verified_hashes"):
+              raise SystemExit("Historical V3–V5 source hash evidence is missing.")
+          print("Historical-union audit passed:", json.dumps({
+              "total_training_photos": audit.get("train_images"),
+              "historical_source_photos": union.get("historical_source_photos"),
+              "new_source_photos": union.get("new_source_photos"),
+              "validation_scenes": audit.get("validation_images"),
+              "previous_v6_source_ids_included": union.get("previous_v6_source_ids_included"),
+              "historical_version_source_photo_counts": union.get("historical_version_source_photo_counts"),
+          }, sort_keys=True))
           PY
 
-      - name: Train V6 for 40 epochs on 2048 new photos with batch size 5
+      - name: Train V6 for 40 epochs on historical union plus 2048 new photos, batch size 5
         shell: bash
         run: |
           set -euo pipefail
@@ -209,7 +211,7 @@ jobs:
             --learning-rate 0.00006 \
             --num-workers 0 \
             --device cpu \
-            --max-train-images "$TRAIN_IMAGES" \
+            --max-train-images 0 \
             --max-validation-images "$VALIDATION_SCENES" \
             --channels 48 \
             --depth 4 \
@@ -226,11 +228,13 @@ jobs:
           python - "$ARTIFACT_ROOT/v6-spatial/training_metrics.json" <<'PY'
           import json, pathlib, sys
           metrics = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          audit_path = pathlib.Path(sys.argv[1]).with_name("dataset_audit.json")
+          audit = json.loads(audit_path.read_text())
           checks = {
               "model_architecture_version": 6,
               "epochs": 40,
               "epochs_planned": 40,
-              "train_images_used": 2048,
+              "train_images_used": audit["train_images"],
               "validation_images_used": 512,
               "effective_batch_size": 5,
               "warm_started": True,
@@ -258,7 +262,7 @@ jobs:
             --lr-dir "$DATASET_ROOT/benchmark/x2" \
             --dataset-provenance "$DATA_PROVENANCE" \
             --device cpu \
-            --output "$ARTIFACT_ROOT/v5-reference-on-uhdiqa-512.json"
+            --output "$ARTIFACT_ROOT/v5-reference-on-historical-union-512.json"
 
       - name: Evaluate V6 on the exact same 512 independent scenes
         shell: bash
@@ -271,7 +275,7 @@ jobs:
             --lr-dir "$DATASET_ROOT/benchmark/x2" \
             --dataset-provenance "$DATA_PROVENANCE" \
             --device cpu \
-            --output "$ARTIFACT_ROOT/v6-spatial/uhdiqa_512_benchmark_metrics.json"
+            --output "$ARTIFACT_ROOT/v6-spatial/historical_union_512_benchmark_metrics.json"
 
       - name: Compare V6 against V5 on byte-identical 512-scene pairs
         shell: bash
@@ -280,14 +284,14 @@ jobs:
           python payload/part4/v6/compare_pulse_v5_v6.py \
             --v5-report "$ARTIFACT_ROOT/v5-reference-on-uhdiqa-512.json" \
             --v6-report "$ARTIFACT_ROOT/v6-spatial/uhdiqa_512_benchmark_metrics.json" \
-            --output "$ARTIFACT_ROOT/v6-vs-v5-uhdiqa-512-comparison.json"
+            --output "$ARTIFACT_ROOT/v6-vs-v5-historical-union-512-comparison.json"
 
       - name: Save V6 model checkpoint and benchmark evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-v6-uhdiqa-40e-${{ github.run_id }}
+          name: pulse-v6-historical-union-40e-${{ github.run_id }}
           path: |
-            /tmp/pulse-v6-uhdiqa-artifacts/
+            /tmp/pulse-v6-historical-union-artifacts/
           if-no-files-found: warn
           retention-days: 30

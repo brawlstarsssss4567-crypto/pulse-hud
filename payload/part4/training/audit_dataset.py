@@ -333,6 +333,184 @@ def audit_uhd_iqa_manifest(data_root: Path) -> dict[str, Any] | None:
 
 
 
+
+
+def audit_lucid_historical_union_manifest(
+    data_root: Path, manifest_path: Path, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Audit the deduplicated historical-version photo union plus new HC512 data."""
+    if payload.get("format") != "pulse.v6.historical-photo-union.v2":
+        raise RuntimeError("Unsupported PULSE V6 historical photo-union format.")
+    if payload.get("dataset_id") != "PULSE-HISTORICAL-LUCID-PLUS-HC512":
+        raise RuntimeError("Unexpected PULSE historical-union dataset ID.")
+    if str(payload.get("license", "")).lower() != "cc0-1.0":
+        raise RuntimeError("Historical union is not declared CC0-1.0.")
+
+    train = payload.get("training_samples")
+    validation = payload.get("validation_samples")
+    if not isinstance(train, list) or not isinstance(validation, list):
+        raise RuntimeError("Historical union manifest is missing train/validation records.")
+    if len(train) != int(payload.get("train_images", -1)):
+        raise RuntimeError("Historical union training count does not match its manifest.")
+    if len(validation) != int(payload.get("validation_scenes", -1)):
+        raise RuntimeError("Historical union validation count does not match its manifest.")
+    if not train or not validation:
+        raise RuntimeError("Historical union has an empty train or validation split.")
+
+    train_ids: set[str] = set()
+    train_names: set[str] = set()
+    train_pixel_hashes: set[str] = set()
+    historical_count = 0
+    new_count = 0
+
+    def safe_relative_file(folder: Path, filename: Any, label: str) -> Path:
+        if not isinstance(filename, str) or not filename or Path(filename).is_absolute():
+            raise RuntimeError(f"Historical union {label} filename is invalid.")
+        if any(part in ("", ".", "..") for part in Path(filename).parts):
+            raise RuntimeError(f"Historical union {label} filename contains an unsafe path.")
+        base = folder.resolve()
+        candidate = (folder / filename).resolve()
+        try:
+            candidate.relative_to(base)
+        except ValueError as error:
+            raise RuntimeError(f"Historical union {label} path escapes its data directory.") from error
+        return candidate
+
+    for item in train:
+        if not isinstance(item, dict):
+            raise RuntimeError("Historical union training record must be an object.")
+        source_id = item.get("source_id")
+        if not isinstance(source_id, str) or not re.fullmatch(r"[0-9]{3,}", source_id):
+            raise RuntimeError("Historical union training source ID is invalid.")
+        if source_id in train_ids:
+            raise RuntimeError(f"Historical union contains multiple images for source photo {source_id}.")
+        filename = item.get("file")
+        if filename in train_names:
+            raise RuntimeError(f"Historical union training filename is duplicated: {filename}")
+        image_path = safe_relative_file(data_root / "train", filename, "training")
+        if not image_path.is_file() or hashlib.sha256(image_path.read_bytes()).hexdigest() != item.get("sha256"):
+            raise RuntimeError(f"Historical union training SHA-256 mismatch: {filename}")
+        try:
+            with Image.open(image_path) as image:
+                image.load()
+                if image.width < 128 or image.height < 128:
+                    raise RuntimeError(f"Historical union training photo is smaller than 128x128: {filename}")
+                if [image.width, image.height] != [item.get("width"), item.get("height")]:
+                    raise RuntimeError(f"Historical union training dimensions mismatch: {filename}")
+                rgb = image.convert("RGB")
+                digest = hashlib.sha256()
+                digest.update(image.width.to_bytes(4, "big"))
+                digest.update(image.height.to_bytes(4, "big"))
+                digest.update(rgb.tobytes())
+                pixel_hash = digest.hexdigest()
+        except OSError as error:
+            raise RuntimeError(f"Cannot decode historical union training image {filename}: {error}") from error
+        if pixel_hash in train_pixel_hashes:
+            raise RuntimeError(f"Historical union contains pixel-identical training photos: {filename}")
+        train_pixel_hashes.add(pixel_hash)
+        train_ids.add(source_id)
+        train_names.add(filename)
+        if item.get("source_kind") == "historical":
+            historical_count += 1
+            if item.get("source_dataset") != "Phips/lucid-cc0-v2":
+                raise RuntimeError("Historical source photo does not identify the original LUCID dataset.")
+            versions = item.get("historical_versions")
+            if not isinstance(versions, list) or not versions:
+                raise RuntimeError("Historical photo is missing its version-coverage tags.")
+        elif item.get("source_kind") == "new_hc512":
+            new_count += 1
+            if item.get("source_dataset") != "Phips/lucid-cc0-v2-hc-512":
+                raise RuntimeError("New training photo does not identify the HC512 dataset.")
+        else:
+            raise RuntimeError(f"Unknown historical union source kind: {item.get('source_kind')!r}")
+
+    validation_ids: set[str] = set()
+    validation_names: set[str] = set()
+    for item in validation:
+        if not isinstance(item, dict):
+            raise RuntimeError("Historical union validation record must be an object.")
+        source_id, filename = item.get("source_id"), item.get("file")
+        if not isinstance(source_id, str) or not re.fullmatch(r"[0-9]{3,}", source_id):
+            raise RuntimeError("Historical union validation source ID is invalid.")
+        if source_id in validation_ids or source_id in train_ids:
+            raise RuntimeError("Historical union has source-photo leakage across train/validation.")
+        if filename in validation_names:
+            raise RuntimeError("Historical union validation filename is duplicated.")
+        hr_path = safe_relative_file(data_root / "val", filename, "validation HR")
+        if not hr_path.is_file() or hashlib.sha256(hr_path.read_bytes()).hexdigest() != item.get("hr_sha256"):
+            raise RuntimeError(f"Historical union validation HR SHA-256 mismatch: {filename}")
+        with Image.open(hr_path) as image:
+            if image.size != (512, 512):
+                raise RuntimeError(f"Historical union validation HR is not 512x512: {filename}")
+        lr_name = item.get("lr_file")
+        lr_path = safe_relative_file(data_root / "benchmark" / "x2", lr_name, "validation LR")
+        if not lr_path.is_file() or hashlib.sha256(lr_path.read_bytes()).hexdigest() != item.get("lr_sha256"):
+            raise RuntimeError(f"Historical union validation LR SHA-256 mismatch: {lr_name}")
+        with Image.open(lr_path) as image:
+            if image.size != (256, 256):
+                raise RuntimeError(f"Historical union validation LR is not 256x256: {lr_name}")
+        validation_ids.add(source_id)
+        validation_names.add(filename)
+
+    if historical_count != int(payload.get("historical_source_photos", -1)):
+        raise RuntimeError("Historical source-photo count does not match manifest.")
+    if new_count != int(payload.get("new_source_photos", -1)):
+        raise RuntimeError("New HC512 source-photo count does not match manifest.")
+    if historical_count + new_count != len(train):
+        raise RuntimeError("Historical and new source counts do not sum to the training set.")
+
+    historical = payload.get("historical_training")
+    expected_hashes = {
+        "v3_raw_first_2048": "0dccedc26971f653f5f5b3ea2e58d4e491b42c7f4266fec2d232a7209912b4a9",
+        "v5_astra_first_256_crops": "ea8b28766bdc7d87816538c94945596262c968634746a42e3f86cbb80cd754d4",
+        "v4_v5_unified_8192_crops": "fdbfd0027c7e73ac471041e5f521fd9f6141e15365818c37a6b862b0c2b5b594",
+    }
+    if not isinstance(historical, dict) or historical.get("dataset_id") != "Phips/lucid-cc0-v2":
+        raise RuntimeError("Historical LUCID source metadata is missing.")
+    if historical.get("revision") != "b074d1c83ce156ea4cfac762a1090d02c9b52545":
+        raise RuntimeError("Historical LUCID source revision is not pinned to the verified version.")
+    if historical.get("license") != "cc0-1.0" or historical.get("verified_hashes") != expected_hashes:
+        raise RuntimeError("Historical LUCID V3–V5 evidence hashes or licence do not match.")
+
+    version_counts = historical.get("version_source_photo_counts")
+    required_versions = ["V3", "V4", "V5_Unified", "V5_Astra", "V6_Baseline"]
+    if not isinstance(version_counts, dict) or any(
+        not isinstance(version_counts.get(version), int) or version_counts[version] < 1
+        for version in required_versions
+    ):
+        raise RuntimeError("Historical union does not cover every verified prior model version.")
+
+    new_source = payload.get("new_training")
+    if not isinstance(new_source, dict) or new_source.get("dataset_id") != "Phips/lucid-cc0-v2-hc-512":
+        raise RuntimeError("New HC512 source metadata is missing.")
+    if new_source.get("license") != "cc0-1.0" or not re.fullmatch(
+        r"[0-9a-f]{40,64}", str(new_source.get("revision", "")), re.IGNORECASE
+    ):
+        raise RuntimeError("New HC512 source metadata has an invalid licence/revision.")
+
+    previous = payload.get("previous_v6_training")
+    if (
+        not isinstance(previous, dict)
+        or not re.fullmatch(r"[0-9a-f]{64}", str(previous.get("manifest_sha256", "")))
+        or previous.get("source_ids_included") != previous.get("source_ids_total")
+        or previous.get("all_previous_v6_sources_restored") is not True
+    ):
+        raise RuntimeError("The previous V6 training photos were not all restored into the historical union.")
+
+    return {
+        "dataset_id": payload["dataset_id"],
+        "historical_source_photos": historical_count,
+        "new_source_photos": new_count,
+        "train_source_photos": len(train_ids),
+        "validation_source_photos": len(validation_ids),
+        "train_source_overlap": 0,
+        "previous_v6_source_ids_included": previous["source_ids_included"],
+        "historical_version_source_photo_counts": version_counts,
+        "historical_hashes_verified": historical["verified_hashes"],
+        "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+    }
+
+
 def audit_lucid_source_split_manifest(data_root: Path) -> dict[str, Any] | None:
     """Validate pinned LUCID-HC512 source-group holdout and image file hashes."""
     manifest_path = data_root / "lucid_source_split.json"
@@ -342,7 +520,11 @@ def audit_lucid_source_split_manifest(data_root: Path) -> dict[str, Any] | None:
         payload = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise RuntimeError(f"Cannot read LUCID source split manifest: {error}") from error
-    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+    if not isinstance(payload, dict):
+        raise RuntimeError("Unsupported LUCID source split manifest schema.")
+    if payload.get("schema_version") == 2:
+        return audit_lucid_historical_union_manifest(data_root, manifest_path, payload)
+    if payload.get("schema_version") != 1:
         raise RuntimeError("Unsupported LUCID source split manifest schema.")
     if payload.get("dataset_id") != "Phips/lucid-cc0-v2-hc-512":
         raise RuntimeError("Unexpected LUCID source split dataset.")
