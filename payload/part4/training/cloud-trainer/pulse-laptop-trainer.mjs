@@ -244,7 +244,11 @@ class ImageValidationPool {
     const task = slot.busy;
     if (!task || !data || data.id !== task.id) return;
     slot.busy = null;
-    if (data.ok && Number.isInteger(data.width) && Number.isInteger(data.height) &&
+    if (data.fallback) {
+      const error = new Error("Фоновый декодер не поддерживается этим браузером.");
+      error.code = WORKER_UNAVAILABLE;
+      task.reject(error);
+    } else if (data.ok && Number.isInteger(data.width) && Number.isInteger(data.height) &&
         /^[a-f0-9]{64}$/i.test(String(data.sha256 || ""))) {
       task.resolve({
         file: task.file,
