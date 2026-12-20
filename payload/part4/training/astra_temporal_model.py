@@ -12,6 +12,7 @@ import math
 import torch
 from torch import nn
 from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
 
 from astra_spatial_model import PULSEAstraSpatialReconstructionNet
 
@@ -63,6 +64,7 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
 
         self.spatial_model = spatial_model or PULSEAstraSpatialReconstructionNet()
         self.max_motion_pixels = float(max_motion_pixels)
+        self.gradient_checkpointing = False
 
         # Current RGB + warped history RGB + XY motion + confidence + 7 scene guides.
         self.temporal_stem = nn.Sequential(
@@ -92,6 +94,12 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
         # Zero initialization guarantees exact spatial fallback before training.
         nn.init.zeros_(self.temporal_refine[-1].weight)
         nn.init.zeros_(self.temporal_refine[-1].bias)
+
+    def set_gradient_checkpointing(self, enabled: bool) -> None:
+        self.gradient_checkpointing = bool(enabled)
+        setter = getattr(self.spatial_model, "set_gradient_checkpointing", None)
+        if callable(setter):
+            setter(bool(enabled))
 
     @staticmethod
     def _validate_rgb(name: str, tensor: torch.Tensor) -> None:
@@ -256,7 +264,11 @@ class PULSEAstraTemporalReconstructionNet(nn.Module):
             (current_lr, warped, normalized_flow, confidence, guides),
             dim=1,
         )
-        features = self.temporal_body(self.temporal_stem(temporal_input))
+        features = self.temporal_stem(temporal_input)
+        if self.training and self.gradient_checkpointing and torch.is_grad_enabled():
+            features = checkpoint(self.temporal_body, features, use_reentrant=False)
+        else:
+            features = self.temporal_body(features)
         features = features * (2.0 * self.temporal_attention(features))
         features = self.temporal_upsample(features)
         residual = 0.05 * torch.tanh(self.temporal_refine(features))
