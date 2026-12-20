@@ -1,0 +1,19 @@
+{
+  "name": "PULSE Cloud Trainer",
+  "short_name": "PULSE Trainer",
+  "description": "PULSE: Black Hole research data intake",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "icons": [
+    {
+      "src": "./pulse-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
