@@ -13,7 +13,7 @@ from audit_rt_denoise_dataset import audit_rt_denoise_dataset
 from audit_pulse_v6_reference_3d import audit_reference_3d
 from evaluate_pulse_v6_motion import evaluate as evaluate_v6_motion_test
 from pulse_v6_motion_model import PULSEV6MotionEngineNet
-from pulse_v6_reference_renderer_3d import render_reference_3d_datasets
+from pulse_v6_reference_renderer_3d import _scene_geometry, render_reference_3d_datasets
 from pulse_v6_rtx_model import PULSEV6NeuralRTXNet
 from pulse_v6_temporal_model import PULSEV6TemporalReconstructionNet
 from train_pulse_framegen import VideoFrameTriplets, audit_video_sources
@@ -46,7 +46,7 @@ class PULSEV6ReferenceRenderer3DTests(unittest.TestCase):
             rtx = audit_rt_denoise_dataset(root / "rtx")
             cross_track = audit_reference_3d(root)
 
-            self.assertEqual(summary["renderer"], "pulse-v6-cpu-3d-direct-light/1.0")
+            self.assertEqual(summary["renderer"], "pulse-v6-cpu-3d-direct-light/1.1-multiscene")
             self.assertEqual(summary["renderer_kind"], "3D direct-light ray renderer with stochastic area-light sampling")
             self.assertEqual(summary["temporal_samples"], 51)
             self.assertEqual(summary["framegen_frames_by_split"], {"train": 18, "val": 18, "test": 18})
@@ -158,6 +158,16 @@ class PULSEV6ReferenceRenderer3DTests(unittest.TestCase):
             self.assertEqual(motion_report["test_triplets_evaluated"], 2)
             self.assertIn("linear_blend_psnr_db", motion_report)
             self.assertIn("motion_region_psnr_gain_db", motion_report)
+
+    def test_scene_families_are_seeded_and_repeatable(self):
+        first = _scene_geometry(101, 0, 18)
+        same = _scene_geometry(101, 0, 18)
+        different = _scene_geometry(202, 0, 18)
+        self.assertEqual(first, same)
+        self.assertNotEqual(first["main_center"], different["main_center"])
+        self.assertNotEqual(first["main_radius"], different["main_radius"])
+        self.assertNotEqual(first["light_center"], different["light_center"])
+        self.assertNotEqual(first["floor_tile_scale"], different["floor_tile_scale"])
 
     def test_renderer_refuses_to_overwrite_an_existing_dataset(self):
         with tempfile.TemporaryDirectory() as temp:
