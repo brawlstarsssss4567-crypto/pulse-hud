@@ -55,6 +55,7 @@ jobs:
           python -m py_compile payload/part4/training/astra_temporal_data.py
           python -m py_compile payload/part4/training/frame_interpolation_model.py
           python -m py_compile payload/part4/training/neural_denoiser.py
+          python -m py_compile payload/part4/v6/export_pulse_v6_tracks.py
       - name: Validate versioned contracts and V6 architecture
         working-directory: payload/part4/v6
         env:
@@ -62,7 +63,7 @@ jobs:
         run: |
           python -m json.tool contracts.schema.json > /dev/null
           python -m json.tool architecture-manifest.json > /dev/null
-          python -m unittest -v test_contracts test_architecture_manifest test_pulse_v6_quality_diagnostics test_pulse_v6_pipeline test_pulse_v6_runtime
+          python -m unittest -v test_contracts test_architecture_manifest test_pulse_v6_quality_diagnostics test_pulse_v6_pipeline test_pulse_v6_runtime test_export_pulse_v6_tracks
       - name: Render deterministic temporal and video fixtures, train/evaluate V6 temporal adapter
         working-directory: payload/part4/v6
         env:
