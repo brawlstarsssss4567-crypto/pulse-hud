@@ -20,6 +20,10 @@ public final class PulseModelManifestContractTest {
             PulseModelManifestContract.V4_ARCHITECTURE, 4), "v4 architecture identity");
         check(PulseModelManifestContract.isSupportedArchitecture(
             PulseModelManifestContract.V5_ARCHITECTURE, 5), "v5 architecture identity");
+        check(PulseModelManifestContract.isSupportedArchitecture(
+            PulseModelManifestContract.V6_ARCHITECTURE, 6), "v6 architecture identity");
+        check(!PulseModelManifestContract.isSupportedArchitecture(
+            PulseModelManifestContract.V6_ARCHITECTURE, 5), "reject v6 name with v5 version");
         check(!PulseModelManifestContract.isSupportedArchitecture(
             PulseModelManifestContract.V5_ARCHITECTURE, 4), "reject v5 name with v4 version");
         check(!PulseModelManifestContract.isSupportedArchitecture(
@@ -67,6 +71,20 @@ public final class PulseModelManifestContractTest {
             "UNKNOWN_SAMPLE_UNIT", true, "a".repeat(64), 1_200_000L, 1_100_000L,
             training, validation
         ), "reject unknown sample unit");
+
+        check(PulseModelManifestContract.isValidTrainingContract(
+            PulseModelManifestContract.LUCID_SOURCE_PHOTO,
+            true, "d".repeat(64), 1_200_000L, 1_100_000L, training, validation
+        ), "accept audited V6 source-photo training");
+
+        check(!PulseModelManifestContract.isValidTrainingContract(
+            PulseModelManifestContract.LUCID_SOURCE_PHOTO,
+            false, "d".repeat(64), 1_200_000L, 1_100_000L, training, validation
+        ), "reject V6 without source split proof");
+        check(!PulseModelManifestContract.isValidTrainingContract(
+            PulseModelManifestContract.LUCID_SOURCE_PHOTO,
+            true, "d".repeat(64), 1_200_000L, 999_999L, training, validation
+        ), "reject V6 with fewer than one million source photos");
 
         System.out.println("PulseModelManifestContractTest: PASS");
     }
