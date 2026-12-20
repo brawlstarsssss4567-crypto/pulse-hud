@@ -30,19 +30,19 @@ class ExportModelSupportTests(unittest.TestCase):
         }
         model, name, version = build_export_model({
             "architecture": V5_ARCHITECTURE,
-            "model_architecture_version": 5,
+            "model_architecture_version": 6,
             "architecture_config": config,
         })
         self.assertIsInstance(model, PULSEAstraSpatialReconstructionNet)
         self.assertEqual(model.architecture_config, config)
         self.assertEqual(name, V5_ARCHITECTURE)
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
 
     def test_rejects_v5_metrics_without_architecture_config(self):
         with self.assertRaisesRegex(ValueError, "missing architecture_config"):
             build_export_model({
                 "architecture": V5_ARCHITECTURE,
-                "model_architecture_version": 5,
+                "model_architecture_version": 6,
             })
 
     def test_rejects_wrong_architecture_version(self):
@@ -62,7 +62,7 @@ class ExportModelSupportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing or invalid"):
             build_export_model({
                 "architecture": V5_ARCHITECTURE,
-                "model_architecture_version": 5,
+                "model_architecture_version": 6,
                 "architecture_config": {
                     "channels": 8,
                     "groups": 2,
