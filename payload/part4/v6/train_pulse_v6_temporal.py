@@ -6,12 +6,30 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import torch
+
 _TRAINING_ROOT = Path(__file__).resolve().parents[1] / "training"
 if str(_TRAINING_ROOT) not in sys.path:
     sys.path.insert(0, str(_TRAINING_ROOT))
 
 from train_astra_temporal import run_training as _run_temporal_training  # noqa: E402
 from pulse_v6_temporal_model import PULSEV6TemporalReconstructionNet  # noqa: E402
+
+
+def load_spatial_checkpoint(model: PULSEV6TemporalReconstructionNet, checkpoint_path: Path) -> str:
+    """Load a verified-shape V6 spatial state_dict into the temporal backbone."""
+    checkpoint_path = Path(checkpoint_path)
+    if not checkpoint_path.is_file():
+        raise FileNotFoundError(f"V6 spatial warm-start checkpoint is missing: {checkpoint_path}")
+    try:
+        state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    except TypeError:
+        state = torch.load(checkpoint_path, map_location="cpu")
+    if not isinstance(state, dict):
+        raise ValueError("V6 spatial warm-start must contain a model state_dict.")
+    model.spatial_model.load_state_dict(state, strict=True)
+    digest = __import__("hashlib").sha256(checkpoint_path.read_bytes()).hexdigest()
+    return digest
 
 
 def run_training(
@@ -28,8 +46,12 @@ def run_training(
     seed: int = 20261220,
     gradient_checkpointing: bool = True,
     model_config: dict[str, Any] | None = None,
+    initialize_spatial_from: Path | None = None,
 ) -> dict[str, Any]:
     model = PULSEV6TemporalReconstructionNet(**(model_config or {}))
+    spatial_warm_start_sha256 = None
+    if initialize_spatial_from is not None:
+        spatial_warm_start_sha256 = load_spatial_checkpoint(model, initialize_spatial_from)
     report = _run_temporal_training(
         Path(data_root), Path(output_dir),
         epochs=epochs, batch_size=batch_size, patch_size=patch_size,
@@ -43,6 +65,7 @@ def run_training(
     report["v6_temporal_adapter_version"] = 1
     report["spatial_architecture_version"] = 6
     report["deployment_status"] = "EXPERIMENTAL_TRAINING_ONLY"
+    report["spatial_warm_start_sha256"] = spatial_warm_start_sha256
     (Path(output_dir) / "training_metrics.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -58,6 +81,8 @@ def main() -> None:
     parser.add_argument("--patch-size", type=int, default=64)
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--initialize-spatial-from", type=Path,
+                        help="Optional compatible V6 spatial best.pt for the temporal backbone warm start.")
     parser.add_argument("--max-train-samples", type=int, default=0)
     parser.add_argument("--max-validation-samples", type=int, default=0)
     parser.add_argument("--seed", type=int, default=20261220)
@@ -83,6 +108,7 @@ def main() -> None:
         device_name=args.device, max_train_samples=args.max_train_samples,
         max_validation_samples=args.max_validation_samples, seed=args.seed,
         gradient_checkpointing=args.gradient_checkpointing, model_config=config,
+        initialize_spatial_from=args.initialize_spatial_from,
     )
     print(json.dumps({key: value for key, value in report.items() if key != "history"}, indent=2))
 
