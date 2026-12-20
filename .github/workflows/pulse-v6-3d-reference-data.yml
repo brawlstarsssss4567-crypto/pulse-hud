@@ -67,7 +67,7 @@ jobs:
 
       - name: Generate the source-isolated 3D video and radiance datasets
         env:
-          SOURCES_PER_SPLIT: ${{ github.event.inputs.sources_per_split || '8' }}
+          SOURCES_PER_SPLIT: ${{ github.event.inputs.sources_per_split || '16' }}
           FRAMES_PER_SOURCE: ${{ github.event.inputs.frames_per_source || '18' }}
           WIDTH: ${{ github.event.inputs.width || '128' }}
           HEIGHT: ${{ github.event.inputs.height || '128' }}
