@@ -70,6 +70,8 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(cpp, /vkCreateInstance/);
     const javaProbe = await readFile(path.join(root, 'native/android/PulseGraphicsVulkanProbe.java'), 'utf8');
     assert.match(javaProbe, /System\.loadLibrary\("pulse_vulkan_probe"\)/);
+    assert.match(javaProbe, /private static JSONObject cachedResult/);
+    assert.match(javaProbe, /public static synchronized JSONObject read\(\)/);
     const plugin = await readFile(path.join(root, 'native/android/PulseTelemetryPlugin.java'), 'utf8');
     assert.match(plugin, /PulseGraphicsCapabilityProbe/);
     assert.match(plugin, /Thread probe = new Thread/);
