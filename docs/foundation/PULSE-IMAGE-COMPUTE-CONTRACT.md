@@ -1,11 +1,11 @@
 # PULSE Image Compute Contract — RGBA8 Storage-Image Smoke Test
 
 **Contract version:** 0.1  
-**Status:** shader and CPU-reference contract; no Vulkan image dispatch is implemented yet.
+**Status:** shader, CPU oracle and Vulkan image dispatch/readback implementation are present; physical-device validation is pending.
 
 ## 1. Purpose
 
-This contract freezes the first image-oriented compute task before connecting Vulkan image resources. It specifies the shader semantics, CPU oracle, row-stride rules and per-device capability gate. The work deliberately remains separate from DLSS reconstruction, RTX denoising and the production renderer.
+This contract freezes and specifies the first image-oriented Vulkan compute task: shader semantics, CPU oracle, row-stride rules, image allocations, synchronization, readback and the per-device capability gate. The native probe now implements the task. It deliberately remains separate from DLSS reconstruction, RTX denoising and the production renderer.
 
 ## 2. Image format and dimensions
 
@@ -20,14 +20,14 @@ The initial Vulkan path is intended to use optimal tiling and these usage roles:
 - input image: storage image + transfer destination;
 - output image: storage image + transfer source.
 
-The current native probe only queries support. It does not create these images or execute the shader.
+The native probe queries support on the selected physical device. Only when all required optimal-tiling features are present does it create the images and execute the shader. Unsupported or partial paths remain explicit and fail closed.
 
 ## 3. Shader semantics
 
 Source: `payload/part4/vulkan/pulse_image_transform.comp`  
 Shader ID: `PULSE_IMAGE_TRANSFORM_COMPUTE_SHADER_V1`
 
-Local workgroup size: 8 × 8 × 1. For a 16 × 16 image, the planned dispatch is 2 × 2 × 1 workgroups.
+Local workgroup size: 8 × 8 × 1. For a 16 × 16 image, the implementation dispatches 2 × 2 × 1 workgroups.
 
 For each pixel, independently:
 - `R_out = 255 - R_in`
@@ -56,9 +56,9 @@ Only `supported` may unlock the future optimal-tiling storage-image task. Partia
 
 Vulkan exposes format features via `VkFormatProperties`; `linearTilingFeatures` and `optimalTilingFeatures` describe different image tilings. The storage-image feature bit indicates whether an image view may be used as a storage image. See the [Khronos format specification](https://docs.vulkan.org/spec/latest/chapters/formats.html) and [VkFormatProperties reference](https://docs.vulkan.org/refpages/latest/refpages/source/VkFormatProperties.html).
 
-## 5. Planned synchronization and readback sequence
+## 5. Implemented synchronization and readback sequence
 
-The later Vulkan image runner must implement and test this sequence:
+The Vulkan image runner records this sequence in a single command buffer:
 1. allocate input/output images only after format support is confirmed;
 2. allocate host-visible staging buffers with explicit row stride and buffer size;
 3. upload input pixels and transition input image from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`;
@@ -72,11 +72,11 @@ The later Vulkan image runner must implement and test this sequence:
 
 The exact access masks, pipeline stages, image subresource ranges and old/new layouts must be covered by tests. No image object is destroyed while an in-flight command may still reference it; timeout/error handling follows the existing context-quarantine policy.
 
-## 6. Build and CPU verification
+## 6. Build, reporting and verification
 
-CMake compiles the image GLSL source to SPIR-V using the Android NDK `glslc`, validates the SPIR-V magic/length and generates a dedicated SPIR-V C++ header. The generated header is a build artifact for the next runtime stage; this contract does not yet link or dispatch the image kernel from the Vulkan compute runtime.
+CMake compiles the image GLSL source to SPIR-V using the Android NDK `glslc`, validates the SPIR-V magic/length and generates a dedicated SPIR-V C++ header. The JNI probe embeds that header, creates the storage-image pipeline, dispatches the kernel, reads the result back and runs the byte-for-byte CPU comparison. The runtime capability report exposes status, reason, dispatch/readback flags, validated pixel count, allocation sizes and host/CPU durations.
 
-CI independently compiles and runs `pulse_image_reference_test.cpp` with a host C++ compiler, and the Android ABI matrix compiles the image shader for `arm64-v8a`, `armeabi-v7a` and `x86_64`. These checks validate CPU semantics and shader compilation only; they do not prove that the image kernel has executed on a physical Android GPU.
+CI independently compiles and runs `pulse_image_reference_test.cpp` with a host C++ compiler, compiles the JNI image runner and shader for `arm64-v8a`, `armeabi-v7a` and `x86_64`, compiles the Android Java report bridge and validates the report invariants. This verifies build integration and CPU reference behavior, but it does not prove that the image kernel has executed on a physical Android GPU.
 
 ## 7. Explicit non-goals
 
@@ -87,4 +87,4 @@ This is not:
 - a texture sampler, renderer integration or frame pipeline;
 - a performance, bandwidth, power or thermal benchmark.
 
-The next gate is a separate Vulkan image execution module that consumes the queried capability result and runs this exact kernel with staging, layout transitions, barriers, fence wait and CPU byte-for-byte readback. Only after that succeeds on representative physical devices should PULSE begin image-oriented reconstruction/denoising kernels.
+The next gate is physical-device validation on representative Android GPU families: verify real storage-image allocation and shader dispatch, byte-for-byte readback, failure/fallback behavior, then measure GPU execution with timestamp queries plus sustained memory, power and thermal impact. The current host submit-to-fence duration is not a GPU timestamp. Only after those checks should PULSE begin image-oriented reconstruction/denoising kernels.
