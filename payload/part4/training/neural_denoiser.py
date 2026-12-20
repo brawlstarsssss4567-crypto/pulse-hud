@@ -1,14 +1,38 @@
-"""PULSE RTX Neural Denoiser v2: multi-scale, G-buffer-conditioned HDR reconstruction."""
+"""PULSE RTX Neural Denoiser v3: frequency-aware, G-buffer-conditioned HDR reconstruction."""
 from __future__ import annotations
 
 import torch
 from torch import nn
 from torch.nn import functional as F
 
-MODEL_ARCHITECTURE_VERSION = 2
+MODEL_ARCHITECTURE_VERSION = 3
 TILE_SIZE = 64
 INPUT_CHANNELS = 10
 INPUT_ABI = "PULSE_RTX_NEURAL_DENOISE_64X64_10CH"
+
+
+class FixedRadianceFrequencyFeatures(nn.Module):
+    """Expose per-channel Sobel and Laplacian cues without changing the mobile ABI."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        sobel_x = torch.tensor(
+            [[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]],
+            dtype=torch.float32,
+        ) / 8.0
+        sobel_y = sobel_x.t().contiguous()
+        laplacian = torch.tensor(
+            [[0.0, 1.0, 0.0], [1.0, -4.0, 1.0], [0.0, 1.0, 0.0]],
+            dtype=torch.float32,
+        ) / 4.0
+        kernels = torch.stack((sobel_x, sobel_y, laplacian), dim=0).unsqueeze(1)
+        self.register_buffer("kernels", kernels.repeat(3, 1, 1, 1), persistent=False)
+
+    def forward(self, radiance: torch.Tensor) -> torch.Tensor:
+        if radiance.ndim != 4 or radiance.shape[1] != 3:
+            raise ValueError("Expected NCHW RGB radiance.")
+        padded = F.pad(radiance, (1, 1, 1, 1), mode="replicate")
+        return F.conv2d(padded, self.kernels.to(dtype=radiance.dtype), groups=3)
 
 
 class ResidualBlock(nn.Module):
@@ -68,14 +92,10 @@ class MultiScaleRadianceContext(nn.Module):
 class PULSENeuralDenoiser(nn.Module):
     """10-channel noisy-HDR + G-buffer guide model, RGB radiance output.
 
-    Input channels are ordered as:
-      0:3 noisy linear RGB radiance
-      3:4 normalized linear view depth
-      4:7 signed view-space normals
-      7:10 diffuse albedo
-
-    A zero-initialized residual head preserves the noisy input exactly at
-    initialization. The ABI is a 64x64 tile in and a 64x64 clean RGB tile out.
+    Input channels remain noisy RGB, normalized view depth, signed view normals,
+    and diffuse albedo. Nine fixed radiance-frequency channels are added only
+    inside the model. The zero-initialized residual head preserves the noisy
+    input exactly at initialization, maintaining a safe baseline.
     """
 
     def __init__(self, base_channels: int = 24) -> None:
@@ -84,7 +104,8 @@ class PULSENeuralDenoiser(nn.Module):
             raise ValueError("base_channels must be >= 8 and divisible by 4")
         c1, c2, c3 = base_channels, base_channels * 2, base_channels * 4
 
-        self.stem = nn.Conv2d(INPUT_CHANNELS, c1, 3, padding=1)
+        self.frequency_features = FixedRadianceFrequencyFeatures()
+        self.stem = nn.Conv2d(INPUT_CHANNELS + 9, c1, 3, padding=1)
         self.encoder1 = nn.Sequential(ResidualBlock(c1), ResidualBlock(c1))
         self.guide_modulation = GuideConditionedModulation(7, c1)
         self.down1 = nn.Conv2d(c1, c2, 3, stride=2, padding=1)
@@ -111,7 +132,9 @@ class PULSENeuralDenoiser(nn.Module):
             raise ValueError("Input tile dimensions must be >=16 and divisible by 4.")
 
         noisy_rgb = guides[:, 0:3]
-        level1 = self.encoder1(self.activation(self.stem(guides)))
+        frequency = self.frequency_features(noisy_rgb)
+        network_input = torch.cat((guides, frequency), dim=1)
+        level1 = self.encoder1(self.activation(self.stem(network_input)))
         level1 = self.guide_modulation(level1, guides[:, 3:10])
         level2 = self.encoder2(self.activation(self.down1(level1)))
         latent = self.radiance_context(self.bottleneck(self.activation(self.down2(level2))))
