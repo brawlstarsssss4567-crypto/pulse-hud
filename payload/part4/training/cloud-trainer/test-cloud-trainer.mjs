@@ -258,7 +258,7 @@ test("prepared data publisher blocks oversized batches and unsafe train paths be
   }), /48 MiB/);
   assert.equal(calls, 0);
   manifest.samples[0].path = "../escape.png";
-  const safeSize = Array.from({ length: 5 }, () => ({ blob: new Blob([new Uint8Array([1])]) }));
+  const safeSize = Array.from({ length: 8 }, () => ({ blob: new Blob([new Uint8Array([1])]) }));
   await assert.rejects(() => publishTrainingData({
     repository: "owner/repo", branch: "main", token: "github_pat_test_secret",
     manifest, samples: safeSize, fetchImpl
@@ -273,5 +273,5 @@ test("GitHub publisher rejects missing tokens and unsafe branch names", async ()
   }), /Fine-grained token/);
   await assert.rejects(() => publishExperimentReport({
     repository: "owner/repo", branch: "../main", token: "github_pat_test_secret", manifest
-  }), /valid GitHub branch/);
+  }), /Укажи существующую ветку GitHub/);
 });
