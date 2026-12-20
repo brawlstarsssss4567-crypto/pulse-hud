@@ -272,6 +272,8 @@ public final class PulseGraphicsInferenceRuntime {
             || !"PASS".equals(m.optString("qualityGate",""))
             || !PulseModelManifestContract.isSupportedArchitecture(
                 m.optString("modelArchitecture",""), m.optInt("modelArchitectureVersion",-1))
+            || (PulseModelManifestContract.V6_ARCHITECTURE.equals(m.optString("modelArchitecture",""))
+                && !PulseModelManifestContract.LUCID_SOURCE_PHOTO.equals(m.optString("trainingSampleUnit","")))
             || !hasSupportedTrainingManifest(m)
             || !"PULSE_ANDROID_X2_TILE_64X64".equals(m.optString("benchmarkInferenceAbi",""))
             || m.optInt("benchmarkTileSize",-1)!=64
