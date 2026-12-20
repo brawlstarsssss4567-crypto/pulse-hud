@@ -1,4 +1,5 @@
 #include <vulkan/vulkan.h>
+#include <jni.h>
 
 #include <dlfcn.h>
 #include <cstdint>
