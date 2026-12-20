@@ -106,6 +106,11 @@ def _runtime_signature(metrics: dict[str, Any], label: str) -> dict[str, Any]:
     if not isinstance(audit, str) or len(audit) != 64:
         raise ValueError(f"{label} training metrics are missing the dataset audit SHA-256.")
     signature["dataset_audit_sha256"] = audit
+    for field in ("train_content_sha256", "validation_content_sha256"):
+        content_hash = metrics.get(field)
+        if not isinstance(content_hash, str) or len(content_hash) != 64:
+            raise ValueError(f"{label} training metrics are missing {field}.")
+        signature[field] = content_hash
     history = metrics.get("history")
     if not isinstance(history, list) or not history:
         raise ValueError(f"{label} training metrics need at least one completed epoch.")
@@ -148,10 +153,12 @@ def compare_v4_v5(
         field for field in RUNTIME_CONTROL_FIELDS
         if v4_runtime[field] != v5_runtime[field]
     ]
-    dataset_match = (
-        v4_runtime["dataset_audit_sha256"] == v5_runtime["dataset_audit_sha256"]
-    )
-    runtime_comparable = not runtime_differences and dataset_match
+    dataset_content_differences = [
+        field for field in ("train_content_sha256", "validation_content_sha256")
+        if v4_runtime[field] != v5_runtime[field]
+    ]
+    dataset_content_match = not dataset_content_differences
+    runtime_comparable = not runtime_differences and dataset_content_match
     throughput_speedup = (
         v5_runtime["training_samples_per_second"]
         / v4_runtime["training_samples_per_second"]
@@ -182,7 +189,10 @@ def compare_v4_v5(
             "throughput_speedup": throughput_speedup,
             "runtime_comparable": runtime_comparable,
             "runtime_control_differences": runtime_differences,
-            "dataset_audit_match": dataset_match,
+            "dataset_content_match": dataset_content_match,
+            "dataset_content_differences": dataset_content_differences,
+            "v4_dataset_audit_sha256": v4_runtime["dataset_audit_sha256"],
+            "v5_dataset_audit_sha256": v5_runtime["dataset_audit_sha256"],
             "twenty_x_throughput_target_reached": speed_20x,
         },
         "overall_twenty_x_claim_verified": quality_20x or speed_20x,
