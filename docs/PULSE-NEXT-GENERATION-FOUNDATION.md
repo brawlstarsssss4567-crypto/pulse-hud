@@ -140,6 +140,7 @@ These products are references for publicly described capabilities and integratio
 - Dataset and training governance: docs/foundation/PULSE-DATASET-AND-TRAINING-GOVERNANCE.md
 - Quality and benchmark standard: docs/foundation/PULSE-QUALITY-AND-BENCHMARK-STANDARD.md
 - Mobile runtime and integration standard: docs/foundation/PULSE-MOBILE-RUNTIME-STANDARD.md
+- Runtime capability report and evidence levels: docs/foundation/PULSE-RUNTIME-CAPABILITY-REPORT.md
 
 These documents are normative design requirements for future work. Any intentional deviation must be recorded as an architecture decision with rationale, trade-offs and a migration plan.
 
@@ -167,7 +168,8 @@ These documents are normative design requirements for future work. Any intention
 - Keep a CPU reference path for correctness.
 - Implement Vulkan compute prototypes behind the same runtime interface.
 - Measure real device latency, memory, power and thermal behavior.
-- Exit: provider parity and performance are measured on at least one device per supported GPU family.
+- Emit a machine-readable runtime capability report that distinguishes API declarations, runtime probes, provider smoke tests and end-to-end renderer validation.
+- Exit: provider parity and performance are measured on at least one device per supported GPU family, with capability provenance recorded for every tested device.
 
 ### Phase E — research model families
 - Compare compact CNN/residual, recurrent temporal, attention/transformer and hybrid variants.
