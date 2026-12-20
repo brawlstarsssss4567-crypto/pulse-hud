@@ -9,6 +9,7 @@ import torch
 
 from astra_spatial_model import PULSEAstraSpatialReconstructionNet
 from astra_warm_start import warm_start_v4_to_astra
+from model import PULSEReconstructionNet
 
 
 class AstraWarmStartTests(unittest.TestCase):
@@ -25,6 +26,8 @@ class AstraWarmStartTests(unittest.TestCase):
             "upsample.0.bias": torch.full_like(target["upsample.0.bias"], 0.125),
             "output.weight": torch.full_like(target["output.weight"], 0.125),
             "output.bias": torch.full_like(target["output.bias"], 0.125),
+            "refine.weight": torch.full_like(target["refine.weight"], 0.125),
+            "refine.bias": torch.full_like(target["refine.bias"], 0.125),
             "context.global_projection.weight": torch.full_like(target["context.global_projection.weight"], 0.125),
             "context.global_projection.bias": torch.full_like(target["context.global_projection.bias"], 0.125),
             "context.fusion.weight": torch.full_like(target["context.fusion.weight"], 0.125),
@@ -116,6 +119,10 @@ class AstraWarmStartTests(unittest.TestCase):
             model.shallow.weight,
             torch.full_like(model.shallow.weight, 0.125),
         )
+        torch.testing.assert_close(
+            model.refine.weight,
+            torch.full_like(model.refine.weight, 0.125),
+        )
         local_fusion_mapping = [
             item for item in report["loaded_tensors"]
             if item["target"] == "context.local.fusion.weight"
@@ -126,6 +133,36 @@ class AstraWarmStartTests(unittest.TestCase):
             model.context.local.fusion.weight,
             torch.full_like(model.context.local.fusion.weight, 0.375),
         )
+
+    def test_aligned_warm_start_reproduces_v4_forward_before_finetuning(self):
+        v4 = PULSEReconstructionNet(
+            channels=16, blocks=12, growth_channels=8
+        ).eval()
+        astra = self.make_model().eval()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = root / "real-v4.pt"
+            metrics = root / "real-v4-metrics.json"
+            torch.save(v4.state_dict(), checkpoint)
+            metrics.write_text(json.dumps({
+                "architecture": "PULSEReconstructionNet-x2",
+                "model_architecture_version": 4,
+                "train_content_sha256": "a" * 64,
+                "validation_content_sha256": "b" * 64,
+                "validation_images_audited": 136,
+            }), encoding="utf-8")
+            report = warm_start_v4_to_astra(
+                astra, checkpoint, metrics,
+                expected_train_content_sha256="a" * 64,
+                expected_validation_content_sha256="b" * 64,
+            )
+        self.assertEqual(report["loaded_tensor_count"], 110)
+        self.assertEqual(report["skipped_tensors"], [])
+        low = torch.rand(1, 3, 13, 15)
+        with torch.no_grad():
+            expected = v4(low)
+            actual = astra(low)
+        torch.testing.assert_close(actual, expected, rtol=2e-5, atol=2e-6)
 
     def test_v4_transfer_requires_matching_training_dataset(self):
         model = self.make_model()
