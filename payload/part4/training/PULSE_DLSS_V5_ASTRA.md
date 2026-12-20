@@ -45,7 +45,7 @@ The former large-corpus path used bounded shuffle only because an in-memory erro
 
 This keeps Python-side difficulty state bounded rather than allocating one score tensor per dataset item. It does **not** make image decoding or SQLite I/O free; measure throughput before increasing replay fraction.
 
-The store is placed beside model artifacts, not inside the dataset directory. Keep it with `last_training_state.pt` when resuming. A changed dataset-index fingerprint creates a new store rather than mixing difficulty scores across different corpus revisions.
+The store is placed beside model artifacts, not inside the dataset directory. Its filename includes the index fingerprint, training sample count and patches-per-image setting, so a changed corpus or training shape gets a separate score store. Keep the matching SQLite database (and any WAL sidecar) with `last_training_state.pt` when resuming.
 
 ### 4. Validation-only experiment ranking
 
