@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Build a provenance-aware Astra temporal dataset from licensed video sources.
 
+CI compiles this entry point without downloading or training on media.
+
 OpenCV is used only for deterministic frame decoding and optical-flow sidecars.
 Each source video is assigned wholly to one split; never split adjacent frames
 from the same source across train/validation/test.
