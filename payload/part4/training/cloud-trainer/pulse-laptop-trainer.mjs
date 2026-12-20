@@ -63,6 +63,8 @@ function updateButtons() {
   $("clearQueueBtn").disabled = locked || state.files.length === 0;
   $("pickFilesBtn").disabled = locked;
   $("pickFolderBtn").disabled = locked;
+  $("githubToken").disabled = locked;
+  $("clearTokenBtn").disabled = locked;
 }
 
 function clearFiles() {
