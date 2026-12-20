@@ -125,7 +125,8 @@ def build_index(
             "INSERT INTO corpus_meta(key, value) VALUES ('schema_version', ?)",
             (str(SCHEMA_VERSION),),
         )
-        connection.commit()  # Persist schema metadata before long ingestion so first-build recovery can resume.\n    try:
+        connection.commit()  # Persist schema metadata before long ingestion so first-build recovery can resume.
+    try:
         # First pass streams rights/provenance records directly into SQLite.
         with provenance_jsonl.open("r", encoding="utf-8") as stream:
             for line_number, line in enumerate(stream, start=1):
