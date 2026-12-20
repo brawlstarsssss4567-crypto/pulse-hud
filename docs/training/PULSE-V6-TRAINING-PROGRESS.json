@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T18:45:00Z",
+  "checked_at_utc": "2026-12-20T16:32:03.274Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -62,9 +62,19 @@
   "comparison_training": {
     "workflow_run_id": 50629517470,
     "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50629517470",
-    "status": "in_progress",
+    "status": "success",
     "current_step": "Train V6 for 40 epochs on 2048 new photos with batch size 5",
-    "role": "new-data-only control run; not the historical-union model"
+    "role": "completed new-data-only control run and first V6 research-quality win over V5",
+    "completed": true,
+    "job_id": 156224897257,
+    "artifact_id": 17375484319,
+    "artifact_name": "pulse-v6-uhdiqa-40e-50629517470",
+    "epochs_completed": 40,
+    "batch_size": 5,
+    "training_images": 2048,
+    "validation_scenes": 512,
+    "warm_started": true,
+    "device": "CPU GitHub Actions runner"
   },
   "new_github_intake": {
     "source_branch": "pulse-black-hole-foundation",
@@ -129,13 +139,13 @@
     "historical_reconstruction_workflow_run_id": 50632653152
   },
   "next_evidence_required": [
-    "40 completed epoch records and final artifacts for the 4734-image primary run",
-    "40 completed epoch records and final artifacts for the 2048-image new-data control",
-    "20 completed epoch records and final artifacts for the 6782-image expanded MSE run",
-    "20 completed epoch records and final artifacts for the 6782-image detail-aware challenger",
-    "512-scene V5 and V6 PSNR/SSIM comparisons on identical pairs",
-    "MSE baseline versus detail-aware challenger comparison on the same 512 scenes",
-    "deduplicated intake merge report for the 19 laptop source-photo IDs"
+    "Actual 512-scene LPIPS comparison for completed 2048/512 V6 versus V5 run 50629517470",
+    "Finish 40-epoch 4734-image historical union run and compare V5/V6 on identical 512 scenes",
+    "Finish 20-epoch 6782-image expanded MSE run and compare V5/V6 on identical 512 scenes",
+    "Finish 20-epoch 6782-image detail-aware challenger and compare against both V5 and MSE-only V6",
+    "Measure V6 versus V5 latency and peak memory on the same inference ABI",
+    "Implement and train production-quality Temporal, Neural RTX and Motion tracks on source-isolated datasets",
+    "Physical Android testing, real renderer integration, secure model signing and release APK"
   ],
   "expanded_training": {
     "branch": "pulse-v6-expanded-hc512-4096",
@@ -209,22 +219,22 @@
       "label": "new-data-only control",
       "run_id": 50629517470,
       "job_id": 156224897257,
-      "status": "in_progress",
-      "step": "40-epoch training"
+      "status": "success",
+      "step": "completed; paired V5/V6 512-scene comparison uploaded"
     },
     {
       "label": "expanded union + 4096 new",
       "run_id": 50638720418,
       "job_id": 156253770954,
       "status": "in_progress",
-      "step": "20-epoch training; data assembly and audit passed"
+      "step": "20-epoch training"
     },
     {
       "label": "detail-aware challenger",
       "run_id": 50647182006,
       "job_id": 156280345552,
       "status": "in_progress",
-      "step": "historical union + HC512 dataset rebuild; all setup and tests passed"
+      "step": "20-epoch training"
     }
   ],
   "detail_aware_challenger": {
@@ -265,11 +275,11 @@
   },
   "completion_branch": {
     "branch": "pulse-v6-completion",
-    "commit": "082e10fa3780da579f119ab933e6df5bb5949a54",
+    "commit": "4cbe20ceb9bddc6473b6d0a91b16dea6d437ac20",
     "base_branch": "pulse-v6-roadmap-integration",
-    "status": "validation_queued",
-    "workflow_run_id": 50648053164,
-    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50648053164",
+    "status": "research-completion integration CI success; LPIPS evaluation queued",
+    "workflow_run_id": 50650611066,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650611066",
     "merged_tracks": [
       "V6 Vision Core spatial x2",
       "Reference Renderer",
@@ -293,7 +303,30 @@
         "verified model signatures and signed release APK"
       ]
     },
-    "scope_note": "This is an integrated research/release-candidate branch, not a production release. The release gate intentionally remains blocked until real model/renderer/device evidence exists."
+    "scope_note": "This is an integrated research/release-candidate branch, not a production release. The release gate intentionally remains blocked until real model/renderer/device evidence exists.",
+    "successful_ci_runs": [
+      {
+        "run_id": 50649648620,
+        "status": "success",
+        "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50649648620"
+      },
+      {
+        "run_id": 50650359371,
+        "status": "success",
+        "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650359371"
+      },
+      {
+        "run_id": 50650611066,
+        "status": "success",
+        "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650611066"
+      }
+    ],
+    "lpips_contract_ci": {
+      "run_id": 50650359354,
+      "status": "success",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650359354"
+    },
+    "new_2048_lpips_workflow": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650725638"
   },
   "active_runs": [
     {
@@ -399,5 +432,57 @@
     ],
     "main_branch_changed": false,
     "production_release_created": false
+  },
+  "first_verified_v6_benchmark": {
+    "source_run_id": 50629517470,
+    "source_artifact_id": 17375484319,
+    "source_artifact_name": "pulse-v6-uhdiqa-40e-50629517470",
+    "dataset": "Phips/lucid-cc0-v2-hc-512",
+    "license": "CC0-1.0",
+    "training_images": 2048,
+    "independent_validation_scenes": 512,
+    "epochs": 40,
+    "benchmark_pair_sha256": "ff10a92da8aa80ce17553fd835d563e8bf4abe9c9bb13118003de3883a2607b6",
+    "v5": {
+      "checkpoint_sha256": "6693631c2e7f82811230d722ce6c20ceb321c0b2c21ec9012e13cdae197384b0",
+      "psnr_db": 26.30121802672494,
+      "mean_ssim": 0.8772761842701584
+    },
+    "v6": {
+      "checkpoint_sha256": "ff32f81d57fbe81224a818885c120ec318da52519adb5c76287ec184b02e8156",
+      "psnr_db": 26.976028142794007,
+      "mean_ssim": 0.8894683681428432,
+      "best_validation_psnr_db": 26.634735115337413,
+      "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
+      "average_inference_ms_per_scene_cpu": 447.14241837299437
+    },
+    "delta": {
+      "psnr_db": 0.674810116069068,
+      "mean_ssim": 0.012192183872684836,
+      "scenes_v6_better_psnr": 507,
+      "scenes_v6_worse_psnr": 5,
+      "mse_reduction_factor_v5_over_v6": 1.1681026565038768
+    },
+    "interpretation": "V6 is measurably better than V5 on this exact independent 512-scene HC512 benchmark. This is a research-quality win, not production release approval: V6 PSNR remains below 35 dB; LPIPS, latency-vs-V5, peak memory, physical Android and renderer integration are outstanding."
+  },
+  "lpips_evaluation": {
+    "evaluator": "payload/part4/v6/evaluate_pulse_v6_lpips.py",
+    "tests": "payload/part4/v6/test_evaluate_pulse_v6_lpips.py",
+    "optional_dependencies": "payload/part4/v6/requirements-lpips.txt",
+    "completed_contract_ci": {
+      "run_id": 50650359354,
+      "status": "success",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650359354",
+      "test_scope": "LPIPS evidence contracts, aligned x2 crop and same-pair/checkpoint fingerprint checks; no pretrained LPIPS model weights downloaded."
+    },
+    "actual_metric_run": {
+      "run_id": 50650725638,
+      "status": "queued",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650725638",
+      "v6_run_id": 50629517470,
+      "v6_artifact_name": "pulse-v6-uhdiqa-40e-50629517470",
+      "scope": "Rebuild the exact original 2048/512 source split, verify manifest and audit fingerprints, then compute paired AlexNet-LPIPS on the same 512 scenes."
+    },
+    "methodology": "One deterministic central 128x128 LR crop and exact 256x256 HR counterpart per source photo; V5 and V6 use identical crops. Full original paired HR/LR file contents are fingerprinted."
   }
 }

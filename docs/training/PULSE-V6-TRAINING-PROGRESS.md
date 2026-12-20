@@ -1,6 +1,6 @@
 # PULSE DLSS V6 Astra — training progress
 
-Last checked: 2026-12-20T18:45:00Z (UTC)
+Last checked: 2026-12-20T16:32:03.274Z (UTC)
 
 ## Primary run: historical union + new images
 
@@ -142,3 +142,38 @@ The project remains **BETA** until the release gate has real, completed model be
 4. Export/sign every track, build a true Android multi-session native runtime and integrate it with Unity/Unreal or another owned renderer.
 5. Run physical Android device tests for provider availability, frame latency, FPS, memory, thermals, camera cuts, occlusions and fallback.
 6. Build and verify a release APK only after every release gate passes. No changes were made to \`main\` and no production release is declared.
+
+
+## First verified V6 spatial win over V5 — 512 independent scenes
+
+- Completed 40-epoch run: [50629517470](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50629517470).
+- Artifact: `pulse-v6-uhdiqa-40e-50629517470`, artifact ID `17375484319`.
+- Training recipe: 2,048 unique CC0-1.0 HC512 source photos, 512 different held-out source photos, 40 epochs, batch size 5, CPU runner, warm-start from the previous V6 spatial checkpoint.
+- Pair fingerprint for both V5 and V6: `ff10a92da8aa80ce17553fd835d563e8bf4abe9c9bb13118003de3883a2607b6`.
+
+| Metric | V5 Astra | V6 | Delta |
+|---|---:|---:|---:|
+| Global PSNR | 26.301218 dB | **26.976028 dB** | **+0.674810 dB** |
+| Mean SSIM | 0.877276 | **0.889468** | **+0.012192** |
+
+V6 scored higher PSNR on 507 of 512 scenes and lower on 5. This is the first measured V6-over-V5 win on an independent 512-scene same-pair benchmark. It is not a production release: V6 is below the 35 dB absolute target; LPIPS, physical Android, latency-vs-V5, peak-memory-vs-V5 and renderer tests remain open. CPU inference averaged about 447 ms per scene in this evaluator, which is not an Android speed measurement.
+
+## LPIPS evaluation added
+
+- Added `payload/part4/v6/evaluate_pulse_v6_lpips.py`, contract tests and optional pinned dependencies.
+- LPIPS contract CI: [run 50650359354](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650359354) — successful.
+- Added a manual 6,782-photo LPIPS workflow for the expanded historical union and a separate 2,048/512 workflow for the completed control run.
+- The 2,048/512 workflow is now queued: [run 50650725638](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650725638). It reconstructs the original source split and compares manifest and audit fingerprints before scoring; actual LPIPS values are not available yet.
+
+## Completion branch and CI
+
+- Current branch: `pulse-v6-completion`, commit `4cbe20ceb9bddc6473b6d0a91b16dea6d437ac20`.
+- Full completion CI: [run 50650611066](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650611066) — successful, including Java native manifest tests, Python foundation/Temporal/RTX/Motion smoke checks, ONNX export CPU parity, LPIPS contract tests and release-gate tests.
+- The branch remains a research/release candidate. `main` was not changed and no release APK was approved.
+
+## Latest active training status
+
+- `50632653152`: 4,734-photo historical union, still training.
+- `50638720418`: 6,782-photo expanded MSE, still training.
+- `50647182006`: 6,782-photo detail-aware challenger, still training.
+- `50629517470`: completed successfully; first independent 512-scene V6-over-V5 result recorded above.
