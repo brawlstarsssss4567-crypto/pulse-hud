@@ -225,6 +225,28 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
     )):
         raise RuntimeError("A not_run image compute task cannot report allocated resources or timings")
 
+    timestamp_status = image_compute["gpuTimestampStatus"]
+    timestamp_duration_ns = image_compute["gpuTimestampDurationNs"]
+    timestamp_valid_bits = image_compute["timestampValidBits"]
+    timestamp_period_ns = image_compute["timestampPeriodNs"]
+    if timestamp_status == "measured":
+        if not image_dispatch_completed or timestamp_valid_bits == 0 or timestamp_period_ns <= 0:
+            raise RuntimeError("A measured GPU timestamp requires a completed dispatch and verified timestamp capability")
+        if timestamp_duration_ns <= 0:
+            raise RuntimeError("A measured GPU timestamp must report a positive GPU duration")
+    elif timestamp_status == "below_resolution":
+        if not image_dispatch_completed or timestamp_valid_bits == 0 or timestamp_period_ns <= 0:
+            raise RuntimeError("A below_resolution timestamp requires a completed dispatch and supported timestamp capability")
+        if timestamp_duration_ns != 0:
+            raise RuntimeError("A below_resolution timestamp cannot report a positive duration")
+    else:
+        if timestamp_duration_ns != 0:
+            raise RuntimeError("GPU timestamp duration is available only for a measured timestamp")
+        if timestamp_status == "pending" and image_dispatch_completed:
+            raise RuntimeError("A pending timestamp cannot remain pending after a completed image dispatch")
+        if timestamp_status == "not_available" and image_dispatch_completed:
+            raise RuntimeError("A completed image dispatch must report why GPU timestamp measurement was unavailable")
+
     ray = report["graphics"]["rayTracing"]
     if ray["status"] in {"features_verified", "build_smoke_tested"}:
         if not all(
@@ -487,6 +509,30 @@ def main() -> int:
     else:
         raise RuntimeError("Negative runtime fixture was unexpectedly accepted: image compute without required format support")
 
+    bad_gpu_timestamp = copy.deepcopy(runtime_report)
+    bad_gpu_timestamp["graphics"]["vulkan"]["imageComputeFormat"] = {
+        "format": "VK_FORMAT_R8G8B8A8_UNORM",
+        "status": "supported",
+        "queried": True,
+        "storageImageSupported": True,
+        "transferSourceSupported": True,
+        "transferDestinationSupported": True,
+    }
+    bad_gpu_timestamp["graphics"]["vulkan"]["imageCompute"].update({
+        "status": "dispatch_completed",
+        "dispatchCompleted": True,
+        "gpuTimestampStatus": "measured",
+        "gpuTimestampDurationNs": 2500,
+        "timestampValidBits": 0,
+        "timestampPeriodNs": 1.0,
+    })
+    try:
+        validate_runtime_capability_report(bad_gpu_timestamp)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Negative runtime fixture was unexpectedly accepted: GPU timestamp measured without timestamp support")
+
     bad_queue_claim = copy.deepcopy(runtime_report)
     bad_queue_claim["graphics"]["vulkan"]["probeStatus"] = "physical_device_queried"
     bad_queue_claim["graphics"]["vulkan"]["computeQueueVerified"] = True
@@ -522,7 +568,7 @@ def main() -> int:
 
     print(
         f"PULSE foundation contract validation passed: "
-        f"{len(validators)} schemas, {len(BINDINGS)} examples, 21 rejection tests."
+        f"{len(validators)} schemas, {len(BINDINGS)} examples, 22 rejection tests."
     )
     return 0
 
