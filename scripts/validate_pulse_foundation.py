@@ -86,6 +86,14 @@ def validate_runtime_capability_report(report: dict[str, Any]) -> None:
         )
 
     vulkan = report["graphics"]["vulkan"]
+    vulkan_provider_entries = [
+        provider for provider in providers if provider["name"] == "VULKAN_COMPUTE"
+    ]
+    if vulkan_provider_entries and not vulkan["computeQueueVerified"]:
+        raise RuntimeError("Vulkan compute provider cannot be detected without a verified compute queue family")
+    for provider in vulkan_provider_entries:
+        if provider["source"] != "VULKAN_PHYSICAL_DEVICE_QUERY" or provider["sessionSmokeTested"]:
+            raise RuntimeError("Vulkan queue discovery must not be presented as a provider session smoke test")
     if vulkan["computeQueueVerified"] and vulkan["probeStatus"] not in {
         "compute_queue_verified", "command_submitted"
     }:
