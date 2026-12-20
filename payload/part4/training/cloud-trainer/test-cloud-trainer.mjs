@@ -114,19 +114,27 @@ test("browser loader uses the pinned official Hub SDK and bounded TAR access", a
   assert.doesNotMatch(loader, /datasets-server\.huggingface\.co|\/rows\?|\/splits\?/);
 });
 
-test("laptop UI uses only explicit local file selection and does not auto-load Hugging Face", async () => {
+test("Laptop Trainer offers both Hugging Face auto-intake and explicit local file selection", async () => {
   const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("./pulse-laptop-trainer.mjs", import.meta.url), "utf8");
+  const hf = await readFile(new URL("./pulse-huggingface-intake.mjs", import.meta.url), "utf8");
+  const loader = await readFile(new URL("./pulse-webdataset-loader.mjs", import.meta.url), "utf8");
   const publisher = await readFile(new URL("./pulse-laptop-github-publisher.mjs", import.meta.url), "utf8");
   assert.match(html, /PULSE Laptop Trainer/);
   assert.match(html, /laptop-inbox/);
   assert.match(html, /pulse-laptop-trainer\.mjs/);
   assert.match(html, /id="folderInput"/);
-  assert.doesNotMatch(html, /huggingface\.co|cdn\.jsdelivr|datasetId|hfToken|publishDataBtn/);
+  assert.match(html, /id="hfDatasetId"/);
+  assert.match(html, /id="hfAutoLoadBtn"/);
+  assert.match(html, /https:\/\/cdn\.jsdelivr\.net/);
+  assert.match(app, /mountHuggingFaceIntake/);
   assert.match(app, /detectDesktop/);
   assert.match(app, /addFiles/);
   assert.match(app, /publishLaptopBatch/);
   assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB|document\.cookie/);
+  assert.match(hf, /state\.loader\.sample/);
+  assert.match(hf, /CC0-1\.0/);
+  assert.match(loader, /downloadFile/);
   assert.match(publisher, /export async function publishLaptopBatch/);
   assert.match(publisher, /payload\/part4\/training\/laptop-inbox/);
   assert.match(publisher, /MAX_REF_RETRIES = 4/);
