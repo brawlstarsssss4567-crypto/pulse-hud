@@ -357,7 +357,12 @@
                 "inputImageAllocationBytes",
                 "outputImageAllocationBytes",
                 "hostSubmitToFenceDurationNs",
-                "cpuReferenceValidationDurationNs"
+                "cpuReferenceValidationDurationNs",
+                "gpuTimestampStatus",
+                "gpuTimestampReason",
+                "gpuTimestampDurationNs",
+                "timestampValidBits",
+                "timestampPeriodNs"
               ],
               "properties": {
                 "shaderId": {
@@ -435,6 +440,35 @@
                 "cpuReferenceValidationDurationNs": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "gpuTimestampStatus": {
+                  "enum": [
+                    "not_available",
+                    "unsupported",
+                    "pending",
+                    "measured",
+                    "below_resolution",
+                    "failed"
+                  ]
+                },
+                "gpuTimestampReason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "gpuTimestampDurationNs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "timestampValidBits": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 64
+                },
+                "timestampPeriodNs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000
                 }
               }
             }
