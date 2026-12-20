@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 
 namespace {
@@ -60,6 +61,11 @@ struct ImageFunctions {
     PFN_vkDestroyFence destroyFence = nullptr;
     PFN_vkQueueSubmit queueSubmit = nullptr;
     PFN_vkWaitForFences waitForFences = nullptr;
+    PFN_vkCreateQueryPool createQueryPool = nullptr;
+    PFN_vkDestroyQueryPool destroyQueryPool = nullptr;
+    PFN_vkCmdResetQueryPool cmdResetQueryPool = nullptr;
+    PFN_vkCmdWriteTimestamp cmdWriteTimestamp = nullptr;
+    PFN_vkGetQueryPoolResults getQueryPoolResults = nullptr;
 };
 
 struct MappedBuffer {
@@ -90,6 +96,7 @@ struct ImageResources {
     VkPipeline pipeline = VK_NULL_HANDLE;
     VkCommandPool commandPool = VK_NULL_HANDLE;
     VkFence fence = VK_NULL_HANDLE;
+    VkQueryPool timestampQueryPool = VK_NULL_HANDLE;
     bool keepAliveUntilProcessExit = false;
 
     void cleanupBuffer(MappedBuffer* buffer) {
@@ -131,6 +138,9 @@ struct ImageResources {
 
         if (fence != VK_NULL_HANDLE && functions->destroyFence != nullptr) {
             functions->destroyFence(device, fence, nullptr);
+        }
+        if (timestampQueryPool != VK_NULL_HANDLE && functions->destroyQueryPool != nullptr) {
+            functions->destroyQueryPool(device, timestampQueryPool, nullptr);
         }
         if (commandPool != VK_NULL_HANDLE && functions->destroyCommandPool != nullptr) {
             functions->destroyCommandPool(device, commandPool, nullptr);
@@ -321,6 +331,9 @@ bool pulseRunImageTransformComputeSmokeTest(
     uint32_t queueFamilyIndex,
     PFN_vkGetInstanceProcAddr getProcAddress,
     bool requiredFormatFeaturesVerified,
+    uint32_t queueTimestampValidBits,
+    bool timestampComputeAndGraphics,
+    double timestampPeriodNs,
     PulseImageComputeResult* result,
     bool* quarantineNativeContext
 ) {
@@ -328,6 +341,8 @@ bool pulseRunImageTransformComputeSmokeTest(
     result->width = kWidth;
     result->height = kHeight;
     result->stagingBufferBytes = kImageBytes * 2u;
+    result->timestampValidBits = queueTimestampValidBits;
+    result->timestampPeriodNs = timestampPeriodNs;
     if (!requiredFormatFeaturesVerified) {
         result->status = "unsupported";
         result->reason = "RGBA8_OPTIMAL_STORAGE_AND_TRANSFER_FEATURES_NOT_VERIFIED";
@@ -435,6 +450,50 @@ bool pulseRunImageTransformComputeSmokeTest(
     PULSE_LOAD_IMAGE_DEVICE(waitForFences, PFN_vkWaitForFences, "vkWaitForFences")
 
 #undef PULSE_LOAD_IMAGE_DEVICE
+
+    // Timestamp queries are optional: their absence must never block image compute.
+    functions.createQueryPool = reinterpret_cast<PFN_vkCreateQueryPool>(
+        getDeviceProcAddress(resources.device, "vkCreateQueryPool"));
+    functions.destroyQueryPool = reinterpret_cast<PFN_vkDestroyQueryPool>(
+        getDeviceProcAddress(resources.device, "vkDestroyQueryPool"));
+    functions.cmdResetQueryPool = reinterpret_cast<PFN_vkCmdResetQueryPool>(
+        getDeviceProcAddress(resources.device, "vkCmdResetQueryPool"));
+    functions.cmdWriteTimestamp = reinterpret_cast<PFN_vkCmdWriteTimestamp>(
+        getDeviceProcAddress(resources.device, "vkCmdWriteTimestamp"));
+    functions.getQueryPoolResults = reinterpret_cast<PFN_vkGetQueryPoolResults>(
+        getDeviceProcAddress(resources.device, "vkGetQueryPoolResults"));
+
+    if (!timestampComputeAndGraphics || queueTimestampValidBits == 0
+        || timestampPeriodNs <= 0.0) {
+        result->gpuTimestampStatus = "unsupported";
+        result->gpuTimestampReason = !timestampComputeAndGraphics
+            ? "TIMESTAMP_COMPUTE_STAGE_NOT_SUPPORTED"
+            : (queueTimestampValidBits == 0
+                ? "QUEUE_FAMILY_TIMESTAMP_VALID_BITS_ZERO"
+                : "TIMESTAMP_PERIOD_NOT_POSITIVE");
+    } else if (functions.createQueryPool == nullptr
+        || functions.destroyQueryPool == nullptr
+        || functions.cmdResetQueryPool == nullptr
+        || functions.cmdWriteTimestamp == nullptr
+        || functions.getQueryPoolResults == nullptr) {
+        result->gpuTimestampStatus = "unsupported";
+        result->gpuTimestampReason = "VULKAN_TIMESTAMP_ENTRY_POINT_MISSING";
+    } else {
+        VkQueryPoolCreateInfo queryPoolInfo{};
+        queryPoolInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+        queryPoolInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        queryPoolInfo.queryCount = 2;
+        const VkResult queryPoolStatus = functions.createQueryPool(
+            resources.device, &queryPoolInfo, nullptr, &resources.timestampQueryPool);
+        if (queryPoolStatus == VK_SUCCESS
+            && resources.timestampQueryPool != VK_NULL_HANDLE) {
+            result->gpuTimestampStatus = "pending";
+            result->gpuTimestampReason = "GPU_TIMESTAMP_QUERY_POOL_CREATED";
+        } else {
+            result->gpuTimestampStatus = "failed";
+            result->gpuTimestampReason = "VK_CREATE_TIMESTAMP_QUERY_POOL_FAILED";
+        }
+    }
 
     VkQueue queue = VK_NULL_HANDLE;
     functions.getDeviceQueue(resources.device, queueFamilyIndex, 0, &queue);
@@ -705,7 +764,18 @@ bool pulseRunImageTransformComputeSmokeTest(
         VK_PIPELINE_BIND_POINT_COMPUTE,
         resources.pipelineLayout,
         0, 1, &descriptorSet, 0, nullptr);
+    if (resources.timestampQueryPool != VK_NULL_HANDLE) {
+        functions.cmdResetQueryPool(commandBuffer, resources.timestampQueryPool, 0, 2);
+        functions.cmdWriteTimestamp(
+            commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+            resources.timestampQueryPool, 0);
+    }
     functions.cmdDispatch(commandBuffer, 2, 2, 1);
+    if (resources.timestampQueryPool != VK_NULL_HANDLE) {
+        functions.cmdWriteTimestamp(
+            commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+            resources.timestampQueryPool, 1);
+    }
 
     VkImageMemoryBarrier outputToTransfer{};
     outputToTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -796,6 +866,38 @@ bool pulseRunImageTransformComputeSmokeTest(
 
     result->dispatchCompleted = true;
     result->status = "dispatch_completed";
+
+    if (resources.timestampQueryPool != VK_NULL_HANDLE) {
+        uint64_t timestamps[2] = {0, 0};
+        const VkResult queryResult = functions.getQueryPoolResults(
+            resources.device, resources.timestampQueryPool, 0, 2,
+            sizeof(timestamps), timestamps, sizeof(uint64_t),
+            VK_QUERY_RESULT_64_BIT);
+        if (queryResult != VK_SUCCESS) {
+            result->gpuTimestampStatus = "failed";
+            result->gpuTimestampReason = "VK_GET_TIMESTAMP_QUERY_RESULTS_FAILED";
+        } else {
+            const uint64_t timestampMask = queueTimestampValidBits >= 64
+                ? std::numeric_limits<uint64_t>::max()
+                : ((uint64_t{1} << queueTimestampValidBits) - 1u);
+            const uint64_t elapsedTicks = (timestamps[1] - timestamps[0]) & timestampMask;
+            const long double elapsedNs =
+                static_cast<long double>(elapsedTicks)
+                * static_cast<long double>(timestampPeriodNs);
+            if (elapsedTicks == 0 || elapsedNs < 1.0L) {
+                result->gpuTimestampStatus = "below_resolution";
+                result->gpuTimestampReason = "GPU_TIMESTAMP_DELTA_BELOW_RESOLUTION";
+            } else if (elapsedNs > static_cast<long double>(
+                std::numeric_limits<uint64_t>::max())) {
+                result->gpuTimestampStatus = "failed";
+                result->gpuTimestampReason = "GPU_TIMESTAMP_DURATION_OVERFLOW";
+            } else {
+                result->gpuTimestampDurationNs = static_cast<uint64_t>(elapsedNs);
+                result->gpuTimestampStatus = "measured";
+                result->gpuTimestampReason = "GPU_TIMESTAMP_DURATION_MEASURED";
+            }
+        }
+    }
     if (!resources.readback.coherent) {
         VkMappedMemoryRange range{};
         range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
