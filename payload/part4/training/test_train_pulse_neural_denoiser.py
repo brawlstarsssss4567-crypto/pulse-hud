@@ -12,8 +12,41 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from train_pulse_neural_denoiser import RTDenoiseTileDataset, augment_view_guides
+from train_pulse_neural_denoiser import (
+    RTDenoiseTileDataset,
+    augment_view_guides,
+    combine_denoising_losses,
+)
 from active_learning_sampler import BoundedShuffleSampler
+
+
+class RTXLossProfileTests(unittest.TestCase):
+    def test_psnr_profile_is_exactly_mean_squared_error(self):
+        prediction = torch.rand(2, 3, 16, 16, requires_grad=True)
+        target = torch.rand(2, 3, 16, 16)
+        loss, per_sample_mse = combine_denoising_losses(prediction, target, profile="psnr")
+        self.assertTrue(torch.allclose(loss, torch.nn.functional.mse_loss(prediction, target)))
+        self.assertEqual(tuple(per_sample_mse.shape), (2,))
+
+    def test_detail_profile_adds_gradient_supervision_and_backpropagates(self):
+        prediction = torch.rand(2, 3, 16, 16, requires_grad=True)
+        target = torch.rand(2, 3, 16, 16)
+        psnr_loss, _ = combine_denoising_losses(prediction, target, profile="psnr")
+        detail_loss, per_sample_mse = combine_denoising_losses(
+            prediction, target, profile="detail", gradient_weight=0.1
+        )
+        self.assertGreaterEqual(float(detail_loss.detach()), float(psnr_loss.detach()))
+        self.assertEqual(tuple(per_sample_mse.shape), (2,))
+        detail_loss.backward()
+        self.assertIsNotNone(prediction.grad)
+        self.assertTrue(torch.isfinite(prediction.grad).all())
+
+    def test_invalid_loss_profile_and_weight_are_rejected(self):
+        prediction = torch.rand(1, 3, 16, 16)
+        with self.assertRaisesRegex(ValueError, "loss profile"):
+            combine_denoising_losses(prediction, torch.rand_like(prediction), profile="unknown")
+        with self.assertRaisesRegex(ValueError, "finite and non-negative"):
+            combine_denoising_losses(prediction, torch.rand_like(prediction), gradient_weight=float("nan"))
 
 
 class BoundedShuffleSamplerTests(unittest.TestCase):
@@ -340,6 +373,8 @@ class RTDenoiseTileDatasetTests(unittest.TestCase):
                     "--epochs", "2",
                     "--batch-size", "1",
                     "--learning-rate", "0.0001",
+                    "--loss-profile", "detail",
+                    "--gradient-loss-weight", "0.05",
                     "--active-learning-replay-fraction", "0.5",
                     "--active-learning-warmup-epochs", "0",
                     "--device", "cpu",
@@ -361,6 +396,8 @@ class RTDenoiseTileDatasetTests(unittest.TestCase):
                 (output_root / "training_metrics.json").read_text(encoding="utf-8")
             )
             self.assertEqual(training_metrics["epochs"], 2)
+            self.assertEqual(training_metrics["loss_config"]["profile"], "detail")
+            self.assertEqual(training_metrics["loss_config"]["gradient_weight"], 0.05)
             self.assertEqual(training_metrics["active_learning_last_epoch"]["replay_draw_count"], 1)
             self.assertEqual(training_metrics["active_learning_last_epoch"]["dataset_size"], 2)
 
@@ -371,6 +408,7 @@ class RTDenoiseTileDatasetTests(unittest.TestCase):
             )
             sampler_state = checkpoint["active_learning_sampler_state"]
             self.assertEqual(sampler_state["current_epoch"], 2)
+            self.assertEqual(checkpoint["loss_config"]["profile"], "detail")
             self.assertTrue(bool(sampler_state["observed"].all()))
 
             ledger = (output_root / "experiment_ledger.jsonl").read_text(encoding="utf-8")
