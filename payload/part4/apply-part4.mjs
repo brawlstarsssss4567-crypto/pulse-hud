@@ -23,7 +23,7 @@ const replaceOnce = (content, search, replacement, label) => {
   return content.slice(0, first) + replacement + content.slice(first + search.length);
 };
 
-for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseModelManifestContract.java', 'PulseRtxDenoiserContract.java', 'PulseRtxDenoiserRuntime.java']) {
+for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseModelManifestContract.java', 'PulseRtxDenoiserContract.java', 'PulseRtxDenoiserRuntime.java', 'PulseRtxDenoiserContract.java', 'PulseRtxDenoiserRuntime.java']) {
   await write('native/android/' + name, await readPayload(name));
 }
 
@@ -108,7 +108,10 @@ if (typeof window !== 'undefined') {
     setMode: options => native.setGraphicsMode(options),
     getModelState: () => native.getGraphicsModelState(),
     loadModel: () => native.loadGraphicsModel(),
-    unloadModel: () => native.unloadGraphicsModel()
+    unloadModel: () => native.unloadGraphicsModel(),
+    getRtxDenoiserModelState: () => native.getRtxDenoiserModelState(),
+    loadRtxDenoiserModel: () => native.loadRtxDenoiserModel(),
+    unloadRtxDenoiserModel: () => native.unloadRtxDenoiserModel()
   });
 }`,
   'expose allow-listed graphics bridge');
