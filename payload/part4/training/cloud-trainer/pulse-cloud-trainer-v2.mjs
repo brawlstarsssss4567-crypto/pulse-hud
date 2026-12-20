@@ -575,7 +575,7 @@ async function publishPreparedDataToGitHub() {
 }
 async function runAutomatic() {
   const button = $("autoRunBtn");
-  if (currentTrack() !== "vision_sr" || state.loading) return;
+  if (currentTrack() !== "vision_sr" || state.loading || state.autoLoading) return;
   button.disabled = true;
   $("connectBtn").disabled = true;
   setProgress(0, "Автоматический запуск…");
@@ -600,18 +600,30 @@ async function runAutomatic() {
     setStatus("Шаг 3/4: проверяю лицензирование, размеры, SHA-256 и train-only манифест…");
     await validateSelection();
 
-    const githubToken = $("githubToken").value.trim();
-    if (githubToken) {
-      setStatus("Шаг 4/4: отправляю метаданные эксперимента в GitHub…");
+    const githubTokenValue = $("githubToken").value;
+    if (githubTokenValue.trim()) {
+      const githubToken = state.normalizeGitHubToken(githubTokenValue);
+      setStatus("Шаг 4/5: отправляю train-изображения и manifest в GitHub…");
+      const uploaded = await state.publishTrainingData({
+        repository: "brawlstarsssss4567-crypto/pulse-hud",
+        branch: $("githubBranch").value.trim(),
+        token: githubToken,
+        manifest: state.manifest,
+        samples: Array.from(state.selected.values()),
+        onProgress: (done, total, name) => setStatus("Шаг 4/5: GitHub " + done + "/" + total + " · " + name)
+      });
+      setStatus("Шаг 5/5: сохраняю журнал эксперимента в GitHub…");
       const pushed = await state.publisher({
         repository: "brawlstarsssss4567-crypto/pulse-hud",
         branch: $("githubBranch").value.trim(),
         token: githubToken,
         manifest: state.manifest
       });
-      $("githubStatus").textContent = "Отчёт опубликован: " + pushed.path + " · commit " + pushed.commitSha.slice(0, 7);
-      setStatus("Готово: автоматически выбраны и проверены " + state.selected.size + " изображений; отчёт сохранён в GitHub. TAR-пакет готов к экспорту.", "good");
-      log("GitHub report committed: " + pushed.path + " (" + pushed.commitSha.slice(0, 7) + ").");
+      $("githubStatus").textContent = "Данные и отчёт опубликованы · " + uploaded.root + " · commit " + pushed.commitSha.slice(0, 7);
+      $("publishDataStatus").className = "status good";
+      $("publishDataStatus").textContent = "GitHub получил " + uploaded.imageCount + " изображений, manifest, attribution и отчёт.";
+      setStatus("Готово: " + state.selected.size + " изображений подготовлены и отправлены в GitHub. TAR-пакет также готов к экспорту.", "good");
+      log("GitHub data committed: " + uploaded.root + " (" + pushed.commitSha.slice(0, 7) + ").");
     } else {
       $("githubStatus").textContent = "Пакет готов; для автоматической публикации добавь Fine-grained token с Contents: Read and write.";
       setStatus("Готово: автоматически выбраны и проверены " + state.selected.size + " изображений. TAR-пакет готов; GitHub-пропуск — токен ещё не добавлен.", "warn");
