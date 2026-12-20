@@ -27,7 +27,7 @@ on:
         default: "512"
         type: string
       epochs:
-        description: CPU research epochs (default 5, maximum 20); full_gpu is set to 20 or the configured target
+        description: CPU research epochs (default 5, maximum 40); full_gpu is set to 20 or the configured target
         required: true
         default: "5"
         type: string
@@ -88,7 +88,6 @@ on:
       - "payload/part4/training/train_astra_spatial.py"
       - "payload/part4/training/astra_warm_start.py"
       - "payload/part4/training/test_astra_warm_start.py"
-      - ".github/workflows/pulse-model-training.yml"
       - "payload/part4/training/evaluate_astra_spatial.py"
       - "payload/part4/training/astra_temporal_data.py"
       - "payload/part4/training/train_astra_temporal.py"
@@ -135,14 +134,14 @@ jobs:
   train-and-evaluate:
     name: PULSE x2 training, independent benchmark and signed package
     runs-on: ${{ inputs.profile == 'full_gpu' && inputs.gpu_runner_label || 'ubuntu-latest' }}
-    timeout-minutes: ${{ inputs.profile == 'full_gpu' && 360 || 120 }}
+    timeout-minutes: ${{ inputs.profile == 'full_gpu' && 360 || 180 }}
     env:
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
       MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '512' }}
-      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '20') || '5' }}
+      EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5-40]') && '40') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5-30]') && '30') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '20') || '5' }}
       RESUME_RUN_ID: ${{ inputs.resume_run_id || '' }}
       BATCH_SIZE: ${{ inputs.profile == 'full_gpu' && '32' || inputs.batch_size || '1' }}
       NUM_WORKERS: ${{ inputs.profile == 'full_gpu' && '4' || '0' }}
@@ -231,8 +230,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! [[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] || [ "$EPOCHS" -gt 20 ]; then
-            echo "::error::CPU research epochs must be an integer from 1 to 20."
+          if ! [[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] || [ "$EPOCHS" -gt 40 ]; then
+            echo "::error::CPU research epochs must be an integer from 1 to 40."
             exit 1
           fi
           echo "PULSE CPU benchmark epochs: $EPOCHS"
@@ -383,7 +382,7 @@ jobs:
           fi
 
       - name: Find latest successful Astra V5 checkpoint for continuation
-        if: env.PROFILE == 'cpu_smoke' && env.RESUME_RUN_ID == '' && github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]')
+        if: env.PROFILE == 'cpu_smoke' && env.RESUME_RUN_ID == '' && github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
