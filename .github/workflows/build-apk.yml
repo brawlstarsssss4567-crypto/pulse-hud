@@ -487,7 +487,11 @@ jobs:
           APK="pulsehud_work/dist/PULSE-HUD-debug.apk"
           test -s "$APK"
           unzip -t "$APK" >/dev/null
-          VULKAN_PROBE_LIBS="$(unzip -Z1 "$APK" | grep -E '^lib/.*/libpulse_vulkan_probe[.]so
+          VULKAN_PROBE_LIBS="$(unzip -Z1 "$APK" | grep -F 'libpulse_vulkan_probe.so' || true)"
+          test -n "$VULKAN_PROBE_LIBS"
+          printf '%s\n' "$VULKAN_PROBE_LIBS" | while read -r lib; do
+            unzip -p "$APK" "$lib" | strings | grep -q 'VULKAN_LOADER_NOT_AVAILABLE'
+          done
           unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
           unzip -p "$APK" assets/public/css/app.css > /tmp/pulse-app.css
           unzip -p "$APK" assets/public/css/pulse-black-hole-refresh.css > /tmp/pulse-black-hole-refresh.css
