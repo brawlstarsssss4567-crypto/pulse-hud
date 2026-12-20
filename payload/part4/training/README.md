@@ -7,6 +7,7 @@ This directory contains the PULSE x2 RGB reconstruction model v4 training pipeli
 The new opt-in `--astra` training engine adds a deterministic foundation/refinement/consolidation curriculum, phase-controlled hard-example replay, and a disk-backed SQLite hard-example sampler for large indexed corpora. The model architecture and Android x2 inference ABI intentionally remain unchanged; this is a training-engine upgrade, not a new pretrained checkpoint or a claim of NVIDIA DLSS parity.
 
 - [PULSE DLSS v5 Astra architecture and operating contract](PULSE_DLSS_V5_ASTRA.md)
+- `astra_benchmark.py` compares v4 and v5 quality and throughput on matched reports; a 20x MSE reduction is +13.0103 dB, not 20 dB.
 - Experimental temporal model: `astra_temporal_model.py` (current/previous LR frames, backward motion, confidence and depth/normal/albedo guides; no production weights or runtime integration yet).
 - Enable it with `--astra` on `train_pulse_sr.py`.
 - With `--index-db`, Astra writes a bounded difficulty database beside the model artifacts. Keep that SQLite file with the resumable checkpoint.
