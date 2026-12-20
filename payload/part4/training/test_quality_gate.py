@@ -89,7 +89,7 @@ class QualityGateTests(unittest.TestCase):
             "train_images_used": MIN_TRAIN_IMAGES,
             "train_sample_unit": "SOURCE_IMAGE_RANDOM_PATCH",
             "dataset_provenance": "SQLite streaming corpus; per-image rights and source IDs verified.",
-            "streaming_index_schema": 1,
+            "streaming_index_schema": 2,
             "index_fingerprint": "c" * 64,
             "train_license_counts": {"CC0-1.0": MIN_TRAIN_IMAGES},
             "source_group_split_verified": True,
