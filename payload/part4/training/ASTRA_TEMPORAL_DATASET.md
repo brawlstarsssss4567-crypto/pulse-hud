@@ -97,3 +97,43 @@ python .\payload\part4\training\evaluate_astra_temporal.py --data "D:\PULSE\astr
 The evaluator compares temporal reconstruction with the same model's spatial-only output and reports global PSNR, lower-tail per-sample gain and regression fraction. Do not use the test report to tune hyperparameters; reserve new unseen source videos if the architecture is changed in response to test results.
 
 No sample motion archive or trained temporal checkpoint is bundled with this code. Until a real, rights-cleared sequence dataset is supplied and the independent report is reviewed, the temporal model remains a research pipeline rather than a production DLSS feature.
+
+## Automated video ingestion
+
+The new prepare_astra_temporal_video.py utility builds the manifest and aligned frame/motion files from one explicitly cleared source video. Install opencv-python-headless in the same Python environment as the training dependencies. Example for the Blender Foundation Big Buck Bunny source (verify the current licence notice and retain its attribution before use):
+
+```powershell
+python .\payload\part4\training\prepare_astra_temporal_video.py `
+  --video "D:\PULSE\sources\bbb.mp4" `
+  --output "D:\PULSE\astra-temporal" `
+  --source-id bbb_train_01 --split train `
+  --source-url "https://peach.blender.org/" `
+  --title "Big Buck Bunny" `
+  --license "CC BY 3.0" `
+  --license-url "https://creativecommons.org/licenses/by/3.0/" `
+  --attribution "(c) copyright 2008, Blender Foundation / www.bigbuckbunny.org" `
+  --training-allowed --commercial-use-allowed `
+  --frame-stride 2 --max-pairs 0
+```
+
+Run the command separately for each source video and assign each original video to exactly one split. Use different source videos for validation and test; do not make a random frame-level split. The builder stores original-resolution decoded frames, creates x2 bicubic LR-space backward optical flow using Farneback, and derives a conservative forward/backward consistency confidence mask. It hashes every asset and the original video and appends the source to the manifest without replacing earlier sources.
+
+Important limitations:
+- Farneback flow is an estimated motion field, not renderer ground-truth motion vectors. It is suitable for a first temporal research baseline, not a final production motion-vector training corpus.
+- The builder does not create depth, normals or albedo. The model receives zero scene guides unless a separate renderer/G-buffer capture pipeline supplies aligned guides.
+- Optical flow quality must be measured on representative motion, disocclusion, fast camera movement and thin geometry before training.
+- A source with a changing resolution, odd dimensions or frames smaller than 128x128 is rejected.
+- The generated dataset is marked PREPARED_NOT_YET_AUDITED. Run the temporal auditor through the training entry point before training.
+
+### Data readiness gate
+
+The new audit_temporal_rtx_readiness.py utility audits both temporal and RTX manifests and fails closed unless the default production data thresholds are met: 1,000,000 temporal training pairs, 1,000,000 RTX training tiles, 100 independent temporal test source videos and 100 independent RTX test scenes, with no split leakage or duplicate RTX tiles.
+
+```powershell
+python .\payload\part4\training\audit_temporal_rtx_readiness.py `
+  --temporal-data "D:\PULSE\astra-temporal" `
+  --rtx-data "D:\PULSE\rtx-denoise-data" `
+  --output "D:\PULSE\graphics-data-readiness.json"
+```
+
+A failing report is expected until the required licensed source corpus is actually captured and audited. Do not mark the dataset complete from the number of frames downloaded alone.
