@@ -694,6 +694,13 @@ bool pulseRunImageTransformComputeSmokeTest(
         return false;
     }
 
+    if (resources.timestampQueryPool != VK_NULL_HANDLE) {
+        functions.cmdResetQueryPool(commandBuffer, resources.timestampQueryPool, 0, 2);
+        functions.cmdWriteTimestamp(
+            commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+            resources.timestampQueryPool, 0);
+    }
+
     VkImageMemoryBarrier initialBarriers[2]{};
     initialBarriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
     initialBarriers[0].srcAccessMask = 0;
@@ -762,18 +769,7 @@ bool pulseRunImageTransformComputeSmokeTest(
         VK_PIPELINE_BIND_POINT_COMPUTE,
         resources.pipelineLayout,
         0, 1, &descriptorSet, 0, nullptr);
-    if (resources.timestampQueryPool != VK_NULL_HANDLE) {
-        functions.cmdResetQueryPool(commandBuffer, resources.timestampQueryPool, 0, 2);
-        functions.cmdWriteTimestamp(
-            commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-            resources.timestampQueryPool, 0);
-    }
     functions.cmdDispatch(commandBuffer, 2, 2, 1);
-    if (resources.timestampQueryPool != VK_NULL_HANDLE) {
-        functions.cmdWriteTimestamp(
-            commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-            resources.timestampQueryPool, 1);
-    }
 
     VkImageMemoryBarrier outputToTransfer{};
     outputToTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -818,6 +814,12 @@ bool pulseRunImageTransformComputeSmokeTest(
         VK_PIPELINE_STAGE_TRANSFER_BIT,
         VK_PIPELINE_STAGE_HOST_BIT,
         0, 0, nullptr, 1, &readbackBarrier, 0, nullptr);
+
+    if (resources.timestampQueryPool != VK_NULL_HANDLE) {
+        functions.cmdWriteTimestamp(
+            commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+            resources.timestampQueryPool, 1);
+    }
 
     status = functions.endCommandBuffer(commandBuffer);
     if (status != VK_SUCCESS) {
