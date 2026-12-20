@@ -47,3 +47,10 @@ Run the unit tests:
 - Never reuse validation/test scenes in training or hard-example replay.
 - Do not call synthetic renderer or CPU smoke metrics production benchmarks.
 - Do not claim V6 outperforms V5 until paired independent reports prove it.
+
+
+## Android V6 manifest support
+
+The native ONNX Runtime package verifier now recognizes the V6 spatial architecture identifier and a V6-specific, source-photo training contract. It requires a verified source split, an audited dataset SHA-256, approved licences for train and validation, at least 1,000 training source photos, at least 512 independent validation scenes and at least 20 epochs. Its V6 quality gate additionally requires at least 512 independent benchmark scenes, PSNR >= 35 dB, PSNR gain >= 0.05 dB, no SSIM regression and no LPIPS regression.
+
+V4/V5 keep their legacy manifest requirements. The V6 path is not a waiver: it is a separate contract that matches the actual V6 source-photo dataset format. Java host tests verify the manifest contract and graphics policy. They do not replace physical Android, ONNX provider, thermal, memory or renderer testing.

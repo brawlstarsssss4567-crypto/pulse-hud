@@ -1,23 +1,30 @@
-name: PULSE V6 completion and production-readiness validation
-
-on:
   push:
     branches:
       - pulse-v6-roadmap-integration
       - pulse-v6-completion
-      - pulse-v6-completion
     paths:
       - "payload/part4/v6/**"
       - "payload/part4/training/**"
+      - "payload/part4/PulseGraphicsEngine.java"
+      - "payload/part4/PulseGraphicsEngineTest.java"
+      - "payload/part4/PulseModelManifestContract.java"
+      - "payload/part4/PulseModelManifestContractTest.java"
+      - "payload/part4/PulseGraphicsInferenceRuntime.java"
       - ".github/workflows/pulse-v6-roadmap-validation.yml"
       - "docs/PULSE-V6-ROADMAP-IMPLEMENTATION.md"
       - "docs/PULSE-V6-RELEASE-CRITERIA.md"
   pull_request:
     branches:
       - pulse-v6-roadmap-integration
+      - pulse-v6-completion
     paths:
       - "payload/part4/v6/**"
       - "payload/part4/training/**"
+      - "payload/part4/PulseGraphicsEngine.java"
+      - "payload/part4/PulseGraphicsEngineTest.java"
+      - "payload/part4/PulseModelManifestContract.java"
+      - "payload/part4/PulseModelManifestContractTest.java"
+      - "payload/part4/PulseGraphicsInferenceRuntime.java"
       - ".github/workflows/pulse-v6-roadmap-validation.yml"
       - "docs/PULSE-V6-ROADMAP-IMPLEMENTATION.md"
   workflow_dispatch:
@@ -44,6 +51,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Set up Java 17 for native contract tests
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Install free CPU test dependencies
         run: |
           python -m pip install --upgrade pip
@@ -56,6 +68,18 @@ jobs:
           python -m py_compile payload/part4/training/astra_temporal_data.py
           python -m py_compile payload/part4/training/frame_interpolation_model.py
           python -m py_compile payload/part4/training/neural_denoiser.py
+      - name: Compile and run native Android manifest and engine policy tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pulse-v6-java-tests
+          javac -d /tmp/pulse-v6-java-tests \
+            payload/part4/PulseModelManifestContract.java \
+            payload/part4/PulseModelManifestContractTest.java \
+            payload/part4/PulseGraphicsEngine.java \
+            payload/part4/PulseGraphicsEngineTest.java
+          java -cp /tmp/pulse-v6-java-tests ru.pulse.hud.PulseModelManifestContractTest
+          java -cp /tmp/pulse-v6-java-tests ru.pulse.hud.PulseGraphicsEngineTest
       - name: Validate versioned contracts and V6 architecture
         working-directory: payload/part4/v6
         env:

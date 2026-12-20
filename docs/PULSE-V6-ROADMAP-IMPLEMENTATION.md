@@ -49,3 +49,12 @@ The project remains in development until all eight stages have their required ev
 - A strict machine-readable release gate is added. It blocks promotion when any model track, independent benchmark, renderer integration, physical Android coverage, security or release packaging evidence is absent.
 - The production exit contract is recorded in docs/PULSE-V6-RELEASE-CRITERIA.md.
 - This branch does not merge to main, and does not cancel the in-progress training branches.
+
+
+## Native Android V6 model contract update
+
+- The native manifest whitelist includes the exact V6 architecture identifier and version 6.
+- V6 now has a dedicated signed-manifest training contract for audited source-photo datasets, replacing the V4/V5-only million-tile assumption while retaining strict split, SHA-256 and licence checks.
+- V6 mobile package promotion requires 512 validation and benchmark scenes, 20 training epochs, 35 dB PSNR, +0.05 dB paired gain, non-regressing SSIM and non-regressing LPIPS.
+- V4/V5 manifest validation rules remain unchanged.
+- Host-side Java policy tests are added to CI; a real Android device test is still required before promotion.
