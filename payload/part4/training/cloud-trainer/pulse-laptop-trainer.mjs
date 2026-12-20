@@ -325,6 +325,7 @@ function initialize() {
     addFiles: (files, sourceProvider) => addFiles(files, sourceProvider),
     publishBatch: () => publish(),
     validatePublisher: () => normalizeGitHubToken($("githubToken").value),
+    pendingCount: () => state.files.length,
     onRunState: active => {
       state.automationBusy = Boolean(active);
       updateButtons();
