@@ -414,14 +414,14 @@ jobs:
             output="/tmp/pulse-shaders/$(basename "$shader").spv"
             glslangValidator -V --target-env vulkan1.2 "$shader" -o "$output"
             test -s "$output"
-            spirv-val --target-env vulkan1.2 $output
+            spirv-val --target-env vulkan1.2 "$output"
           done
 
       - name: Syntax-check PULSE model training pipeline
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile $(find payload/part4/training -maxdepth 1 -name '*.py' -print)
+          find payload/part4/training -maxdepth 1 -name '*.py' -print0 | xargs -0 python3 -m py_compile
 
       - name: Test PULSE Android device lab report parsers
         shell: bash
