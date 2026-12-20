@@ -169,6 +169,8 @@ class AstraSpatialTrainingTests(unittest.TestCase):
             "prefetch_factor": None,
             "gradient_checkpointing": False,
             "dataset_audit_sha256": "b" * 64,
+            "train_content_sha256": "d" * 64,
+            "validation_content_sha256": "e" * 64,
             "history": [{"training_samples_per_second": 10.0}],
         }
         report = compare_v4_v5(
