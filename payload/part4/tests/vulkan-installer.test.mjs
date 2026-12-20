@@ -81,6 +81,9 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     assert.match(javaProbe, /System\.loadLibrary\("pulse_vulkan_probe"\)/);
     assert.match(javaProbe, /private static JSONObject cachedResult/);
     assert.match(javaProbe, /public static synchronized JSONObject read\(\)/);
+    assert.match(javaProbe, /fallback\.put\("computeShader", compute\)/);
+    assert.match(javaProbe, /"hostSubmitToFenceDurationNs"/);
+    assert.match(javaProbe, /"cpuReferenceValidationDurationNs"/);
     const plugin = await readFile(path.join(root, 'native/android/PulseTelemetryPlugin.java'), 'utf8');
     assert.match(plugin, /PulseGraphicsCapabilityProbe/);
     assert.match(plugin, /Thread probe = new Thread/);
