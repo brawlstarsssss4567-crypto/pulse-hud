@@ -426,3 +426,26 @@ test("GitHub publisher rejects missing tokens and unsafe branch names", async ()
     repository: "owner/repo", branch: "../main", token: "github_pat_test_secret", manifest
   }), /Укажи существующую ветку GitHub/);
 });
+
+
+test("Cloud Trainer offloads image validation and caches its application shell", async () => {
+  const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("./pulse-laptop-trainer.mjs", import.meta.url), "utf8");
+  const hf = await readFile(new URL("./pulse-huggingface-intake.mjs", import.meta.url), "utf8");
+  const worker = await readFile(new URL("./pulse-file-worker.mjs", import.meta.url), "utf8");
+  const sw = await readFile(new URL("./pulse-cloud-sw.js", import.meta.url), "utf8");
+  const runtime = await readFile(new URL("./pulse-cloud-runtime.mjs", import.meta.url), "utf8");
+  const dashboard = await readFile(new URL("./pulse-cloud-dashboard.mjs", import.meta.url), "utf8");
+  assert.match(html, /manifest\.webmanifest/);
+  assert.match(html, /pulse-cloud-runtime\.mjs/);
+  assert.match(app, /new Worker\(/);
+  assert.match(app, /ImageValidationPool/);
+  assert.match(app, /inspectCandidate/);
+  assert.match(worker, /createImageBitmap/);
+  assert.match(worker, /crypto\.subtle\.digest/);
+  assert.match(hf, /pulsePrepared/);
+  assert.match(sw, /caches\.open/);
+  assert.match(sw, /respondWith/);
+  assert.match(runtime, /serviceWorker\.register/);
+  assert.match(dashboard, /setTimeout\(\(\)=>/);
+});
