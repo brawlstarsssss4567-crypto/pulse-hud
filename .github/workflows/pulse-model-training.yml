@@ -580,6 +580,44 @@ jobs:
             --output "$MODEL_ARTIFACTS/model" \
             --version 0.1.0
 
+      - name: Export Astra V5.1 ONNX and verify CPU parity
+        if: env.PROFILE == 'cpu_smoke'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASTRA_OUTPUT="$MODEL_ARTIFACTS/astra-v5-spatial"
+          for file in best.pt training_metrics.json dataset_audit.json paired_benchmark_metrics.json; do
+            test -s "$ASTRA_OUTPUT/$file" || {
+              echo "::error::Astra V5.1 export is missing $file."
+              exit 1
+            }
+          done
+          python payload/part4/training/export_model.py \
+            --checkpoint "$ASTRA_OUTPUT/best.pt" \
+            --metrics "$ASTRA_OUTPUT/training_metrics.json" \
+            --benchmark-metrics "$ASTRA_OUTPUT/paired_benchmark_metrics.json" \
+            --output "$ASTRA_OUTPUT/model" \
+            --version 5.1.0
+          python - "$ASTRA_OUTPUT/model/manifest.json" <<'PY'
+          import json, pathlib, sys
+          manifest = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert manifest.get("modelArchitecture") == "PULSEAstraSpatialReconstructionNet-x2"
+          assert manifest.get("modelArchitectureVersion") == 6
+          assert manifest.get("onnxOpset") == 17
+          assert manifest.get("onnxRuntimeParityMaxAbsError", 1.0) <= 1e-4
+          print(json.dumps({
+              "modelArchitecture": manifest["modelArchitecture"],
+              "modelArchitectureVersion": manifest["modelArchitectureVersion"],
+              "modelBytes": manifest["modelBytes"],
+              "benchmarkImages": manifest["benchmarkImages"],
+              "benchmarkPulsePsnrDb": manifest["benchmarkPulsePsnrDb"],
+              "benchmarkPulseSsim": manifest["benchmarkPulseSsim"],
+              "qualityGate": manifest["qualityGate"],
+              "onnxRuntimeParityMaxAbsError": manifest["onnxRuntimeParityMaxAbsError"],
+              "sha256": manifest["sha256"],
+          }, indent=2))
+          PY
+
       - name: Enforce PULSE x2 completion quality gate
         if: env.PROFILE == 'full_gpu'
         shell: bash
