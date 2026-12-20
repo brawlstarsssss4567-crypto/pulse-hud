@@ -69,6 +69,30 @@ class QualityGateTests(unittest.TestCase):
         self.assertEqual(result["train_images"], MIN_TRAIN_IMAGES)
         self.assertIsNone(result["train_source_images"])
 
+    def test_accepts_audited_astra_v5_spatial_benchmark(self):
+        metrics = self.metrics()
+        metrics["model"] = "PULSEAstraSpatialReconstructionNet-x2"
+        metrics["model_architecture_version"] = 5
+        training = self.training()
+        training["architecture"] = "PULSEAstraSpatialReconstructionNet-x2"
+        training["model_architecture_version"] = 5
+        result = assess_quality_gate(metrics, "a" * 64, training)
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["inference_abi"], "PULSE_ANDROID_X2_TILE_64X64")
+
+    def test_rejects_mismatched_astra_v5_architecture_version(self):
+        metrics = self.metrics()
+        metrics["model"] = "PULSEAstraSpatialReconstructionNet-x2"
+        metrics["model_architecture_version"] = 4
+        with self.assertRaisesRegex(ValueError, "architecture version"):
+            assess_quality_gate(metrics, "a" * 64, self.training())
+
+    def test_rejects_v5_training_metrics_paired_with_v4_benchmark(self):
+        training = self.training()
+        training["architecture"] = "PULSEAstraSpatialReconstructionNet-x2"
+        with self.assertRaisesRegex(ValueError, "architectures do not match"):
+            assess_quality_gate(self.metrics(), "a" * 64, training)
+
     def test_blocks_absolute_psnr_below_35_db_target(self):
         metrics = self.metrics()
         metrics["pulse_global_psnr_db"] = 34.999
