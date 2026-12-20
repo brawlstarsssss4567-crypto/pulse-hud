@@ -24,7 +24,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pulse-v6-detail-diagnostics-\${{ github.ref }}
+  group: pulse-v6-detail-diagnostics-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -52,10 +52,10 @@ jobs:
       - name: Download frozen model and V5 reference artifact
         uses: actions/download-artifact@v4
         with:
-          run-id: \${{ github.event.inputs.source_run_id || '50629517470' }}
-          name: \${{ github.event.inputs.artifact_name || 'pulse-v6-uhdiqa-40e-50629517470' }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          run-id: ${{ github.event.inputs.source_run_id || '50629517470' }}
+          name: ${{ github.event.inputs.artifact_name || 'pulse-v6-uhdiqa-40e-50629517470' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           path: ./source-artifact
 
       - name: Rebuild only the exact 512 held-out CC0 scenes
@@ -71,12 +71,12 @@ jobs:
             --artifact source-artifact \
             --validation /tmp/pulse-v6-validation-512 \
             --output diagnostics \
-            --source-run-id "\${{ github.event.inputs.source_run_id || '50629517470' }}"
+            --source-run-id "${{ github.event.inputs.source_run_id || '50629517470' }}"
 
       - name: Upload diagnostics (JSON only; no source images or model weights)
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-v6-detail-diagnostics-\${{ github.run_id }}
+          name: pulse-v6-detail-diagnostics-${{ github.run_id }}
           path: diagnostics/*.json
           if-no-files-found: error
           retention-days: 30
