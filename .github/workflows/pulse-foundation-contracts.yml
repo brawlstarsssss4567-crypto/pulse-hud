@@ -13,6 +13,7 @@ on:
       - "payload/part4/PulseGraphicsVulkanProbe.java"
       - "payload/part4/vulkan/**"
       - "payload/part4/tests/vulkan-installer.test.mjs"
+      - "payload/part4/tests/pulse_compute_reference_test.cpp"
       - "payload/part4/tests/compile_android_capability_bridge.sh"
       - "payload/part4/PulseGraphicsAndroidCapabilities.java"
   pull_request:
@@ -27,6 +28,7 @@ on:
       - "payload/part4/PulseGraphicsVulkanProbe.java"
       - "payload/part4/vulkan/**"
       - "payload/part4/tests/vulkan-installer.test.mjs"
+      - "payload/part4/tests/pulse_compute_reference_test.cpp"
       - "payload/part4/tests/compile_android_capability_bridge.sh"
       - "payload/part4/PulseGraphicsAndroidCapabilities.java"
   workflow_dispatch:
@@ -150,6 +152,8 @@ jobs:
           grep -q "VK_KHR_RAY_QUERY_EXTENSION_NAME" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "vkQueueSubmit" payload/part4/vulkan/pulse_vulkan_compute.cpp
           grep -q "pulseRunVectorAddComputeSmokeTest" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "pulseValidateVectorAddReferenceOutput" payload/part4/vulkan/pulse_compute_reference.cpp
+          grep -q "pulseInitializeVectorAddReferenceBuffer" payload/part4/vulkan/pulse_vulkan_compute.cpp
           grep -q "cmdDispatch" payload/part4/vulkan/pulse_vulkan_compute.cpp
           grep -q "PulseComputeExecutionResult" payload/part4/vulkan/pulse_vulkan_compute.h
           grep -q "pulseValidateVectorAddReferenceOutput" payload/part4/vulkan/pulse_vulkan_compute.cpp
