@@ -124,7 +124,6 @@ def build_scene(bpy: Any, seed: int, resolution: int) -> None:
     scene.render.use_compositing = True
     scene.render.use_file_extension = True
     scene.view_settings.view_transform = "Standard"
-    scene.view_settings.look = "Medium High Contrast"
     scene.view_settings.exposure = 0.0
     scene.view_settings.gamma = 1.0
     scene.cycles.use_denoising = False
@@ -230,6 +229,9 @@ def build_scene(bpy: Any, seed: int, resolution: int) -> None:
 
 def main() -> None:
     import bpy
+    training_root = Path(__file__).resolve().parents[1] / "training"
+    if str(training_root) not in sys.path:
+        sys.path.insert(0, str(training_root))
     import render_blender_rt_denoise as renderer
 
     args = parse_arguments()
@@ -294,6 +296,7 @@ def main() -> None:
             )
         finally:
             shutil.rmtree(temp_root, ignore_errors=True)
+            scene_path.unlink(missing_ok=True)
 
         print(
             f"[{index + 1}/{args.total_scenes}] {split} {scene_id} "
