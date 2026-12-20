@@ -72,6 +72,9 @@ The runtime capability report carries:
 - `computeReadbackVerified`
 - `computeElementsValidated`
 - `computeReason`
+- `computeBufferBytes`: logical storage-buffer size allocated by the smoke test (3,072 bytes when buffer creation succeeds);
+- `hostSubmitToFenceDurationNs`: host-observed duration from the `vkQueueSubmit` call through fence wait completion/return; it is not a GPU timestamp;
+- `cpuReferenceValidationDurationNs`: CPU time spent checking the 256 returned values against the deterministic reference.
 
 The report selects provider source `VULKAN_COMPUTE_SHADER` only when `computeReadbackVerified` is true and all 256 elements were checked. It never sets `sessionSmokeTested` for this entry because no neural model session ran.
 
@@ -87,7 +90,7 @@ CI must:
 - compile the Android Java capability bridge;
 - validate schema examples, installer wiring and negative evidence claims.
 
-These are build/contract checks. They do not execute the shader on a physical Android GPU.
+These are build/contract checks. They do not execute the shader on a physical Android GPU. The two timing values are populated only by an on-device probe; neither is a pure GPU kernel duration.
 
 ## 7. Explicit non-goals and next gates
 
