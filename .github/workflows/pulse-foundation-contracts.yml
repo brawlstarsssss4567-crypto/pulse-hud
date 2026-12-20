@@ -10,6 +10,8 @@ on:
       - ".github/workflows/pulse-foundation-contracts.yml"
       - "payload/part4/PulseGraphicsRuntimeCapabilityReport.java"
       - "payload/part4/apply-part4.mjs"
+      - "payload/part4/PulseGraphicsVulkanProbe.java"
+      - "payload/part4/vulkan/**"
   pull_request:
     branches: [pulse-nextgen-foundation]
     paths:
@@ -48,5 +50,9 @@ jobs:
           grep -q "PulseGraphicsRuntimeCapabilityReport.java" payload/part4/apply-part4.mjs
           grep -q "getGraphicsCapabilityReport(PluginCall call)" payload/part4/apply-part4.mjs
           grep -q "getCapabilityReport: () => native.getGraphicsCapabilityReport()" payload/part4/apply-part4.mjs
+          grep -q "PulseGraphicsVulkanProbe.java" payload/part4/apply-part4.mjs
+          grep -q "src/main/cpp/CMakeLists.txt" payload/part4/apply-part4.mjs
+          grep -q "VK_QUEUE_COMPUTE_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "VK_KHR_RAY_QUERY_EXTENSION_NAME" payload/part4/vulkan/pulse_vulkan_probe.cpp
       - name: Validate foundation contracts
         run: python scripts/validate_pulse_foundation.py
