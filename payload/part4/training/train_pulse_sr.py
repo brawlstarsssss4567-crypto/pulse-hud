@@ -573,9 +573,17 @@ def main() -> None:
         dataset_extended = saved_audit_hash != audit_hash
         if dataset_extended:
             lucid_audit = audit.get("lucid_ingestion", {})
+            streaming_parent_matches = (
+                bool(args.index_db)
+                and bool(saved.get("index_fingerprint"))
+                and audit.get("parent_index_fingerprint") == saved.get("index_fingerprint")
+            )
+            lucid_parent_matches = (
+                lucid_audit.get("parent_dataset_audit_sha256") == saved_audit_hash
+            )
             extension_is_linked = (
                 args.allow_dataset_extension
-                and lucid_audit.get("parent_dataset_audit_sha256") == saved_audit_hash
+                and (streaming_parent_matches or lucid_parent_matches)
                 and saved.get("validation_content_sha256") == audit.get("validation_content_sha256")
                 and isinstance(saved.get("train_images_audited"), int)
                 and audit.get("train_images", 0) > saved["train_images_audited"]
@@ -819,6 +827,7 @@ def main() -> None:
             "best_validation_psnr_db": best_psnr,
             "history": history,
             "dataset_audit_sha256": audit_hash,
+            "index_fingerprint": audit.get("index_fingerprint"),
             "active_learning_config": train_sampler.config if track_tile_difficulty else None,
             "active_learning_sampler_state": train_sampler.state_dict() if track_tile_difficulty else None,
             "sampling_config": train_sampler.config,
