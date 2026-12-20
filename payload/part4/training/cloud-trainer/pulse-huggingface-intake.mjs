@@ -73,6 +73,7 @@ async function toUploadFile(sample, dataset, revision, license) {
   const mime = sample.mime || sample.blob.type || "image/" + (ext === "jpg" ? "jpeg" : ext);
   const file = new File([sample.blob], name, { type: mime, lastModified: Date.now() });
   file.pulseSource = sourceForSample(sample, dataset, revision, license);
+  file.pulsePrepared = { width, height, sha256: digest };
   return file;
 }
 function abortError() {
