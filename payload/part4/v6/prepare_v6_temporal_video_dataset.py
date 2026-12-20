@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import shutil
 import subprocess
 import tempfile
@@ -62,8 +63,8 @@ def validate_source_manifest(payload: Any) -> list[dict[str, Any]]:
             raise ValueError("Every source must include id, file, title, source/download URL, licence and attribution.")
         source_id = item["id"]
         filename = item["file"]
-        if (not source_id.replace("-", "").replace("_", "").isalnum()
-                or len(source_id) > 64 or source_id in ids):
+        if (not re.fullmatch(r"[a-z0-9][a-z0-9_-]{1,63}", source_id)
+                or source_id in ids):
             raise ValueError(f"Invalid or duplicate source id: {source_id!r}")
         if Path(filename).name != filename or not Path(filename).suffix:
             raise ValueError(f"Source file must be a basename with an extension: {filename!r}")
@@ -79,6 +80,9 @@ def validate_source_manifest(payload: Any) -> list[dict[str, Any]]:
             raise ValueError(f"{source_id} lacks explicit training permission.")
         if item.get("commercial_use_allowed") is not True:
             raise ValueError(f"{source_id} lacks explicit commercial-use permission.")
+        start_seconds = item.get("start_seconds", 0.0)
+        if isinstance(start_seconds, bool) or not isinstance(start_seconds, (int, float)) or not math.isfinite(float(start_seconds)) or start_seconds < 0:
+            raise ValueError(f"{source_id} start_seconds must be finite and non-negative.")
         split = SPLIT_MAP.get(item.get("split"))
         if split is None:
             raise ValueError(f"{source_id} split must be train, validation or test.")
