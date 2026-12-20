@@ -169,6 +169,8 @@ These documents are normative design requirements for future work. Any intention
 - Implement Vulkan compute prototypes behind the same runtime interface.
 - Measure real device latency, memory, power and thermal behavior.
 - Emit a machine-readable runtime capability report that distinguishes API declarations, runtime probes, provider smoke tests and end-to-end renderer validation.
+- **Foundation step now implemented:** an optional Android JNI Vulkan probe dynamically loads the system loader, creates an instance, enumerates physical devices, selects one physical device with a compute-capable queue, and records the selected device API version. Ray-query extension availability and Vulkan 1.2 feature flags are reported separately.
+- **Current proof boundary:** native compile is being validated for Android ABIs at API 22; a device probe can prove a physical queue exists, but it does not yet create a logical device, submit GPU work, run shaders or integrate a renderer. Physical-device validation remains pending.
 - Exit: provider parity and performance are measured on at least one device per supported GPU family, with capability provenance recorded for every tested device.
 
 ### Phase E — research model families
