@@ -77,6 +77,44 @@ test("laptop publisher uploads image blobs with bounded concurrency and preserve
   assert.deepEqual(manifest.samples.map(sample => sample.original_name), files.map(item => item.file.name));
 });
 
+
+test("laptop publisher respects the lower mobile upload concurrency setting", async () => {
+  const { fetchImpl } = makeGitHubMock();
+  let active = 0;
+  let maxActive = 0;
+  const delayedFetch = async (url, options = {}) => {
+    if (url.endsWith("/git/blobs") && options.method === "POST") {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise(resolve => setTimeout(resolve, 6));
+      try {
+        return await fetchImpl(url, options);
+      } finally {
+        active -= 1;
+      }
+    }
+    return fetchImpl(url, options);
+  };
+  const files = Array.from({ length: 6 }, (_, index) => {
+    const item = makeItem("images/train/mobile-" + index + ".png");
+    item.file = makeImageFile("mobile-" + index + ".png", Uint8Array.from([137, 80, 78, 71, index + 1]));
+    item.sha256 = index.toString(16).padStart(64, "0");
+    return item;
+  });
+  const result = await publishLaptopBatch({
+    repository: "brawlstarsssss4567-crypto/pulse-hud",
+    branch: "pulse-black-hole-foundation",
+    token: "github_pat_exampletoken123",
+    batchId: "desktop-test-mobile-001",
+    files,
+    uploadConcurrency: 2,
+    fetchImpl: delayedFetch
+  });
+  assert.equal(result.imageCount, 6);
+  assert.ok(maxActive > 1, "mobile uploader should still use bounded parallel transfers");
+  assert.ok(maxActive <= 2, "mobile uploader must stay within its lower memory-safe limit");
+});
+
 test("Hugging Face provenance is written into the manifest with immutable dataset revision", async () => {
   const { state, fetchImpl } = makeGitHubMock();
   const source = {
