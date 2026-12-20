@@ -168,6 +168,7 @@ def run_training(
     seed: int = 20261220,
     dataset_provenance: str = "",
     resume: Path | None = None,
+    extend_schedule: bool = False,
     model: PULSEAstraSpatialReconstructionNet | None = None,
 ) -> dict[str, Any]:
     """Run a bounded-memory v5 still-image training experiment."""
@@ -189,6 +190,8 @@ def run_training(
         raise ValueError("degradation_profile must be benchmark or mixed.")
     if len(dataset_provenance.strip()) < 12:
         raise ValueError("dataset_provenance must identify sources and image rights.")
+    if extend_schedule and resume is None:
+        raise ValueError("extend_schedule requires a resume checkpoint.")
 
     random.seed(seed)
     np.random.seed(seed)
@@ -333,6 +336,8 @@ def run_training(
     best_validation_source = "none"
     history: list[dict[str, Any]] = []
     start_epoch = 1
+    schedule_extended = False
+    saved_planned_epochs = 0
     state_path = output_dir / "last_training_state.pt"
 
     if resume is not None:
@@ -346,12 +351,38 @@ def run_training(
             raise ValueError("Astra spatial checkpoint architecture version does not match.")
         if saved.get("dataset_audit_sha256") != audit_hash:
             raise ValueError("Astra spatial resume requires the exact same audited dataset.")
-        if saved.get("training_config") != training_config:
+        saved_config = saved.get("training_config")
+        saved_epoch = int(saved.get("epoch", 0))
+        if not isinstance(saved_config, dict):
+            raise ValueError("Astra spatial resume checkpoint has no valid training configuration.")
+        saved_planned_epochs = int(saved.get("epochs_planned", saved_config.get("epochs", saved_epoch)))
+        if extend_schedule:
+            expected_config = dict(saved_config)
+            expected_config["epochs"] = epochs
+            if epochs <= saved_planned_epochs or saved_epoch < saved_planned_epochs:
+                raise ValueError("Schedule extension requires a completed checkpoint and a larger epoch budget.")
+            if expected_config != training_config:
+                raise ValueError("Astra spatial schedule extension may change only the total epoch budget.")
+            schedule_extended = True
+        elif saved_config != training_config:
             raise ValueError("Astra spatial resume requires the exact same training configuration.")
         model.load_state_dict(saved["model_state_dict"], strict=True)
         ema_model.load_state_dict(saved["ema_model_state_dict"], strict=True)
         optimizer.load_state_dict(saved["optimizer_state_dict"])
-        scheduler.load_state_dict(saved["scheduler_state_dict"])
+        if schedule_extended:
+            continuation_lrs = [float(group["lr"]) for group in optimizer.param_groups]
+            if not continuation_lrs or any(not np.isfinite(value) or value <= 0.0 for value in continuation_lrs):
+                raise ValueError("Astra spatial checkpoint has invalid learning rates for schedule extension.")
+            for group, base_lr in zip(optimizer.param_groups, continuation_lrs):
+                group["initial_lr"] = base_lr
+            extension_floor = max(min(continuation_lrs) * 0.1, learning_rate * 0.005)
+            scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                optimizer,
+                T_max=max(1, epochs - saved_epoch),
+                eta_min=extension_floor,
+            )
+        else:
+            scheduler.load_state_dict(saved["scheduler_state_dict"])
         scaler.load_state_dict(saved.get("scaler_state_dict", {}))
         sampler.load_state_dict(saved["sampler_state_dict"])
         best_validation_psnr = float(saved["best_validation_psnr_db"])
@@ -375,7 +406,11 @@ def run_training(
 
     try:
         for epoch in range(start_epoch, epochs + 1):
-            plan = controller.plan(epoch, epochs, degradation_profile)
+            plan = (
+                controller.plan(epochs, epochs, degradation_profile)
+                if schedule_extended and epoch > saved_planned_epochs
+                else controller.plan(epoch, epochs, degradation_profile)
+            )
             if isinstance(sampler, (ActiveLearningReplaySampler, SQLiteAdaptiveReplaySampler)):
                 sampler.set_epoch(epoch, replay_fraction_scale=plan.replay_fraction_scale)
             else:
@@ -522,6 +557,7 @@ def run_training(
                 "dataset_audit_sha256": audit_hash,
                 "index_fingerprint": index_fingerprint,
                 "epoch": epoch,
+                "epochs_planned": epochs,
                 "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
                 "ema_model_state_dict": {key: value.detach().cpu() for key, value in ema_model.state_dict().items()},
                 "optimizer_state_dict": optimizer.state_dict(),
@@ -567,6 +603,7 @@ def run_training(
             "seed": seed,
             "epochs": completed,
             "epochs_planned": epochs,
+            "schedule_extended": schedule_extended,
             "best_validation_psnr_db": best_validation_psnr,
             "best_validation_model": best_validation_source,
             "device": str(device),
@@ -648,6 +685,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=20261220)
     parser.add_argument("--dataset-provenance", required=True)
     parser.add_argument("--resume", type=Path)
+    parser.add_argument("--extend-schedule", action="store_true")
     args = parser.parse_args()
     metrics = run_training(
         args.data, args.output, epochs=args.epochs, batch_size=args.batch_size,
@@ -666,6 +704,7 @@ def main() -> None:
         active_learning_warmup_epochs=args.active_learning_warmup_epochs,
         active_learning_ema_decay=args.active_learning_ema_decay, seed=args.seed,
         dataset_provenance=args.dataset_provenance, resume=args.resume,
+        extend_schedule=args.extend_schedule,
     )
     print(json.dumps({key: value for key, value in metrics.items() if key != "history"}, ensure_ascii=False, indent=2))
 
