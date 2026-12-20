@@ -30,7 +30,7 @@ def validate_training_source_contract(training: dict[str, Any]) -> str:
         return "lucid"
     if sample_unit != "SOURCE_IMAGE_RANDOM_PATCH":
         raise ValueError("Training sample unit must be LUCID_TILE or audited SOURCE_IMAGE_RANDOM_PATCH.")
-    if training.get("streaming_index_schema") != 1:
+    if training.get("streaming_index_schema") != 2:
         raise ValueError("Streaming training requires a supported SQLite index schema.")
     fingerprint = training.get("index_fingerprint")
     if not isinstance(fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
