@@ -57,6 +57,18 @@ public final class PulseGraphicsRuntimeCapabilityReport {
             "NNAPI availability does not prove that inference executes on a dedicated NPU.");
         addProvider(providers, androidCapabilities, "xnnpackProviderAvailable",
             "XNNPACK", "not_claimed", null);
+        if (nativeProbe.optBoolean("computeQueueVerified", false)) {
+            JSObject vulkanProvider = new JSObject();
+            vulkanProvider.put("name", "VULKAN_COMPUTE");
+            vulkanProvider.put("detected", true);
+            vulkanProvider.put("sessionSmokeTested", false);
+            vulkanProvider.put("source", "VULKAN_PHYSICAL_DEVICE_QUERY");
+            vulkanProvider.put("acceleratorGuarantee", "not_claimed");
+            JSONArray limitations = new JSONArray();
+            limitations.put("A compute-capable queue family was found; no logical device, command submission, shader dispatch or renderer integration has been tested.");
+            vulkanProvider.put("limitations", limitations);
+            providers.put(vulkanProvider);
+        }
         report.put("providers", providers);
 
         JSObject graphics = new JSObject();
