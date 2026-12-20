@@ -84,7 +84,12 @@ std::string toJson(const ProbeResult& result) {
         << "\"inputImageAllocationBytes\":" << result.imageCompute.inputImageAllocationBytes << ","
         << "\"outputImageAllocationBytes\":" << result.imageCompute.outputImageAllocationBytes << ","
         << "\"hostSubmitToFenceDurationNs\":" << result.imageCompute.hostSubmitToFenceDurationNs << ","
-        << "\"cpuReferenceValidationDurationNs\":" << result.imageCompute.cpuReferenceValidationDurationNs
+        << "\"cpuReferenceValidationDurationNs\":" << result.imageCompute.cpuReferenceValidationDurationNs << ","
+        << "\"gpuTimestampStatus\":\"" << result.imageCompute.gpuTimestampStatus << "\","
+        << "\"gpuTimestampReason\":\"" << result.imageCompute.gpuTimestampReason << "\","
+        << "\"gpuTimestampDurationNs\":" << result.imageCompute.gpuTimestampDurationNs << ","
+        << "\"timestampValidBits\":" << result.imageCompute.timestampValidBits << ","
+        << "\"timestampPeriodNs\":" << result.imageCompute.timestampPeriodNs
         << "},\"rayTracing\":{"
         << "\"status\":\"" << result.rayStatus << "\","
         << "\"bufferDeviceAddress\":" << (result.bufferDeviceAddress ? "true" : "false") << ","
@@ -234,6 +239,9 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
     VkPhysicalDevice selectedComputeDevice = VK_NULL_HANDLE;
     uint32_t selectedQueueFamilyIndex = UINT32_MAX;
     uint32_t selectedDeviceVersion = 0;
+    uint32_t selectedQueueTimestampValidBits = 0;
+    bool selectedTimestampComputeAndGraphics = false;
+    double selectedTimestampPeriodNs = 0.0;
     uint32_t highestEnumeratedVersion = VK_API_VERSION_1_0;
 
     // Select one device for all reported capabilities so queue and RT evidence
@@ -266,6 +274,9 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
             selectedComputeDevice = device;
             selectedQueueFamilyIndex = computeQueueFamilyIndex;
             selectedDeviceVersion = properties.apiVersion;
+            selectedQueueTimestampValidBits = queues[computeQueueFamilyIndex].timestampValidBits;
+            selectedTimestampComputeAndGraphics = properties.limits.timestampComputeAndGraphics == VK_TRUE;
+            selectedTimestampPeriodNs = static_cast<double>(properties.limits.timestampPeriod);
         }
     }
 
@@ -319,7 +330,8 @@ Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson(JNIEnv* env, jclass) {
         if (result.imageFormatStatus == "supported" && !quarantineNativeContext) {
             pulseRunImageTransformComputeSmokeTest(
                 selectedComputeDevice, selectedQueueFamilyIndex, getProcAddress,
-                true, &result.imageCompute, &quarantineNativeContext);
+                true, selectedQueueTimestampValidBits, selectedTimestampComputeAndGraphics,
+                selectedTimestampPeriodNs, &result.imageCompute, &quarantineNativeContext);
         } else if (result.imageFormatStatus != "not_probed") {
             result.imageCompute.status = "unsupported";
             result.imageCompute.reason = "RGBA8_OPTIMAL_STORAGE_AND_TRANSFER_FEATURES_NOT_VERIFIED";
