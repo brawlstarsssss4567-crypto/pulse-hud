@@ -44,6 +44,18 @@ Vulkan is the primary low-level Android graphics API direction for the renderer-
 
 Never infer a feature from the Android API level alone. Query the actual physical device and driver and test the exact operation.
 
+## 3.1 Native Vulkan capability probe
+
+The Part 4 Android bridge now includes an optional JNI probe built with the Android NDK. It dynamically loads the system Vulkan loader so the library can still be packaged on the legacy Android API 22 baseline without a hard link to `libvulkan.so`. On API 24+ devices where the loader is present, it creates a Vulkan instance, enumerates physical devices, reads their API versions, and inspects queue families for a queue with the compute capability bit.
+
+Ray-query evidence is intentionally stricter:
+- extension names for ray query, acceleration structures, deferred host operations and buffer device address are checked independently;
+- Vulkan 1.2 feature structures are queried only on devices that report Vulkan 1.2+;
+- `features_verified` is emitted only when buffer device address, acceleration structures and ray query feature bits all report true;
+- extension presence alone remains `extensions_present`.
+
+This probe does **not** create a logical device, allocate resources, submit compute work, build an acceleration structure, render a frame or run an inference model. It proves device/queue capability discovery only. The next runtime gate is a minimal command-buffer submission and then an owned renderer integration test. Older devices or failed loaders keep a typed unavailable/not-run state; the host renderer remains unaffected.
+
 ## 4. Provider capability matrix
 
 At runtime, gather only supported public facts:
