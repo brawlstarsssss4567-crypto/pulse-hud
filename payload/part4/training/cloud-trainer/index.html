@@ -30,6 +30,14 @@ input,select{width:100%;border:1px solid #354354;background:#0d131b;color:var(--
 <div class="field"><label for="githubToken">GitHub Fine-grained token · Contents: Read and write</label><input id="githubToken" type="password" placeholder="github_pat_••••••••••••" autocomplete="off"></div>
 <div class="form-grid" style="margin-top:10px"><div class="field"><label>Репозиторий</label><input value="brawlstarsssss4567-crypto/pulse-hud" readonly></div><div class="field"><label for="githubBranch">Ветка</label><input id="githubBranch" value="pulse-black-hole-foundation" autocomplete="off" spellcheck="false"></div></div>
 <div class="connection-foot"><span class="status" id="githubStatus">Токен не сохранится на сайте. Без него подготовка работает, но GitHub-публикация пропускается.</span><button class="ghost" id="clearGithubTokenBtn">Очистить GitHub token</button></div>
+<div class="api-note" style="margin-top:12px"><strong>Автозагрузка файлов:</strong> выбери отдельные файлы или целую папку. После выбора PULSE автоматически отправит разрешённые файлы в GitHub. Секреты и большие файлы будут заблокированы.</div>
+<div class="actions" style="margin-top:10px">
+<input id="githubFilesInput" type="file" multiple hidden>
+<input id="githubFolderInput" type="file" multiple webkitdirectory hidden>
+<button class="primary" id="uploadFilesBtn" type="button">Выбрать файлы и отправить</button>
+<button class="secondary" id="uploadFolderBtn" type="button">Выбрать папку и отправить</button>
+</div>
+<div class="status" id="githubUploadStatus" aria-live="polite" style="margin-top:9px">Отправка начинается только после твоего выбора. Лимит: 8 MB на файл, 30 MB за раз.</div>
 <div class="api-note"><strong>Что отправляется:</strong> JSON-манифест, хеши, ревизия источника и параметры архитектуры. Сами фотографии, HF/GitHub токены, веса моделей и APK в репозиторий не загружаются. Для публичного проекта создай Fine-grained token только с доступом Contents: Read and write к этому репозиторию.</div>
 </section>
 <section class="panel"><div class="panel-head"><div><div class="eyebrow">03 / data intelligence</div><h2>Набор для обучения</h2><div class="hint">Дедупликация по SHA-256, проверка изображений и train-only экспорт. Полный active learning работает в Python-тренере.</div></div></div>
