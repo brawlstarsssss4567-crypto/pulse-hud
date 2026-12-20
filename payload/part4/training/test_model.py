@@ -55,6 +55,24 @@ class PULSEReconstructionModelTests(unittest.TestCase):
             actual = attention(value)
         torch.testing.assert_close(actual, value, rtol=0.0, atol=1e-7)
 
+    def test_cross_scale_detail_fusion_preserves_shape_and_backpropagates(self):
+        fusion = CrossScaleDetailFusion(16).train()
+        features = torch.rand(2, 16, 17, 19, requires_grad=True)
+        cues = torch.rand(2, 9, 17, 19, requires_grad=True)
+        actual = fusion(features, cues)
+        self.assertEqual(tuple(actual.shape), tuple(features.shape))
+        actual.square().mean().backward()
+        self.assertIsNotNone(fusion.detail_projection[0].weight.grad)
+        self.assertIsNotNone(fusion.gate[-1].weight.grad)
+        self.assertIsNotNone(cues.grad)
+
+    def test_cross_scale_detail_fusion_rejects_misaligned_cues(self):
+        fusion = CrossScaleDetailFusion(16)
+        with self.assertRaisesRegex(ValueError, "nine"):
+            fusion(torch.rand(1, 16, 8, 8), torch.rand(1, 8, 8, 8))
+        with self.assertRaisesRegex(ValueError, "align"):
+            fusion(torch.rand(1, 16, 8, 8), torch.rand(1, 9, 7, 8))
+
     def test_pyramid_context_handles_odd_spatial_dimensions_and_backpropagates(self):
         context = PyramidContextBlock(16).train()
         value = torch.rand(2, 16, 17, 19, requires_grad=True)
