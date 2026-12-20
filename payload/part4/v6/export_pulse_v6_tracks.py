@@ -23,9 +23,62 @@ from pulse_v6_rtx_model import PULSEV6NeuralRTXNet, PULSE_V6_RTX_ADAPTER_VERSION
 from pulse_v6_temporal_model import PULSEV6TemporalReconstructionNet, PULSE_V6_TEMPORAL_ADAPTER_VERSION
 
 
-EXPORTER_VERSION = "pulse-v6-multi-track-onnx/1.0"
+EXPORTER_VERSION = "pulse-v6-multi-track-onnx/1.1-gather-warp"
 DEFAULT_OPSET = 17
 DEFAULT_TOLERANCE = 5e-4
+
+def _bilinear_warp_border(frame: torch.Tensor, flow_pixels: torch.Tensor) -> torch.Tensor:
+    """Gather-based equivalent of grid_sample(bilinear, border, align_corners=True).
+
+    Gather/GatherElements are supported by the CPU ONNX Runtime provider used
+    in Android-compatible export validation, unlike GridSample on some ORT builds.
+    Flow is expressed in pixel units with target-to-source XY displacement.
+    """
+    if frame.ndim != 4 or flow_pixels.ndim != 4 or flow_pixels.shape[1] != 2:
+        raise ValueError("Bilinear warp requires NCHW frames and N2HW pixel flow.")
+    batch, channels, height, width = frame.shape
+    if tuple(flow_pixels.shape) != (batch, 2, height, width):
+        raise ValueError("Bilinear warp flow must match the source frame dimensions.")
+    dtype = frame.dtype
+    device = frame.device
+    x_base = torch.arange(width, device=device, dtype=dtype).view(1, 1, width).expand(batch, height, width)
+    y_base = torch.arange(height, device=device, dtype=dtype).view(1, height, 1).expand(batch, height, width)
+    x = (x_base + flow_pixels[:, 0].to(dtype=dtype)).clamp(0.0, float(width - 1))
+    y = (y_base + flow_pixels[:, 1].to(dtype=dtype)).clamp(0.0, float(height - 1))
+    x0 = torch.floor(x).to(torch.int64)
+    y0 = torch.floor(y).to(torch.int64)
+    x1 = torch.clamp(x0 + 1, max=width - 1)
+    y1 = torch.clamp(y0 + 1, max=height - 1)
+    wx = (x - x0.to(dtype=dtype)).unsqueeze(1)
+    wy = (y - y0.to(dtype=dtype)).unsqueeze(1)
+
+    flattened = frame.reshape(batch, channels, height * width)
+
+    def sample(ix: torch.Tensor, iy: torch.Tensor) -> torch.Tensor:
+        linear = (iy * width + ix).reshape(batch, 1, height * width)
+        indices = linear.expand(batch, channels, height * width)
+        return torch.gather(flattened, 2, indices).reshape(batch, channels, height, width)
+
+    top_left = sample(x0, y0)
+    top_right = sample(x1, y0)
+    bottom_left = sample(x0, y1)
+    bottom_right = sample(x1, y1)
+    top = top_left * (1.0 - wx) + top_right * wx
+    bottom = bottom_left * (1.0 - wx) + bottom_right * wx
+    return top * (1.0 - wy) + bottom * wy
+
+
+class _TemporalOnnxCompatibleNet(PULSEV6TemporalReconstructionNet):
+    @classmethod
+    def warp_previous(cls, previous_lr: torch.Tensor, backward_flow: torch.Tensor) -> torch.Tensor:
+        return _bilinear_warp_border(previous_lr, backward_flow)
+
+
+class _MotionOnnxCompatibleNet(PULSEV6MotionEngineNet):
+    @staticmethod
+    def _warp(frame: torch.Tensor, flow_pixels: torch.Tensor) -> torch.Tensor:
+        return _bilinear_warp_border(frame, flow_pixels)
+
 
 
 class _TemporalExportWrapper(nn.Module):
@@ -97,7 +150,7 @@ def _example_inputs(track: str, *, seed: int = 20261220) -> tuple[torch.Tensor, 
 
 def _track_spec(track: str, model_config: Mapping[str, Any]) -> tuple[nn.Module, nn.Module, tuple[str, ...], tuple[str, ...], dict[str, list[int]]]:
     if track == "temporal_sr":
-        model = PULSEV6TemporalReconstructionNet(**dict(model_config))
+        model = _TemporalOnnxCompatibleNet(**dict(model_config))
         wrapper = _TemporalExportWrapper(model)
         input_names = (
             "current_lr_rgb",
@@ -121,7 +174,7 @@ def _track_spec(track: str, model_config: Mapping[str, Any]) -> tuple[nn.Module,
         output_names = ("denoised_linear_rgb",)
         input_shapes = {"noisy_radiance_depth_normals_albedo": [1, 10, 64, 64]}
     elif track == "frame_generation":
-        model = PULSEV6MotionEngineNet(**dict(model_config))
+        model = _MotionOnnxCompatibleNet(**dict(model_config))
         wrapper = model
         input_names = ("frame0_rgb", "frame2_rgb")
         output_names = ("intermediate_frame_rgb",)
