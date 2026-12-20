@@ -21,16 +21,22 @@ public final class PulseGraphicsEngine {
     public static final String STATUS_AVAILABLE = "AVAILABLE", STATUS_EXPERIMENTAL = "EXPERIMENTAL";
     public static final String STATUS_REQUIRES_RENDERER = "REQUIRES_RENDERER_INTEGRATION";
     public static final String STATUS_MISSING_INPUTS = "MISSING_RENDER_INPUTS", STATUS_UNSUPPORTED = "UNAVAILABLE";
+    public static final String STATUS_MODEL_NOT_LOADED = "MODEL_NOT_LOADED";
 
     public static final class RendererCapabilities {
         public boolean rendererIntegrated, computeBackend, vulkan, vulkan12OrNewer;
         public boolean rayQuery, accelerationStructures, bufferDeviceAddress, accelerationStructureBuild;
         public boolean framePacing;
+        /** Set only after a signed, quality-gated spatial model is loaded. */
+        public boolean spatialModelLoaded;
+        /** Set only after the dedicated RTX neural denoiser model is loaded. */
+        public boolean rtxDenoiserModelLoaded;
     }
     public static final class FrameInputs {
         public boolean hasColor, hasDepth, hasNormals, hasMotionVectors, hasReverseMotionVectors;
         public boolean hasHistory, hasPreviousFrame, hasNextFrame;
         public boolean hasTopLevelAccelerationStructure;
+        public boolean hasLinearHdrColor, hasDiffuseAlbedo;
     }
     private PulseGraphicsEngine() { }
 
@@ -50,7 +56,8 @@ public final class PulseGraphicsEngine {
         if (!isValidFeature(feature)) return STATUS_UNSUPPORTED;
         if (caps == null || !caps.rendererIntegrated) return STATUS_REQUIRES_RENDERER;
         if (inputs == null || !inputs.hasColor || !caps.computeBackend) return STATUS_UNSUPPORTED;
-        if (SPATIAL_SR.equals(feature)) return STATUS_EXPERIMENTAL;
+        if (SPATIAL_SR.equals(feature))
+            return caps.spatialModelLoaded ? STATUS_EXPERIMENTAL : STATUS_MODEL_NOT_LOADED;
         if (TEMPORAL_SR.equals(feature))
             return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasHistory && inputs.hasPreviousFrame
                 ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
@@ -58,7 +65,11 @@ public final class PulseGraphicsEngine {
             return inputs.hasDepth && inputs.hasMotionVectors && inputs.hasReverseMotionVectors
                 && inputs.hasPreviousFrame && inputs.hasNextFrame && caps.framePacing
                 ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
-        if (DENOISING.equals(feature)) return inputs.hasDepth ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
+        if (DENOISING.equals(feature)) {
+            if (!caps.rtxDenoiserModelLoaded) return STATUS_MODEL_NOT_LOADED;
+            return inputs.hasLinearHdrColor && inputs.hasDepth && inputs.hasNormals && inputs.hasDiffuseAlbedo
+                ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
+        }
         if (SCREEN_SPACE_AO.equals(feature))
             return inputs.hasDepth && inputs.hasNormals ? STATUS_EXPERIMENTAL : STATUS_MISSING_INPUTS;
         if (SCREEN_SPACE_GI.equals(feature) || SCREEN_SPACE_CONTACT_SHADOWS.equals(feature)

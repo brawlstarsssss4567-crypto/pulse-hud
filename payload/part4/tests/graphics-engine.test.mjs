@@ -236,6 +236,14 @@ test('runtime feature gating requires reverse motion, pacing, normals and accele
   };
   assert.equal(sdk.resolveFeature('frame_generation', caps, full), 'REQUIRES_RENDERER_INTEGRATION');
   caps.rendererIntegrated = true;
+  assert.equal(sdk.resolveFeature('spatial_sr', caps, full), 'MODEL_NOT_LOADED');
+  caps.spatialModelLoaded = true;
+  assert.equal(sdk.resolveFeature('spatial_sr', caps, full), 'EXPERIMENTAL');
+  assert.equal(sdk.resolveFeature('denoising', caps, full), 'MODEL_NOT_LOADED');
+  caps.rtxDenoiserModelLoaded = true;
+  assert.equal(sdk.resolveFeature('denoising', caps, full), 'MISSING_RENDER_INPUTS');
+  const denoiseInputs = { ...full, linearHdrColor: true, diffuseAlbedo: true };
+  assert.equal(sdk.resolveFeature('denoising', caps, denoiseInputs), 'EXPERIMENTAL');
   assert.equal(sdk.resolveFeature('frame_generation', caps, full), 'EXPERIMENTAL');
   assert.equal(sdk.resolveFeature('frame_generation', caps, { ...full, reverseMotionVectors: false }), 'MISSING_RENDER_INPUTS');
   caps.framePacing = false;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Download pinned CC0 LUCID shards and prepare paired x2 training/evaluation folders."""
 from __future__ import annotations
-import argparse, hashlib, json, re, tarfile, tempfile
+import argparse, hashlib, json, random, re, tarfile, tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 from PIL import Image
@@ -22,10 +22,18 @@ def card_license(info:Any)->str|None:
     value=card.get("license") if isinstance(card,dict) else getattr(card,"license",None)
     return str(value).strip().lower() if value else None
 
+def select_spread(items:list[str],count:int)->list[str]:
+    """Choose deterministic, evenly spaced entries instead of always taking the first shards."""
+    if count<1: raise RuntimeError("count must be positive")
+    if count>=len(items): return list(items)
+    if count==1: return [items[len(items)//2]]
+    return [items[int(round(i*(len(items)-1)/(count-1)))] for i in range(count)]
+
 def extract_images(archive:Path,destination:Path,prefix:str|None=None,limit:int=0,
                    crop_size:int=0,seed:int=20261219)->list[str]:
+    """Extract a seeded random sample without replacement from the entire TAR shard."""
     if limit<0 or crop_size<0: raise RuntimeError("limit and crop_size cannot be negative")
-    written=[]; seen=set()
+    written=[]; seen=set(); candidates=[]
     with tarfile.open(archive,"r:*") as tar:
         for member in tar:
             if not member.isfile(): continue
@@ -37,7 +45,13 @@ def extract_images(archive:Path,destination:Path,prefix:str|None=None,limit:int=
             if not parts or Path(parts[-1]).suffix.lower() not in EXTS: continue
             key=PurePosixPath(*parts).as_posix()
             if key in seen: raise RuntimeError(f"Duplicate TAR image key: {key}")
-            seen.add(key); source=tar.extractfile(member)
+            seen.add(key)
+            candidates.append((member,key))
+        # Seeded shuffle avoids systematic selection of the first archive members.
+        random.Random(seed).shuffle(candidates)
+        for member,key in candidates:
+            if limit and len(written)>=limit: break
+            source=tar.extractfile(member)
             if source is None: continue
             try:
                 with Image.open(source) as opened:
@@ -54,7 +68,6 @@ def extract_images(archive:Path,destination:Path,prefix:str|None=None,limit:int=
                     image.save(target,format="PNG",optimize=True); written.append(key)
             except Exception:
                 continue
-            if limit and len(written)>=limit: break
     return written
 
 def get_archive(download:Callable[...,str],repo:str,name:str,revision:str,cache_dir:Path|None)->Path:
@@ -94,7 +107,7 @@ def prepare_lucid_dataset(output:Path,train_shards:int=1,max_train_images:int=20
     tfiles=api.list_repo_files(TRAIN_REPO,repo_type="dataset",revision=tr)
     train_archives=sorted(n for n in tfiles if re.fullmatch(r"shard-\d+\.tar",Path(n).name,re.I))
     if not train_archives: raise RuntimeError("No LUCID training shard-*.tar archives found.")
-    selected=train_archives[:train_shards]
+    selected=select_spread(train_archives,min(train_shards,len(train_archives)))
     vfiles=api.list_repo_files(VAL_REPO,repo_type="dataset",revision=vr)
     gt=sorted(n for n in vfiles if n.startswith("gt/") and n.endswith(".tar"))
     x2=sorted(n for n in vfiles if n.startswith("x2/") and n.endswith(".tar"))
@@ -103,19 +116,23 @@ def prepare_lucid_dataset(output:Path,train_shards:int=1,max_train_images:int=20
     output.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pulse-lucid-",dir=output.parent) as temp:
         root=Path(temp)/"dataset"; train_keys=[]; train_report=[]
-        for name in selected:
+        for shard_index,name in enumerate(selected):
             remaining=max_train_images-len(train_keys) if max_train_images else 0
             if max_train_images and remaining<=0: break
+            shards_left=len(selected)-shard_index
+            quota=(remaining+shards_left-1)//shards_left if max_train_images else 0
             archive=get_archive(download,TRAIN_REPO,name,tr,cache_dir); shard=Path(name).stem
             try:
                 archive_hash=sha256_file(archive)
-                keys=extract_images(archive,root/"train"/shard,limit=remaining,crop_size=train_crop_size)
+                keys=extract_images(
+                    archive,root/"train"/shard,limit=quota,crop_size=train_crop_size,
+                    seed=20261220+shard_index,
+                )
             finally:
                 release_cached_archive(archive,cache_dir)
             if not keys: raise RuntimeError(f"No usable images in {TRAIN_REPO}/{name}.")
             train_keys.extend(f"{shard}/{k}" for k in keys)
-            train_report.append({"file":name,"sha256":archive_hash})
-            if max_train_images and len(train_keys)>=max_train_images: break
+            train_report.append({"file":name,"sha256":archive_hash,"samples_selected":len(keys),"sample_quota":quota})
         val_keys=[]; gt_report=[]; x2_report=[]; excluded_x2=[]
         for gn,xn in zip(gt,x2):
             shard=Path(gn).stem
@@ -149,7 +166,7 @@ def prepare_lucid_dataset(output:Path,train_shards:int=1,max_train_images:int=20
         if not train_keys or not val_keys: raise RuntimeError("Prepared LUCID dataset is empty.")
         manifest={
           "schema_version":1,
-          "training":{"repo_id":TRAIN_REPO,"revision":tr,"license":tl,"dataset_card_url":f"https://huggingface.co/datasets/{TRAIN_REPO}","sample_unit":"LUCID_TILE","prepared_crop_size":train_crop_size,"shards":train_report,"samples":sorted(train_keys)},
+          "training":{"repo_id":TRAIN_REPO,"revision":tr,"license":tl,"dataset_card_url":f"https://huggingface.co/datasets/{TRAIN_REPO}","sample_unit":"LUCID_TILE","prepared_crop_size":train_crop_size,"sampling_method":"SEEDED_RANDOM_WITHOUT_REPLACEMENT_STRATIFIED_ACROSS_SPREAD_SHARDS","requested_samples":max_train_images or None,"selected_shards":[item["file"] for item in train_report],"shards":train_report,"samples":sorted(train_keys)},
           "validation":{"repo_id":VAL_REPO,"revision":vr,"license":vl,"dataset_card_url":f"https://huggingface.co/datasets/{VAL_REPO}","ground_truth_shards":gt_report,"x2_shards":x2_report,"samples":sorted(val_keys),"unpaired_x2_excluded":sorted(excluded_x2)},
           "split_policy":{"status":"UPSTREAM_DATASET_CARD_ASSERTION","description":"LUCID val-512 identifies UHD-IQA validation/test photos and reports source separation from LUCID training stages. The training corpus is PxHere CC0. Original-photo IDs are not independently re-derived here."}
         }

@@ -6,6 +6,8 @@ on:
     paths:
       - "payload/part4/PulseModelManifestContract.java"
       - "payload/part4/PulseModelManifestContractTest.java"
+      - "payload/part4/PulseGraphicsEngine.java"
+      - "payload/part4/PulseGraphicsEngineTest.java"
       - ".github/workflows/pulse-android-model-contract.yml"
   workflow_dispatch:
 
@@ -38,11 +40,15 @@ jobs:
           javac -Xlint:all -Werror \
             -d "$RUNNER_TEMP/pulse-model-contract-classes" \
             payload/part4/PulseModelManifestContract.java \
-            payload/part4/PulseModelManifestContractTest.java
+            payload/part4/PulseModelManifestContractTest.java \
+            payload/part4/PulseGraphicsEngine.java \
+            payload/part4/PulseGraphicsEngineTest.java
 
-      - name: Run V4, V5 and V6 manifest contract tests
+      - name: Run manifest and graphics-engine contract tests
         shell: bash
         run: |
           set -euo pipefail
           java -cp "$RUNNER_TEMP/pulse-model-contract-classes" \
             ru.pulse.hud.PulseModelManifestContractTest
+          java -cp "$RUNNER_TEMP/pulse-model-contract-classes" \
+            ru.pulse.hud.PulseGraphicsEngineTest

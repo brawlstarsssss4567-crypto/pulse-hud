@@ -28,8 +28,11 @@ public final class PulseGraphicsEngineTest {
         check(PulseGraphicsEngine.STATUS_REQUIRES_RENDERER.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SPATIAL_SR,caps,inputs)),"no fake renderer");
         caps.rendererIntegrated=true;
+        check(PulseGraphicsEngine.STATUS_MODEL_NOT_LOADED.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SPATIAL_SR,caps,inputs)),"SR requires a loaded model");
+        caps.spatialModelLoaded=true;
         check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
-            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SPATIAL_SR,caps,inputs)),"spatial SR");
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SPATIAL_SR,caps,inputs)),"spatial SR model loaded");
         inputs.hasHistory=false;
         check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.TEMPORAL_SR,caps,inputs)),"temporal history");
@@ -45,9 +48,19 @@ public final class PulseGraphicsEngineTest {
         caps.framePacing=true;
         check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.FRAME_GENERATION,caps,inputs)),"frame generation inputs");
+        check(PulseGraphicsEngine.STATUS_MODEL_NOT_LOADED.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.DENOISING,caps,inputs)),"RTX denoiser requires loaded model");
+        caps.rtxDenoiserModelLoaded=true;
         inputs.hasDepth=false;
         check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.DENOISING,caps,inputs)),"denoising depth");
+        inputs.hasDepth=true;
+        check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.DENOISING,caps,inputs)),"denoising requires HDR, normals and albedo");
+        inputs.hasLinearHdrColor=true;
+        inputs.hasDiffuseAlbedo=true;
+        check(PulseGraphicsEngine.STATUS_EXPERIMENTAL.equals(
+            PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.DENOISING,caps,inputs)),"RTX denoising inputs ready");
         inputs.hasDepth=true; inputs.hasNormals=false;
         check(PulseGraphicsEngine.STATUS_MISSING_INPUTS.equals(
             PulseGraphicsEngine.resolveFeatureStatus(PulseGraphicsEngine.SCREEN_SPACE_AO,caps,inputs)),"AO normals");

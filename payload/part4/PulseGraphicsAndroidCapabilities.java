@@ -57,6 +57,7 @@ public final class PulseGraphicsAndroidCapabilities {
         out.put("vulkanLevel", vulkanLevel);
         out.put("vulkanVersion", vulkanVersion);
         out.put("supportedAbis", abiList.toString());
+        out.put("supports64BitAbi", abiList.indexOf("arm64-v8a") >= 0 || abiList.indexOf("x86_64") >= 0);
         out.put("manufacturer", Build.MANUFACTURER == null ? "unknown" : Build.MANUFACTURER);
         out.put("deviceModel", Build.MODEL == null ? "unknown" : Build.MODEL);
         out.put("androidRelease", Build.VERSION.RELEASE == null ? "unknown" : Build.VERSION.RELEASE);
@@ -70,6 +71,10 @@ public final class PulseGraphicsAndroidCapabilities {
                 out.put("totalMemoryBytes", memory.totalMem);
                 out.put("availableMemoryBytes", memory.availMem);
                 out.put("usedMemoryBytes", Math.max(0L, memory.totalMem - memory.availMem));
+                out.put("lowRamDevice", Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT
+                    && activityManager.isLowRamDevice());
+                out.put("memoryClassMb", activityManager.getMemoryClass());
+                out.put("largeMemoryClassMb", activityManager.getLargeMemoryClass());
             }
         } catch (RuntimeException ignored) { }
 

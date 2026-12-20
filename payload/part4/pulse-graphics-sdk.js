@@ -42,7 +42,7 @@
     const data = inputs || {};
     if (!caps.rendererIntegrated) return 'REQUIRES_RENDERER_INTEGRATION';
     if (!caps.computeBackend || !data.color) return 'UNAVAILABLE';
-    if (feature === 'spatial_sr') return 'EXPERIMENTAL';
+    if (feature === 'spatial_sr') return caps.spatialModelLoaded === true ? 'EXPERIMENTAL' : 'MODEL_NOT_LOADED';
     if (feature === 'temporal_sr') {
       return data.depth && data.motionVectors && data.history && data.previousFrame
         ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
@@ -52,7 +52,11 @@
         && data.previousFrame && data.nextFrame && caps.framePacing
         ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
     }
-    if (feature === 'denoising') return data.depth ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
+    if (feature === 'denoising') {
+      if (caps.rtxDenoiserModelLoaded !== true) return 'MODEL_NOT_LOADED';
+      return data.linearHdrColor && data.depth && data.normals && data.diffuseAlbedo
+        ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
+    }
     if (feature === 'screen_space_ao') {
       return data.depth && data.normals ? 'EXPERIMENTAL' : 'MISSING_RENDER_INPUTS';
     }
