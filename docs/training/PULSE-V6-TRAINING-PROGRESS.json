@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T14:08:52.498Z",
+  "checked_at_utc": "2026-12-20T14:40:00Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -133,5 +133,34 @@
     "best.pt and last_training_state.pt checksums",
     "512-scene V5 and V6 PSNR/SSIM comparison on identical pairs",
     "deduplicated intake merge report for the 19 newly discovered source-photo IDs"
-  ]
+  ],
+  "expanded_training": {
+    "branch": "pulse-v6-expanded-hc512-4096",
+    "commit": "a9207b4ce685bfd000fa39497bd5b30ae53b7601",
+    "workflow_run_id": 50638720418,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50638720418",
+    "status": "queued",
+    "job_id": null,
+    "epochs_planned": 20,
+    "batch_size": 5,
+    "device": "CPU GitHub Actions runner",
+    "warm_start": "previous V6 baseline checkpoint from run 50626239553",
+    "data": {
+      "historical_unique_source_photos": 2686,
+      "new_hc512_training_photos": 4096,
+      "total_training_photos": 6782,
+      "independent_validation_scenes": 512,
+      "source_level_overlap_between_train_and_validation": 0,
+      "source_dataset": "Phips/lucid-cc0-v2-hc-512",
+      "source_license": "CC0-1.0",
+      "source_dataset_card": "https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc-512",
+      "source_dataset_reported_size": "100,866 512x512 images, 51 tar shards; only shards needed for the unique source-photo target will be streamed"
+    },
+    "comparison": {
+      "v5_report": "v5-reference-on-historical-union-512.json",
+      "v6_report": "v6-spatial/historical_union_512_benchmark_metrics.json",
+      "path_mismatch_corrected": true
+    },
+    "experiment_role": "larger-CC0-HC512-data experiment; separate branch and run from the 40-epoch 2048-photo baseline; no merge to main"
+  }
 }

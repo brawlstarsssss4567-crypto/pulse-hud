@@ -41,3 +41,18 @@ It is not the historical-union run and should not be confused with the primary m
 2. Compare V5 and V6 on the same 512 independent image pairs using PSNR and SSIM.
 3. Match the 19 inbox IDs against the historical corpus; add only genuinely new source photos to the next data revision.
 4. Publish the new checkpoint and measured results before making any claim that V6 is better.
+
+
+## Expanded HC512 data experiment
+
+- Branch: `pulse-v6-expanded-hc512-4096`
+- Commit: `a9207b4ce685bfd000fa39497bd5b30ae53b7601`
+- Workflow: <https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50638720418>
+- Status at 2026-12-20 14:40 UTC: **queued** (no training epoch has started yet).
+- Recipe: 20 epochs, batch size 5, free GitHub Actions CPU runner, warm-start from the verified V6 baseline checkpoint.
+- Dataset plan: 2,686 verified historical source photos + 4,096 new 512×512 HC512 source photos = **6,782 training photos**; 512 independent validation scenes.
+- New source: [Phips/lucid-cc0-v2-hc-512](https://huggingface.co/datasets/Phips/lucid-cc0-v2-hc-512), whose dataset card declares CC0-1.0. The whole archive is not added to Git; the workflow streams only enough immutable-revision shards to assemble the requested unique source-photo set.
+- Source IDs and decoded-image hashes are checked to avoid historical overlap, exact duplicate images and train/validation leakage.
+- Corrected the V5/V6 benchmark report paths in this workflow so the final paired comparison reads the files that the preceding evaluation steps actually produce.
+
+This is a larger-data research experiment, not a claim that V6 is faster or better. It is separate from the primary 40-epoch historical-union run and does not change `main`.
