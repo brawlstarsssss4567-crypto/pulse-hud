@@ -41,12 +41,12 @@ def main()->None:
     if audit_hash != training.get("dataset_audit_sha256"): p.error("dataset audit report hash mismatch")
     audit=json.loads(audit_path.read_text(encoding="utf-8"))
     lucid=audit.get("lucid_ingestion",{})
-    streaming_contract = audit.get("streaming_index_schema") == 1
+    streaming_contract = audit.get("streaming_index_schema") == 2
     if streaming_contract:
         from quality_gate import ALLOWED_STREAMING_LICENSES
         if training.get("train_sample_unit") != "SOURCE_IMAGE_RANDOM_PATCH":
             p.error("SQLite corpus training requires SOURCE_IMAGE_RANDOM_PATCH sample metadata.")
-        if training.get("streaming_index_schema") != 1 or training.get("index_fingerprint") != audit.get("index_fingerprint"):
+        if training.get("streaming_index_schema") != 2 or training.get("index_fingerprint") != audit.get("index_fingerprint"):
             p.error("Streaming index fingerprint/schema does not match the dataset audit.")
         if audit.get("source_group_split_verified") is not True or audit.get("source_group_overlap") != 0:
             p.error("Streaming source groups are not verified as split-exclusive.")
