@@ -11,6 +11,7 @@ import torch
 from astra_temporal_data import AstraTemporalDataset, audit_astra_temporal_dataset
 from audit_rt_denoise_dataset import audit_rt_denoise_dataset
 from audit_pulse_v6_reference_3d import audit_reference_3d
+from evaluate_pulse_v6_motion import evaluate as evaluate_v6_motion_test
 from pulse_v6_motion_model import PULSEV6MotionEngineNet
 from pulse_v6_reference_renderer_3d import render_reference_3d_datasets
 from pulse_v6_rtx_model import PULSEV6NeuralRTXNet
@@ -136,6 +137,27 @@ class PULSEV6ReferenceRenderer3DTests(unittest.TestCase):
             self.assertEqual(tuple(motion_fields["flow_to_frame0"].shape), (1, 2, 128, 128))
             self.assertEqual(tuple(motion_fields["flow_to_frame2"].shape), (1, 2, 128, 128))
             self.assertEqual(tuple(motion_fields["visibility"].shape), (1, 2, 128, 128))
+
+            motion_checkpoint = root / "motion-smoke.pt"
+            torch.save(motion_model.state_dict(), motion_checkpoint)
+            motion_report = evaluate_v6_motion_test(
+                root / "framegen",
+                motion_checkpoint,
+                root / "motion-independent-test.json",
+                device_name="cpu",
+                patch_size=128,
+                batch_size=1,
+                max_test_triplets=2,
+                channels=8,
+                blocks=1,
+                max_motion_pixels=8.0,
+                provenance="PULSE V6 3D direct-light reference sequences; original synthetic data; CC0-1.0.",
+            )
+            self.assertTrue(motion_report["independent_benchmark"])
+            self.assertEqual(motion_report["benchmark_split"], "test")
+            self.assertEqual(motion_report["test_triplets_evaluated"], 2)
+            self.assertIn("linear_blend_psnr_db", motion_report)
+            self.assertIn("motion_region_psnr_gain_db", motion_report)
 
     def test_renderer_refuses_to_overwrite_an_existing_dataset(self):
         with tempfile.TemporaryDirectory() as temp:
