@@ -35,7 +35,6 @@ bool pulseRunImageTransformComputeSmokeTest(
     PFN_vkGetInstanceProcAddr getProcAddress,
     bool requiredFormatFeaturesVerified,
     uint32_t queueTimestampValidBits,
-    bool timestampComputeAndGraphics,
     double timestampPeriodNs,
     PulseImageComputeResult* result,
     bool* quarantineNativeContext
