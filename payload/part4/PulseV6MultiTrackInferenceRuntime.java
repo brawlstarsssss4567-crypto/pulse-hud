@@ -8,6 +8,7 @@ import android.util.Base64;
 import ai.onnxruntime.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import com.getcapacitor.JSObject;
 import java.io.*;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
@@ -88,8 +89,8 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
     }
 
     /** Must be called off the UI thread after app initialization. */
-    public synchronized JSONObject loadSignedTracks(Context context) {
-        JSONObject result = new JSONObject();
+    public synchronized JSObject loadSignedTracks(Context context) {
+        JSObject result = new JSObject();
         if (closed) {
             try {
                 result.put("loaded", false);
@@ -124,7 +125,7 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
         return result;
     }
 
-    public synchronized JSONObject readState() {
+    public synchronized JSObject readState() {
         JSONObject result = new JSONObject();
         JSONObject trackStates = new JSONObject();
         for (PulseV6TrackContract.Track track : PulseV6TrackContract.Track.values()) {
@@ -247,7 +248,7 @@ public final class PulseV6MultiTrackInferenceRuntime implements AutoCloseable {
             || !spec.track.modelId.equals(manifest.optString("model_id", ""))
             || !"PRODUCTION_SIGNED".equals(manifest.optString("deployment_status", ""))
             || !"PASS".equals(manifest.optString("quality_gate_status", ""))
-            || !"EXPERIMENTAL_UNSIGNED".equals("PRODUCTION_SIGNED")) {
+) {
             throw new SecurityException("V6 track is not signed for production or quality-gated.");
         }
         JSONObject quality = manifest.optJSONObject("quality_gate");
