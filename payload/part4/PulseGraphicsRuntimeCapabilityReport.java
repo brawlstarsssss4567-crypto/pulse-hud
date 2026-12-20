@@ -61,19 +61,31 @@ public final class PulseGraphicsRuntimeCapabilityReport {
 
         JSObject graphics = new JSObject();
         JSObject vulkan = new JSObject();
-        // PackageManager declarations are recorded separately from an actual Vulkan probe.
+        // PackageManager declarations are advisory; the native probe queries the Vulkan loader,
+        // physical devices and queue families. An unbuilt/unsupported probe remains explicit.
         vulkan.put("featureDeclaration",
             androidCapabilities.optBoolean("vulkanFeatureDeclared", false));
-        vulkan.put("probeStatus", "not_run");
-        vulkan.put("apiVersion", JSONObject.NULL);
-        vulkan.put("computeQueueVerified", false);
+        JSONObject nativeProbe = PulseGraphicsVulkanProbe.read();
+        vulkan.put("probeStatus", nativeProbe.optString("probeStatus", "not_run"));
+        vulkan.put("apiVersion", nativeProbe.isNull("apiVersion")
+            ? JSONObject.NULL : nativeProbe.optString("apiVersion"));
+        vulkan.put("deviceCount", nativeProbe.optInt("deviceCount", 0));
+        vulkan.put("computeQueueVerified", nativeProbe.optBoolean("computeQueueVerified", false));
+        if (nativeProbe.has("reason")) {
+            vulkan.put("reason", nativeProbe.optString("reason"));
+        }
         graphics.put("vulkan", vulkan);
 
+        JSONObject nativeRayTracing = nativeProbe.optJSONObject("rayTracing");
         JSObject rayTracing = new JSObject();
-        rayTracing.put("status", "not_probed");
-        rayTracing.put("bufferDeviceAddress", false);
-        rayTracing.put("accelerationStructure", false);
-        rayTracing.put("rayQuery", false);
+        rayTracing.put("status", nativeRayTracing == null
+            ? "not_probed" : nativeRayTracing.optString("status", "not_probed"));
+        rayTracing.put("bufferDeviceAddress", nativeRayTracing != null
+            && nativeRayTracing.optBoolean("bufferDeviceAddress", false));
+        rayTracing.put("accelerationStructure", nativeRayTracing != null
+            && nativeRayTracing.optBoolean("accelerationStructure", false));
+        rayTracing.put("rayQuery", nativeRayTracing != null
+            && nativeRayTracing.optBoolean("rayQuery", false));
         graphics.put("rayTracing", rayTracing);
         report.put("graphics", graphics);
 
