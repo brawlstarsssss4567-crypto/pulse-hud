@@ -19,7 +19,8 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
-from active_learning_sampler import ActiveLearningReplaySampler
+from active_learning_sampler import ActiveLearningReplaySampler, SQLiteAdaptiveReplaySampler
+from astra_training_engine import ASTRA_ENGINE_VERSION, AstraTrainingController
 from audit_dataset import audit_dataset
 from model import MODEL_ARCHITECTURE_VERSION, PULSEReconstructionNet
 from recursive_learning import append_experiment
@@ -472,6 +473,10 @@ def main() -> None:
     parser.add_argument("--active-learning-warmup-epochs", type=int, default=2)
     parser.add_argument("--active-learning-ema-decay", type=float, default=0.90)
     parser.add_argument("--active-learning-difficulty-power", type=float, default=1.0)
+    parser.add_argument(
+        "--astra", action="store_true",
+        help="Enable PULSE DLSS v5 Astra curriculum and bounded disk-backed hard-example replay.",
+    )
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--amp", action="store_true", help="Use CUDA automatic mixed precision.")
@@ -496,6 +501,7 @@ def main() -> None:
     parser.add_argument("--dataset-provenance", required=True)
     parser.add_argument("--seed", type=int, default=20261219)
     args = parser.parse_args()
+    astra_controller = AstraTrainingController() if args.astra else None
     if (
         args.epochs < 1
         or args.batch_size < 1
@@ -592,8 +598,21 @@ def main() -> None:
         loader_options["prefetch_factor"] = args.prefetch_factor
     train_generator = torch.Generator()
     train_generator.manual_seed(args.seed)
-    if args.index_db:
-        # Avoid randperm(N), per-tile priority tensors and replay arrays at 13M scale.
+    if args.index_db and args.astra:
+        # Keep the audited index read-only; difficulty scores live in a separate,
+        # bounded SQLite database keyed to this exact immutable index fingerprint.
+        train_sampler = SQLiteAdaptiveReplaySampler(
+            len(train_data),
+            database_path=args.output / f"astra_difficulty_{str(audit['index_fingerprint'])[:12]}.sqlite",
+            dataset_fingerprint=str(audit["index_fingerprint"]),
+            patches_per_image=args.patches_per_image,
+            replay_fraction=args.active_learning_replay_fraction,
+            warmup_epochs=args.active_learning_warmup_epochs,
+            ema_decay=args.active_learning_ema_decay,
+            shuffle_buffer_size=args.shuffle_buffer_size,
+            seed=args.seed,
+        )
+    elif args.index_db:
         train_sampler = BoundedShuffleSampler(
             len(train_data), buffer_size=args.shuffle_buffer_size, seed=args.seed
         )
@@ -649,6 +668,11 @@ def main() -> None:
                 f"Resume checkpoint uses model architecture v{saved_architecture_version}; "
                 f"current code uses v{MODEL_ARCHITECTURE_VERSION}. Start a new run without --resume."
             )
+        saved_astra_enabled = bool(saved.get("astra_enabled", False))
+        if saved_astra_enabled != bool(args.astra):
+            parser.error("Resume must preserve whether PULSE DLSS v5 Astra is enabled.")
+        if args.astra and saved.get("astra_engine_version") != ASTRA_ENGINE_VERSION:
+            parser.error("Resume checkpoint uses a different Astra engine version; start a fresh run or use the matching code.")
         saved_effective_batch = saved.get("effective_batch_size")
         requested_effective_batch = args.batch_size * args.gradient_accumulation_steps
         if saved_effective_batch is not None and int(saved_effective_batch) != requested_effective_batch:
@@ -681,7 +705,11 @@ def main() -> None:
                     "with unchanged validation images can be resumed."
                 )
         saved_sampling_config = saved.get("sampling_config", saved.get("active_learning_config"))
-        if saved_sampling_config is not None and saved_sampling_config != train_sampler.config:
+        if (
+            saved_sampling_config is not None
+            and saved_sampling_config != train_sampler.config
+            and not (dataset_extended and isinstance(train_sampler, SQLiteAdaptiveReplaySampler))
+        ):
             parser.error(
                 "Resume must preserve sampler configuration "
                 f"({saved_sampling_config}); requested {train_sampler.config}."
@@ -779,11 +807,31 @@ def main() -> None:
     audit_path.write_text(audit_payload, encoding="utf-8")
 
     for epoch in range(start_epoch, args.epochs + 1):
-        train_sampler.set_epoch(epoch)
+        astra_plan = (
+            astra_controller.plan(epoch, args.epochs, args.degradation_profile)
+            if astra_controller is not None else None
+        )
+        replay_scale = astra_plan.replay_fraction_scale if astra_plan is not None else 1.0
+        if isinstance(train_sampler, (ActiveLearningReplaySampler, SQLiteAdaptiveReplaySampler)):
+            train_sampler.set_epoch(epoch, replay_fraction_scale=replay_scale)
+        else:
+            train_sampler.set_epoch(epoch)
+        epoch_degradation_profile = (
+            astra_plan.degradation_profile if astra_plan is not None else args.degradation_profile
+        )
         model.train()
-        track_tile_difficulty = isinstance(train_sampler, ActiveLearningReplaySampler)
-        epoch_error_sum = torch.zeros(len(train_data), dtype=torch.float32, device=device) if track_tile_difficulty else None
-        epoch_error_count = torch.zeros(len(train_data), dtype=torch.float32, device=device) if track_tile_difficulty else None
+        track_tile_difficulty = isinstance(
+            train_sampler, (ActiveLearningReplaySampler, SQLiteAdaptiveReplaySampler)
+        )
+        in_memory_tile_tracking = isinstance(train_sampler, ActiveLearningReplaySampler)
+        epoch_error_sum = (
+            torch.zeros(len(train_data), dtype=torch.float32, device=device)
+            if in_memory_tile_tracking else None
+        )
+        epoch_error_count = (
+            torch.zeros(len(train_data), dtype=torch.float32, device=device)
+            if in_memory_tile_tracking else None
+        )
         epoch_started = time.perf_counter()
         train_total = 0.0
         mse_total = 0.0
@@ -802,7 +850,7 @@ def main() -> None:
             )
             if (step - 1) % args.gradient_accumulation_steps == 0:
                 optimizer.zero_grad(set_to_none=True)
-            low = make_low_resolution(target, training=True, degradation_profile=args.degradation_profile)
+            low = make_low_resolution(target, training=True, degradation_profile=epoch_degradation_profile)
             autocast_context = (
                 torch.autocast(device_type="cuda", dtype=amp_dtype, enabled=True)
                 if use_amp
@@ -833,9 +881,11 @@ def main() -> None:
                 # Only advance EMA when the live optimizer step was accepted.
                 if scaler.get_scale() >= scale_before_step:
                     update_ema(ema_model, model, args.ema_decay)
-            if track_tile_difficulty:
+            if in_memory_tile_tracking:
                 epoch_error_sum.index_add_(0, sample_indices, per_sample_mse.detach())
                 epoch_error_count.index_add_(0, sample_indices, torch.ones_like(per_sample_mse))
+            elif isinstance(train_sampler, SQLiteAdaptiveReplaySampler):
+                train_sampler.update(sample_indices.detach().cpu(), per_sample_mse.detach().cpu())
             train_total += float(loss.detach().item()) * batch_samples
             mse_total += float(mse.detach().item()) * batch_samples
             samples_seen += batch_samples
@@ -855,13 +905,20 @@ def main() -> None:
                     flush=True,
                 )
 
-        if track_tile_difficulty:
+        if in_memory_tile_tracking:
             observed_indices = torch.nonzero(epoch_error_count > 0, as_tuple=False).flatten()
             if observed_indices.numel():
                 observed_errors = epoch_error_sum[observed_indices] / epoch_error_count[observed_indices]
                 train_sampler.update(observed_indices.detach().cpu(), observed_errors.detach().cpu())
             active_observed = int(train_sampler.observed.sum().item())
             active_coverage = float(train_sampler.observed.float().mean().item())
+        elif isinstance(train_sampler, SQLiteAdaptiveReplaySampler):
+            train_sampler.flush()
+            active_observed = train_sampler.observed_sample_count
+            active_coverage = min(
+                1.0,
+                active_observed / max(1, min(train_sampler.image_count, train_sampler.max_tracked_samples)),
+            )
         else:
             active_observed = 0
             active_coverage = 0.0
@@ -909,6 +966,10 @@ def main() -> None:
             "active_learning_observed_tiles": active_observed,
             "active_learning_coverage_fraction": active_coverage,
             "active_learning_replay_enabled": bool(sampling_stats.get("replay_enabled", False)),
+            "astra_engine_version": ASTRA_ENGINE_VERSION if astra_plan is not None else None,
+            "astra_phase": astra_plan.phase if astra_plan is not None else None,
+            "astra_degradation_profile": epoch_degradation_profile if astra_plan is not None else None,
+            "astra_replay_fraction_scale": replay_scale if astra_plan is not None else None,
         }
         history.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -923,6 +984,10 @@ def main() -> None:
         resume_state = {
             "schema_version": 1,
             "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
+            "astra_enabled": bool(args.astra),
+            "astra_engine_version": ASTRA_ENGINE_VERSION if args.astra else None,
+            "astra_config": astra_controller.config if astra_controller is not None else None,
+            "astra_last_plan": astra_plan.to_dict() if astra_plan is not None else None,
             "batch_size": args.batch_size,
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "effective_batch_size": args.batch_size * args.gradient_accumulation_steps,
@@ -962,6 +1027,15 @@ def main() -> None:
         metadata = {
             "architecture": "PULSEReconstructionNet-x2",
             "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
+            "training_engine": "PULSE DLSS v5 Astra" if args.astra else "PULSE DLSS v4",
+            "astra_enabled": bool(args.astra),
+            "astra_engine_version": ASTRA_ENGINE_VERSION if args.astra else None,
+            "astra_config": astra_controller.config if astra_controller is not None else None,
+            "astra_last_plan": astra_plan.to_dict() if astra_plan is not None else None,
+            "astra_difficulty_store": (
+                str(train_sampler.database_path)
+                if isinstance(train_sampler, SQLiteAdaptiveReplaySampler) else None
+            ),
             "dataset_provenance": args.dataset_provenance.strip(),
             "dataset_audit": "dataset_audit.json",
             "dataset_audit_sha256": audit_hash,
@@ -1022,6 +1096,18 @@ def main() -> None:
     metadata = {
         "architecture": "PULSEReconstructionNet-x2",
         "model_architecture_version": MODEL_ARCHITECTURE_VERSION,
+        "training_engine": "PULSE DLSS v5 Astra" if args.astra else "PULSE DLSS v4",
+        "astra_enabled": bool(args.astra),
+        "astra_engine_version": ASTRA_ENGINE_VERSION if args.astra else None,
+        "astra_config": astra_controller.config if astra_controller is not None else None,
+        "astra_last_plan": (
+            astra_controller.plan(completed_epochs, args.epochs, args.degradation_profile).to_dict()
+            if astra_controller is not None and completed_epochs > 0 else None
+        ),
+        "astra_difficulty_store": (
+            str(train_sampler.database_path)
+            if isinstance(train_sampler, SQLiteAdaptiveReplaySampler) else None
+        ),
         "dataset_provenance": args.dataset_provenance.strip(),
         "dataset_audit": "dataset_audit.json",
         "dataset_audit_sha256": audit_hash,
@@ -1088,6 +1174,7 @@ def main() -> None:
             "loss_profile": args.loss_profile,
             "degradation_profile": args.degradation_profile,
             "active_learning": train_sampler.config,
+            "astra": astra_controller.config if astra_controller is not None else None,
         },
         metrics={
             "best_validation_psnr_db": best_psnr,
