@@ -38,7 +38,7 @@ class RTDenoiserExportTests(unittest.TestCase):
                 depth_far=1000.0,
                 dataset_audit_sha256=hashlib.sha256(b"audit").hexdigest(),
             )
-            onnx_path = root / "export" / "rtx_neural_denoiser.onnx"
+            onnx_path = root / "export" / "model.onnx"
             manifest_path = root / "export" / "manifest.json"
             self.assertTrue(onnx_path.is_file())
             self.assertTrue(manifest_path.is_file())
@@ -47,9 +47,52 @@ class RTDenoiserExportTests(unittest.TestCase):
             self.assertEqual(manifest["inputChannels"], 10)
             self.assertEqual(manifest["outputChannels"], 3)
             self.assertEqual(manifest["tileWidth"], 64)
+            self.assertEqual(manifest["fileName"], "model.onnx")
+            self.assertFalse(manifest["productionEligible"])
             self.assertFalse(manifest["packageEligible"])
             self.assertEqual(manifest["independentTestStatus"], "NOT_EVALUATED")
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RTXPackageEligibilityTests(unittest.TestCase):
+    def test_package_gate_requires_full_scale_and_independent_scene_quality(self):
+        from export_rt_denoiser import assess_package_eligibility
+
+        evidence = {
+            "independent_benchmark": True,
+            "benchmark_split": "test",
+            "scenes_evaluated": 100,
+            "psnr_gain_over_noisy_db": 0.08,
+            "mean_ssim_gain": 0.001,
+            "research_quality_gate": {"status": "RESEARCH_QUALITY_PASS"},
+        }
+        passed = assess_package_eligibility(
+            training_tiles_used=1_000_000,
+            training_epochs=20,
+            test_manifest_sha256="a" * 64,
+            independent_test_metrics=evidence,
+        )
+        self.assertTrue(passed["eligible"])
+        self.assertFalse(passed["production_eligible"])
+
+        rejected = assess_package_eligibility(
+            training_tiles_used=24,
+            training_epochs=3,
+            test_manifest_sha256="a" * 64,
+            independent_test_metrics=evidence,
+        )
+        self.assertFalse(rejected["eligible"])
+        self.assertIn("INSUFFICIENT_TRAINING_TILES", rejected["reasons"])
+        self.assertIn("INSUFFICIENT_TRAINING_EPOCHS", rejected["reasons"])
+
+        missing_test = assess_package_eligibility(
+            training_tiles_used=1_000_000,
+            training_epochs=20,
+            test_manifest_sha256="",
+            independent_test_metrics=None,
+        )
+        self.assertFalse(missing_test["eligible"])
+        self.assertIn("INDEPENDENT_TEST_NOT_VERIFIED", missing_test["reasons"])
