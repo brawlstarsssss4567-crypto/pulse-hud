@@ -43,7 +43,7 @@ input,select{width:100%;border:1px solid #354354;background:#0d131b;color:var(--
 <button class="secondary" id="uploadFolderBtn" type="button">Выбрать папку и отправить</button>
 </div>
 <div class="status" id="githubUploadStatus" aria-live="polite" style="margin-top:9px">Отправка начинается только после твоего выбора. Лимит: 8 MB на файл, 30 MB за раз.</div>
-<div class="api-note"><strong>Что отправляется:</strong> JSON-манифест, хеши, ревизия источника и параметры архитектуры. Сами фотографии, HF/GitHub токены, веса моделей и APK в репозиторий не загружаются. Для публичного проекта создай Fine-grained token только с доступом Contents: Read and write к этому репозиторию.</div>
+<div class="api-note"><strong>Что отправляется:</strong> отдельная публикация загружает выбранные train-изображения, JSON-манифест и attribution; автоматический запуск дополнительно сохраняет отчёт. HF/GitHub токены, веса моделей и APK не загружаются. Для публичного проекта создай Fine-grained token только с доступом Contents: Read and write к этому репозиторию.</div>
 </section>
 <section class="panel"><div class="panel-head"><div><div class="eyebrow">03 / data intelligence</div><h2>Набор для обучения</h2><div class="hint">Дедупликация по SHA-256, проверка изображений и train-only экспорт. Полный active learning работает в Python-тренере.</div></div></div>
 <div class="selection-summary"><div class="count-large" id="selectedCount">0 <small>/ 32</small></div><div class="status" id="selectionMessage">Нужно минимум 5 фото</div></div><div class="selected-list" id="selectedList"><div class="empty">Пока ничего не выбрано.</div></div><div class="actions" style="margin-top:12px"><button class="ghost" id="clearSelectionBtn">Очистить выбор</button></div></section>
@@ -56,6 +56,6 @@ input,select{width:100%;border:1px solid #354354;background:#0d131b;color:var(--
 <div class="export-actions"><button class="secondary" id="exportModelBtn" disabled>Экспорт TAR-пакета</button><button class="secondary" id="copyReportBtn" disabled>Копировать manifest</button></div>
 <div class="log" id="log">[PULSE] Ожидание подключения к Hugging Face Hub.</div><div class="footnote">Сайт подготавливает данные и отправляет отчёт о запуске, но не обучает PyTorch-модель внутри браузера. RTX требует noisy/clean HDR + depth/normals/albedo; FrameGen — последовательности кадров + motion vectors/depth. Для принятия модели нужны независимые тесты, минимум 100 сцен и Evolution Gate. 35 dB — отдельный измеряемый порог, а не обещание.</div>
 </section></aside></div>
-<div class="footnote" style="text-align:center;margin:20px 0 0">PULSE: Black Hole · Recursive Learning Architecture v4 · Hugging Face Hub direct stream · токены только в памяти вкладки · фотографии и веса моделей не отправляются в GitHub.</div></div>
+<div class="footnote" style="text-align:center;margin:20px 0 0">PULSE: Black Hole · Recursive Learning Architecture v4 · Hugging Face Hub direct stream · токены только в памяти вкладки · изображения отправляются в GitHub только по отдельной команде публикации.</div></div>
 
 <script type="module" src="./pulse-cloud-trainer-v2.mjs"></script></body></html>
