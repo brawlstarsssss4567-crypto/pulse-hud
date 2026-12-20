@@ -51,7 +51,20 @@ The store is placed beside model artifacts, not inside the dataset directory. Ke
 
 `rank_validation_trials` ranks tuning runs by PSNR first, then SSIM, latency, and peak memory. It applies optional latency/memory budgets. It rejects duplicate trial IDs, non-finite/out-of-range measurements, and any row whose split is not `validation`. The final independent `test` benchmark must remain untouched until model promotion.
 
-### 5. Existing accelerators remain available
+### 5. Experimental temporal reconstruction branch
+
+`astra_temporal_model.py` adds a separate research model, `PULSEAstraTemporalReconstructionNet`, around the existing v4 spatial reconstruction network. It accepts:
+
+- Current and previous low-resolution RGB frames.
+- Backward motion vectors in low-resolution pixel units (current pixel to previous-frame sampling location).
+- A motion-confidence/visibility map.
+- Seven optional scene-guide channels: normalized depth, view-space normal XYZ, and diffuse albedo RGB.
+
+The model warps the previous frame, encodes current/history/motion/scene cues, and predicts a confidence-gated x2 residual. Its temporal output layer is zero-initialized, so it exactly preserves the existing spatial model until trained. Supplying no history returns the original spatial model output exactly.
+
+This is an experimental architecture only. The existing `train_pulse_sr.py --astra` still trains the single-frame x2 v4 spatial network. The temporal model is not yet connected to a production renderer or mobile ABI and has no trained weights. Training it requires a licensed sequence corpus with aligned current/previous frames, high-resolution targets, motion vectors, confidence/occlusion information, and (where used) matching depth/normal/albedo guides. Do not substitute unrelated still photos or mix guide maps from different frames.
+
+### 6. Existing accelerators remain available
 
 Astra preserves the trainer's current supported mechanisms: CUDA AMP with BF16/FP16 selection, channels-last tensors, TF32/cuDNN settings, fused AdamW where supported, pinned-memory loading, worker prefetch, gradient accumulation, optional gradient checkpointing, EMA candidates, and deterministic Pillow bicubic validation. Their actual speed depends on the device, driver, PyTorch build, data storage, and model shape.
 
