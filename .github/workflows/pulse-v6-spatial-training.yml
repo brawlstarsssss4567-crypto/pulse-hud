@@ -1,4 +1,4 @@
-name: PULSE DLSS V6 Astra — historical V3–V6 photo union + 4096 HC512 photos (20 epochs)
+name: PULSE DLSS V6 Astra — integrated detail-aware challenger (20 epochs)
 
 on:
   workflow_dispatch:
@@ -219,6 +219,8 @@ jobs:
             --heads 4 \
             --window-size 8 \
             --validation-interval 2 \
+            --edge-loss-weight 0.01 \
+            --laplacian-loss-weight 0.0015 \
             --initialize-from /tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial/best.pt \
             --dataset-provenance "$DATA_PROVENANCE"
 
@@ -245,6 +247,11 @@ jobs:
                   raise SystemExit(f"{key}: expected {expected!r}, got {metrics.get(key)!r}")
           if len(metrics.get("history", [])) != 20:
               raise SystemExit("Training metrics do not contain all 20 completed epochs.")
+          training_config = metrics.get("training_config", {})
+          if training_config.get("loss_profile") != "mse_plus_edge_laplacian":
+              raise SystemExit("The detail-aware loss profile was not recorded.")
+          if training_config.get("edge_loss_weight") != 0.01 or training_config.get("laplacian_loss_weight") != 0.0015:
+              raise SystemExit("The requested detail-aware loss weights were not recorded.")
           validation_epochs = [row["epoch"] for row in metrics["history"] if row.get("validation_performed")]
           if validation_epochs[-1] != 20 or len(validation_epochs) != 10:
               raise SystemExit("512-scene validation did not run at the required cadence/final epoch.")

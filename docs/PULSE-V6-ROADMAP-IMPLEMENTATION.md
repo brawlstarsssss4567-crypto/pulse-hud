@@ -39,3 +39,13 @@ This document is the acceptance checklist for the user's eight-stage completion 
 ## Completion rule
 
 The project remains in development until all eight stages have their required evidence. If a candidate fails PSNR/SSIM/detail, motion-region quality, latency, memory, renderer or device checks, it is not promoted merely to reach a release milestone.
+
+
+## Consolidated completion branch
+
+- Integration branch: pulse-v6-completion.
+- Combines the renderer, temporal, RTX, motion and runtime research tracks with the detail-aware spatial trainer.
+- The detail-aware challenger keeps MSE as the primary objective and adds bounded gradient/Laplacian auxiliary losses; it remains an experiment until the independent spatial comparison chooses a winner.
+- A strict machine-readable release gate is added. It blocks promotion when any model track, independent benchmark, renderer integration, physical Android coverage, security or release packaging evidence is absent.
+- The production exit contract is recorded in docs/PULSE-V6-RELEASE-CRITERIA.md.
+- This branch does not merge to main, and does not cancel the in-progress training branches.

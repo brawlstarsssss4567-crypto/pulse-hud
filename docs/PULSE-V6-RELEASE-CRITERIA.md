@@ -1,0 +1,49 @@
+# PULSE DLSS V6 Astra — production completion and exit criteria
+
+Updated: 2026-12-20
+
+## Current decision
+
+**Release state: BETA / NOT PRODUCTION READY.**
+
+The project has a trainable V6 spatial x2 model and an experimental four-track foundation. The presence of model classes, ONNX export paths, synthetic fixtures, CPU CI or a user interface does not by itself mean the models are trained, mobile-accelerated, renderer-integrated or production-ready.
+
+This document is the release contract. A release must not be labelled complete until every gate below has machine-readable evidence.
+
+## Workstreams and exit evidence
+
+| Workstream | Required implementation | Release evidence |
+|---|---|---|
+| Vision Core | Final V6 spatial x2 checkpoint, stable ABI and tiled inference | At least 512 independent paired scenes; same-pair V5 comparison; PSNR >= 35 dB; PSNR delta >= +0.05 dB; no SSIM or LPIPS regression; p95 latency and peak memory no more than 5% worse than baseline |
+| Reference Renderer | Deterministic reference path plus integration with a real supported renderer | Real color, depth, normals, albedo and bidirectional motion buffers; synchronization/fence tests; reproducible capture provenance |
+| Temporal Core | Trained sequence-aware SR with history confidence and reset logic | At least 100 independent held-out sequences; camera cuts, occlusions and disocclusions tested; motion-region quality non-regression; ghosting no worse than baseline |
+| Neural RTX Core | Trained HDR guide-conditioned denoiser | At least 100 source-disjoint scenes; audited paired noisy/clean HDR data; required guides (radiance, depth, normals, albedo); PSNR/SSIM/LPIPS non-regression |
+| Motion Engine | Trained frame interpolation / frame generation | At least 100 independent sequences; motion-region quality above linear blend; disocclusion tests; p95 latency within frame budget; stable frame pacing |
+| Adaptive Runtime | Real inference dispatch and memory/thermal admission | All four trained tracks loaded by verified model packages; provider measured at runtime; safe fallback; bounded memory and thermal tests |
+| Android Integration | Kotlin/JNI/ONNX or supported native path | Physical-device reports in entry, mid and flagship classes; all-track inference; provider identity; thermal stability; memory budget; crash-free session evidence |
+| Renderer Integration | Tested Unity/Unreal/custom adapter | Real render buffers, synchronization and end-to-end four-track execution; no assumption that overlay permission exposes arbitrary third-party game buffers |
+| Security and Packaging | Manifest, digests, signatures, release APK | Every model digest/signature verified; APK signature verified; release (not debug) build; rollback/fallback path tested |
+
+## Release gate behavior
+
+pulse_v6_release_gate.py evaluates a JSON evidence bundle and returns either production_ready or beta_blocked with explicit blockers. Missing fields are blockers, not inferred successes. The gate intentionally requires independent benchmarks and physical Android evidence; CPU smoke tests are necessary but insufficient.
+
+Run the unit tests:
+
+    PYTHONPATH=payload/part4/v6:payload/part4/training python -m unittest -v payload/part4/v6/test_pulse_v6_release_gate.py
+
+## Current external blockers
+
+- The four active CPU training experiments have not yet produced completed artifacts and final benchmark reports.
+- Temporal, RTX and Motion models have research trainers/adapters and synthetic smoke coverage; substantial source-isolated training datasets and meaningful independent evaluations remain outstanding.
+- Physical Android devices and a real supported renderer have not been tested in this work session. No mobile FPS, thermal, memory or Vulkan/NNAPI acceleration claim is made.
+- A production-signed APK and verified model packages have not been approved.
+
+## Operating rules
+
+- Keep main untouched until the release gate passes and the owner explicitly approves promotion.
+- Do not cancel active training runs by pushing to their branches.
+- Keep CPU/GitHub Actions use free; do not start paid GPU services.
+- Never reuse validation/test scenes in training or hard-example replay.
+- Do not call synthetic renderer or CPU smoke metrics production benchmarks.
+- Do not claim V6 outperforms V5 until paired independent reports prove it.

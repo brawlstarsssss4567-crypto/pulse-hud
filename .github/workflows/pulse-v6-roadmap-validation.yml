@@ -1,9 +1,10 @@
-name: PULSE V6 roadmap integration validation
+name: PULSE V6 completion and production-readiness validation
 
 on:
   push:
     branches:
       - pulse-v6-roadmap-integration
+      - pulse-v6-completion
     paths:
       - "payload/part4/v6/**"
       - "payload/part4/training/**"
@@ -37,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: pulse-v6-roadmap-integration
+          ref: ${{ github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -60,16 +61,26 @@ jobs:
         run: |
           python -m json.tool contracts.schema.json > /dev/null
           python -m json.tool architecture-manifest.json > /dev/null
-          python -m unittest -v test_contracts test_architecture_manifest test_pulse_v6_quality_diagnostics test_pulse_v6_pipeline test_pulse_v6_runtime
+          python -m unittest -v test_contracts test_architecture_manifest test_pulse_v6_quality_diagnostics test_pulse_v6_pipeline test_pulse_v6_runtime test_pulse_v6_training test_pulse_v6_release_gate
       - name: Render deterministic temporal and video fixtures, train/evaluate V6 temporal adapter
         working-directory: payload/part4/v6
         env:
           PYTHONPATH: .:../training
         run: python -m unittest -v test_pulse_v6_temporal_and_renderer
       - name: Verify V6 RTX training and independent test path
-        run: python -m unittest discover -s payload/part4/v6 -p "test_pulse_v6_rtx_training.py" -v
+        working-directory: payload/part4/v6
+        env:
+          PYTHONPATH: .:../training
+        run: python -m unittest -v test_pulse_v6_rtx_training
 
       - name: Verify the shared RTX denoiser and motion engine research models
         run: |
           python -m unittest discover -s payload/part4/training -p "test_neural_denoiser.py" -v
           python -m unittest discover -s payload/part4/training -p "test_train_pulse_framegen.py" -v
+
+
+      - name: Enforce V6 release gate unit tests
+        working-directory: payload/part4/v6
+        env:
+          PYTHONPATH: .:../training
+        run: python -m unittest -v test_pulse_v6_release_gate
