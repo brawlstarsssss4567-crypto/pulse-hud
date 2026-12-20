@@ -1,6 +1,6 @@
 # PULSE DLSS V6 Astra — training progress
 
-Last checked: 2026-12-20T16:32:03.274Z (UTC)
+Last checked: 2026-12-20T16:45:38.404Z (UTC)
 
 ## Primary run: historical union + new images
 
@@ -177,3 +177,27 @@ V6 scored higher PSNR on 507 of 512 scenes and lower on 5. This is the first mea
 - `50638720418`: 6,782-photo expanded MSE, still training.
 - `50647182006`: 6,782-photo detail-aware challenger, still training.
 - `50629517470`: completed successfully; first independent 512-scene V6-over-V5 result recorded above.
+
+
+## Android integrated debug package — verified success
+
+- Workflow: [run 50651556660](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556660).
+- Job `156294047957`: **success**, 41/41 steps completed.
+- Build step `Build internal Android debug package`: success.
+- Package-content verification: success.
+- Artifact: `PULSE-Black-Hole-5-part-internal-debug-1095`, ID `17376741730`, 29,978,715 bytes.
+- Includes Parts 1–5 and V6 native manifest/runtime source. The signed V6 model package and pinned owner public key were deliberately skipped because owner-managed signing evidence is not configured; this is a debug integration package, not a production V6 release.
+
+## Paired LPIPS run — current status
+
+- Workflow: [run 50651556691](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556691).
+- Selected completed checkpoint: run `50629517470`, artifact `pulse-v6-uhdiqa-40e-50629517470`.
+- Completed: dependencies, V5/V6 artifact retrieval, source-manifest verification, deterministic reconstruction of the original 2,048/512 split, and canonical audit fingerprint verification.
+- Current step: **Evaluate paired V5/V6 LPIPS** on the exact same 512 source-photo scenes.
+- Fixed incompatible PyPI torchvision wheel by installing `torchvision==0.23.0+cpu` from the official PyTorch CPU index, with `lpips==0.1.4` pinned separately.
+- No LPIPS numerical result is available yet.
+
+## Fresh completion CI
+
+- Completion CI: [run 50651556853](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556853) — success.
+- It includes the release gate, Android-native V6 manifest contract, ONNX export/ORT parity test, LPIPS contract tests and the combined research-track smoke checks.

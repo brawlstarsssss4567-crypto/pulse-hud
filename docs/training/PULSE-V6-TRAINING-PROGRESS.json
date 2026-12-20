@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "PULSE DLSS V6 Astra",
-  "checked_at_utc": "2026-12-20T16:32:03.274Z",
+  "checked_at_utc": "2026-12-20T16:45:38.404Z",
   "source_branch": "pulse-v6-historical-photo-union",
   "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
   "primary_training": {
@@ -220,7 +220,7 @@
       "run_id": 50629517470,
       "job_id": 156224897257,
       "status": "success",
-      "step": "completed; paired V5/V6 512-scene comparison uploaded"
+      "step": "completed; first V6 research win over V5"
     },
     {
       "label": "expanded union + 4096 new",
@@ -326,7 +326,18 @@
       "status": "success",
       "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650359354"
     },
-    "new_2048_lpips_workflow": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650725638"
+    "new_2048_lpips_workflow": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650725638",
+    "latest_ci_run": {
+      "run_id": 50651556853,
+      "status": "success",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556853"
+    },
+    "android_debug_build": {
+      "run_id": 50651556660,
+      "status": "success",
+      "artifact_id": 17376741730
+    },
+    "latest_commit_note": "Native V6 manifest checks and debug Android package compiled; no production signing or model package included."
   },
   "active_runs": [
     {
@@ -476,13 +487,28 @@
       "test_scope": "LPIPS evidence contracts, aligned x2 crop and same-pair/checkpoint fingerprint checks; no pretrained LPIPS model weights downloaded."
     },
     "actual_metric_run": {
-      "run_id": 50650725638,
-      "status": "queued",
-      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650725638",
-      "v6_run_id": 50629517470,
-      "v6_artifact_name": "pulse-v6-uhdiqa-40e-50629517470",
-      "scope": "Rebuild the exact original 2048/512 source split, verify manifest and audit fingerprints, then compute paired AlexNet-LPIPS on the same 512 scenes."
+      "run_id": 50651556691,
+      "status": "in_progress",
+      "job_id": 156294047104,
+      "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556691",
+      "selected_v6_run_id": 50629517470,
+      "selected_v6_artifact": "pulse-v6-uhdiqa-40e-50629517470",
+      "current_step": "Evaluate paired V5/V6 LPIPS",
+      "split_reconstruction": "success",
+      "audit_fingerprint_verification": "success",
+      "dependency_fix": "torchvision 0.23.0+cpu installed from official PyTorch CPU index; lpips 0.1.4 separately pinned"
     },
     "methodology": "One deterministic central 128x128 LR crop and exact 256x256 HR counterpart per source photo; V5 and V6 use identical crops. Full original paired HR/LR file contents are fingerprinted."
+  },
+  "android_debug_build": {
+    "workflow_run_id": 50651556660,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556660",
+    "job_id": 156294047957,
+    "status": "success",
+    "conclusion": "success",
+    "artifact_id": 17376741730,
+    "artifact_name": "PULSE-Black-Hole-5-part-internal-debug-1095",
+    "artifact_size_bytes": 29978715,
+    "contents": "Internal debug APK with integrated Parts 1–5 and V6 native manifest/runtime sources. No signed V6 model package was included because the owner-pinned key/model package step was skipped; this is an integration build, not a production release."
   }
 }
