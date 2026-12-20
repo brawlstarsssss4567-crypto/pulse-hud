@@ -70,6 +70,17 @@ class AstraBenchmarkTests(unittest.TestCase):
         self.assertTrue(quality["twenty_x_quality_target_reached"])
         self.assertAlmostEqual(quality["psnr_gain_db"], TWENTY_X_PSNR_GAIN_DB, places=8)
 
+    def test_twenty_x_quality_does_not_claim_twenty_x_training_speed(self):
+        report = self.compare(
+            v4_psnr=27.0,
+            v5_psnr=27.0 + TWENTY_X_PSNR_GAIN_DB,
+            v4_speed=50.0,
+            v5_speed=55.0,
+        )
+        self.assertTrue(report["quality"]["twenty_x_quality_target_reached"])
+        self.assertFalse(report["training_performance"]["twenty_x_throughput_target_reached"])
+        self.assertTrue(report["overall_twenty_x_claim_verified"])
+
     def test_small_psnr_gain_is_not_reported_as_twenty_x_quality(self):
         report = self.compare(v4_psnr=30.0, v5_psnr=30.1)
         self.assertLess(report["quality"]["mse_reduction_factor"], 2.0)
