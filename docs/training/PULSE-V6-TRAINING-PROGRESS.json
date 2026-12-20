@@ -320,5 +320,84 @@
       "current_stage": "historical dataset rebuild",
       "active_job": 156280345552
     }
-  ]
+  ],
+  "roadmap_integration": {
+    "branch": "pulse-v6-roadmap-integration",
+    "head_commit": "07ec37ba7e6bd80da25b0ab37cf95b06e65cd1e8",
+    "latest_workflow_run_id": 50649537223,
+    "latest_workflow_status": "queued",
+    "last_successful_full_ci": {
+      "run_id": 50649022767,
+      "status": "success",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50649022767"
+    },
+    "spatial_onnx_parity": {
+      "run_id": 50649246949,
+      "status": "success",
+      "tests": 3,
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50649246949"
+    },
+    "implemented": [
+      "V6 spatial ONNX exporter reconstruction and strict CC0/source-split quality gate",
+      "Java manifest contract accepts V6 only with LUCID_SOURCE_PHOTO and strict training-scale/licence checks",
+      "Deterministic CPU 2.5D reference renderer with temporal motion/guide data and FrameGen sequences",
+      "V6 Temporal adapter/trainer/evaluator",
+      "V6 Neural RTX and Motion Engine model adapters",
+      "Four-track CPU inference dispatcher with explicit accelerator refusal",
+      "V4/V5/V6 spatial ONNX parity checks",
+      "Multi-input ONNX exporter and parity checks for Temporal, RTX and Motion added; latest CI queued"
+    ],
+    "experiments": {
+      "temporal": {
+        "status": "one-epoch CPU smoke passed; quality not established"
+      },
+      "rtx": {
+        "status": "one-tile synthetic smoke passed; measured improvement over noisy input about +0.000071 dB; not deployment-ready"
+      },
+      "frame_generation": {
+        "status": "synthetic test regressed substantially against linear blending; not deployment-ready"
+      }
+    },
+    "production_gate": {
+      "min_unique_cc0_source_photos": 1000000,
+      "min_indexed_tiles": 1000000,
+      "min_epochs": 20,
+      "min_independent_benchmark_scenes": 100,
+      "min_psnr_db": 35,
+      "min_gain_db": 0.05,
+      "min_ssim_gain": 0,
+      "current_small_experiments_pass_gate": false
+    },
+    "active_spatial_runs": [
+      {
+        "run_id": 50632653152,
+        "status": "in_progress",
+        "track": "historical union + 2048 new photos",
+        "training_photos": 4734
+      },
+      {
+        "run_id": 50629517470,
+        "status": "in_progress",
+        "track": "new-data-only control",
+        "training_photos": 2048
+      },
+      {
+        "run_id": 50638720418,
+        "status": "in_progress",
+        "track": "historical union + 4096 new HC512 photos",
+        "training_photos": 6782
+      }
+    ],
+    "remaining": [
+      "finish Spatial training and obtain paired V5/V6 benchmark artifacts",
+      "improve Vision Core from measured detail diagnostics",
+      "expand renderer and capture real 3D/game-renderer buffers",
+      "train Temporal/RTX/Motion with independent baseline-beating validation",
+      "finish multi-input ONNX exports and signatures",
+      "implement native Android multi-session inference and physical-device validation",
+      "renderer integration and release APK after all gates pass"
+    ],
+    "main_branch_changed": false,
+    "production_release_created": false
+  }
 }
