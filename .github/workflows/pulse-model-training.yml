@@ -111,10 +111,11 @@ permissions:
   contents: read
 
 concurrency:
-  # Isolate each commit's smoke/training run so an older long CPU pilot
-  # cannot hold every newer Astra validation in the same concurrency queue.
-  group: pulse-model-training-${{ github.ref }}-${{ inputs.profile || 'cpu_smoke' }}-${{ github.sha }}
-  cancel-in-progress: false
+  # Keep one training run per branch/profile. A newer commit supersedes an
+  # older CPU smoke run instead of downloading and training the same corpus
+  # concurrently several times.
+  group: pulse-model-training-${{ github.ref }}-${{ inputs.profile || 'cpu_smoke' }}
+  cancel-in-progress: true
 
 jobs:
   train-and-evaluate:
