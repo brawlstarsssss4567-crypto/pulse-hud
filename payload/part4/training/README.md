@@ -1,6 +1,6 @@
 # PULSE Reconstruction training
 
-This directory contains reproducible training pipelines for PULSE x2 RGB reconstruction model v4 and PULSE RTX Neural Denoiser v2. PULSE x2 provides the single-image reconstruction stage; FrameGen adds learned motion-compensated frame synthesis. The RTX denoiser is a separate guide-conditioned HDR reconstruction model, not a complete hardware ray-tracing implementation.
+This directory contains reproducible training pipelines for PULSE x2 RGB reconstruction model v4 and PULSE RTX Neural Denoiser v3. PULSE x2 provides the single-image reconstruction stage; FrameGen adds learned motion-compensated frame synthesis. The RTX denoiser is a separate guide-conditioned HDR reconstruction model, not a complete hardware ray-tracing implementation.
 
 ## Confirmed CPU smoke snapshot
 
@@ -31,9 +31,9 @@ The repository includes `kaggle_pulse_x2_training.ipynb` for an interactive, fre
 
 The notebook intentionally does not sign or package its checkpoint. Eight shards are a large training experiment, but remain below the one-million-unique-tile production signing requirement. Continue adding audited shards and epochs only after reviewing the independent PSNR/SSIM report. The output version should be saved in Kaggle so `last_training_state.pt`, the dataset audit and prepared tiles can be reused after a session limit.
 
-## RTX Neural Denoiser v2 performance architecture
+## RTX Neural Denoiser v3 frequency-aware architecture
 
-The RTX neural model now uses a guide-conditioned multi-scale U-Net while preserving the 10-channel, 64x64 mobile input ABI and the exact noisy-radiance identity initialization. Depth, signed view normals and diffuse albedo are encoded into a learned feature modulation gate; three depthwise dilation branches provide fine-to-broad radiance context. The model architecture version is 2, so v1 checkpoints are deliberately rejected rather than silently loaded with changed weights.
+The RTX neural model uses a guide-conditioned multi-scale U-Net while preserving the 10-channel, 64x64 mobile input ABI and exact noisy-radiance identity initialization. v3 adds fixed per-channel Sobel X/Y and Laplacian cues from noisy radiance as nine internal feature channels; depth, signed view normals and diffuse albedo continue to condition a learned modulation gate, and three depthwise dilation branches provide fine-to-broad radiance context. The external ABI is unchanged, but the internal checkpoint tensor shapes differ, so v2 checkpoints are deliberately rejected rather than silently loaded with changed weights. This is an architectural hypothesis only: no PSNR, SSIM, latency or training improvement is claimed until a paired render benchmark is completed.
 
 For corpora above the configurable streaming threshold (default 1,000,000 tiles), the RTX trainer switches from a full permutation and per-tile difficulty arrays to bounded_shuffle_v1. Its shuffle memory is bounded by --shuffle-buffer-size (default 8,192 indices), and it yields every tile exactly once per epoch. Smaller experiments retain prioritized replay. The trainer also supports channels-last CUDA tensors, FP16 or BF16 autocast, configurable prefetch, gradient accumulation, and reports measured training tiles/second per epoch. Gradient accumulation correctly scales a final partial window.
 
