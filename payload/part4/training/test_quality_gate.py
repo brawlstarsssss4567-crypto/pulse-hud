@@ -1,6 +1,7 @@
 import unittest
 
 from quality_gate import assess_quality_gate, MIN_TRAIN_IMAGES
+from astra_spatial_model import ASTRA_SPATIAL_ARCHITECTURE_VERSION
 
 
 class QualityGateTests(unittest.TestCase):
@@ -72,18 +73,18 @@ class QualityGateTests(unittest.TestCase):
     def test_accepts_audited_astra_v5_spatial_benchmark(self):
         metrics = self.metrics()
         metrics["model"] = "PULSEAstraSpatialReconstructionNet-x2"
-        metrics["model_architecture_version"] = 5
+        metrics["model_architecture_version"] = ASTRA_SPATIAL_ARCHITECTURE_VERSION
         training = self.training()
         training["architecture"] = "PULSEAstraSpatialReconstructionNet-x2"
-        training["model_architecture_version"] = 5
+        training["model_architecture_version"] = ASTRA_SPATIAL_ARCHITECTURE_VERSION
         result = assess_quality_gate(metrics, "a" * 64, training)
         self.assertEqual(result["status"], "PASS")
         self.assertEqual(result["inference_abi"], "PULSE_ANDROID_X2_TILE_64X64")
 
-    def test_rejects_mismatched_astra_v5_architecture_version(self):
+    def test_rejects_mismatched_astra_architecture_schema(self):
         metrics = self.metrics()
         metrics["model"] = "PULSEAstraSpatialReconstructionNet-x2"
-        metrics["model_architecture_version"] = 4
+        metrics["model_architecture_version"] = ASTRA_SPATIAL_ARCHITECTURE_VERSION - 1
         with self.assertRaisesRegex(ValueError, "architecture version"):
             assess_quality_gate(metrics, "a" * 64, self.training())
 
