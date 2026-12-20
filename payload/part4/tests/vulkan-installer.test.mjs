@@ -68,6 +68,15 @@ test('Part 4 installer wires the native Vulkan probe and CMake Gradle target', a
     const cpp = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vulkan_probe.cpp'), 'utf8');
     assert.match(cpp, /VK_QUEUE_COMPUTE_BIT/);
     assert.match(cpp, /vkCreateInstance/);
+    assert.match(cpp, /vkCmdDispatch/);
+    const shader = await readFile(path.join(root, 'android/app/src/main/cpp/pulse_vector_add.comp'), 'utf8');
+    assert.match(shader, /local_size_x = 64/);
+    assert.match(shader, /pulseData\.values\[pulseParams\.offsetOutput \+ index\]/);
+    const embedScript = await readFile(path.join(root, 'android/app/src/main/cpp/embed_spirv.cmake'), 'utf8');
+    assert.match(embedScript, /SPIRV_MAGIC/);
+    const cmake = await readFile(path.join(root, 'android/app/src/main/cpp/CMakeLists.txt'), 'utf8');
+    assert.match(cmake, /glslc/);
+    assert.match(cmake, /pulse_vector_add\.comp/);
     const javaProbe = await readFile(path.join(root, 'native/android/PulseGraphicsVulkanProbe.java'), 'utf8');
     assert.match(javaProbe, /System\.loadLibrary\("pulse_vulkan_probe"\)/);
     assert.match(javaProbe, /private static JSONObject cachedResult/);
