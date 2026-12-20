@@ -1,0 +1,325 @@
+name: PULSE V6 AI research pipeline (free CPU)
+
+on:
+  push:
+    branches:
+      - pulse-v6-ai-development
+    paths:
+      - "payload/part4/v6/**"
+      - "payload/part4/training/**"
+      - ".github/workflows/pulse-v6-ai-research.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pulse-v6-ai-research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      PYTHONPATH: payload/part4/v6:payload/part4/training
+      RESEARCH_ROOT: /tmp/pulse-v6-ai-research
+    steps:
+      - name: Checkout the dedicated V6 development branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: payload/part4/training/requirements.txt
+
+      - name: Install free CPU render and video tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg python3-numpy python3-pil
+          blender --version | head -n 2
+          ffmpeg -version | head -n 1
+
+      - name: Install CPU PyTorch and project dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+
+      - name: Compile the V6, Temporal, RTX, Motion and dataset sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile payload/part4/v6/*.py
+          python -m py_compile payload/part4/training/*.py
+
+      - name: Run the complete V6 and data-pipeline CPU test suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s payload/part4/v6 -p 'test_*.py' -v
+          python -m unittest discover -s payload/part4/training -p 'test_neural_denoiser.py' -v
+          python -m unittest discover -s payload/part4/training -p 'test_train_pulse_framegen.py' -v
+          python -m unittest discover -s payload/part4/training -p 'test_train_pulse_neural_denoiser.py' -v
+
+      - name: Run native Android model-manifest and graphics policy host tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y openjdk-17-jdk
+          mkdir -p "$RUNNER_TEMP/pulse-v6-java-tests"
+          javac -d "$RUNNER_TEMP/pulse-v6-java-tests" \
+            payload/part4/PulseModelManifestContract.java \
+            payload/part4/PulseModelManifestContractTest.java \
+            payload/part4/PulseGraphicsEngine.java \
+            payload/part4/PulseGraphicsEngineTest.java
+          java -cp "$RUNNER_TEMP/pulse-v6-java-tests" ru.pulse.hud.PulseModelManifestContractTest
+          java -cp "$RUNNER_TEMP/pulse-v6-java-tests" ru.pulse.hud.PulseGraphicsEngineTest
+
+      - name: Download the completed V6 Vision Core checkpoint for downstream warm starts
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-v6-uhdiqa-40e-50629517470
+          path: /tmp/pulse-v6-spatial-initial
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50629517470
+
+      - name: Verify the Vision Core checkpoint hash and 40-epoch benchmark evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s /tmp/pulse-v6-spatial-initial/v6-spatial/best.pt
+          python - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("/tmp/pulse-v6-spatial-initial")
+          metrics = json.loads((root / "v6-spatial/training_metrics.json").read_text())
+          v5 = json.loads((root / "v5-reference-on-uhdiqa-512.json").read_text())
+          v6 = json.loads((root / "v6-spatial/uhdiqa_512_benchmark_metrics.json").read_text())
+          comparison = json.loads((root / "v6-vs-v5-uhdiqa-512-comparison.json").read_text())
+          checkpoint = root / "v6-spatial/best.pt"
+          sha = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+          assert metrics["model_architecture_version"] == 6
+          assert metrics["epochs"] == metrics["epochs_planned"] == 40
+          assert len(metrics["history"]) == 40
+          assert metrics["warm_started"] is True
+          assert metrics["train_images_used"] == 2048
+          assert metrics["validation_images_used"] == 512
+          assert sha == metrics["checkpoint_sha256"] == v6["checkpoint_sha256"]
+          assert v5["images_evaluated"] == v6["images_evaluated"] == 512
+          assert v5["benchmark_pairs_sha256"] == v6["benchmark_pairs_sha256"]
+          assert comparison["images_evaluated"] == 512
+          assert comparison["benchmark_pairs_sha256"] == v6["benchmark_pairs_sha256"]
+          print(json.dumps({
+              "checkpoint_sha256": sha,
+              "epochs": metrics["epochs"],
+              "train_images": metrics["train_images_used"],
+              "held_out_scenes": v6["images_evaluated"],
+              "v5_psnr_db": comparison["v5"]["psnr_db"],
+              "v6_psnr_db": comparison["v6"]["psnr_db"],
+              "psnr_delta_db": comparison["delta"]["psnr_db"],
+              "v5_ssim": comparison["v5"]["mean_ssim"],
+              "v6_ssim": comparison["v6"]["mean_ssim"],
+              "ssim_delta": comparison["delta"]["ssim"],
+          }, indent=2))
+          PY
+
+      - name: Build source-isolated real-video datasets for Temporal and Motion
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESEARCH_ROOT"
+          python payload/part4/v6/prepare_v6_temporal_video_dataset.py \
+            --source-manifest payload/part4/v6/temporal_open_movies_sources.json \
+            --output "$RESEARCH_ROOT/open-movies" \
+            --cache-dir "$RESEARCH_ROOT/video-cache" \
+            --fps 2 --max-frames 64 --width 256 --height 144
+
+      - name: Audit real-video source splits, motion tensors and licensed frame groups
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, pathlib
+          from astra_temporal_data import audit_astra_temporal_dataset
+          from train_pulse_framegen import audit_video_sources
+          root = pathlib.Path("/tmp/pulse-v6-ai-research/open-movies")
+          temporal = audit_astra_temporal_dataset(root, patch_size=64)
+          framegen = audit_video_sources(
+              root / "framegen",
+              "PULSE V6 research: Blender Open Movies and Wikimedia Commons; Creative Commons licenses and attribution recorded in dataset_sources.json.",
+          )
+          summary = json.loads((root / "dataset_summary.json").read_text())
+          assert temporal["source_counts"]["train"] >= 1
+          assert temporal["source_counts"]["validation"] >= 1
+          assert temporal["source_counts"]["test"] >= 1
+          assert temporal["source_group_split_verified"] is True
+          assert framegen["source_groups"]["source_group_overlap"] == 0
+          assert framegen["source_groups"]["test_sources"] >= 1
+          print(json.dumps({
+              "temporal_sources": temporal["source_counts"],
+              "temporal_samples": temporal["sample_counts"],
+              "framegen_source_groups": framegen["source_groups"],
+              "starter_corpus_note": summary["note"],
+          }, indent=2))
+          PY
+
+      - name: Train the V6 Temporal Core from the verified Vision Core checkpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/train_pulse_v6_temporal.py \
+            --data "$RESEARCH_ROOT/open-movies" \
+            --output "$RESEARCH_ROOT/temporal" \
+            --initialize-spatial-from /tmp/pulse-v6-spatial-initial/v6-spatial/best.pt \
+            --epochs 5 --batch-size 1 --patch-size 64 \
+            --learning-rate 0.0002 --device cpu --seed 20261220
+
+      - name: Evaluate V6 Temporal only on the source-disjoint test movie
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/evaluate_pulse_v6_temporal.py \
+            --data "$RESEARCH_ROOT/open-movies" \
+            --checkpoint "$RESEARCH_ROOT/temporal/best.pt" \
+            --output "$RESEARCH_ROOT/temporal/independent_test.json" \
+            --device cpu --patch-size 64 --batch-size 1
+
+      - name: Train the Motion Engine from licensed source-isolated video triplets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/train_pulse_framegen.py \
+            --data "$RESEARCH_ROOT/open-movies/framegen" \
+            --output "$RESEARCH_ROOT/motion" \
+            --epochs 3 --batch-size 1 --patch-size 128 \
+            --learning-rate 0.0002 --device cpu \
+            --dataset-provenance "Blender Open Movies and Wikimedia Commons; Creative Commons commercial/training permission and attribution recorded per source; source videos are split as indivisible groups."
+
+      - name: Evaluate Motion Engine against linear blend on the held-out source video
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/evaluate_pulse_framegen.py \
+            --data "$RESEARCH_ROOT/open-movies/framegen" \
+            --checkpoint "$RESEARCH_ROOT/motion/best.pt" \
+            --output "$RESEARCH_ROOT/motion/independent_test.json" \
+            --patch-size 128 --batch-size 1 --device cpu \
+            --dataset-provenance "Blender Open Movies and Wikimedia Commons; Creative Commons commercial/training permission and attribution recorded per source; source videos are split as indivisible groups."
+
+      - name: Generate the source-disjoint Blender Cycles HDR denoising corpus
+        shell: bash
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages:payload/part4/v6:payload/part4/training
+        run: |
+          set -euo pipefail
+          blender --background --python-use-system-env \
+            --python payload/part4/v6/generate_v6_cycles_dataset.py -- \
+            --output "$RESEARCH_ROOT/rtx-cycles" \
+            --train-scenes 140 --validation-scenes 30 --test-scenes 100 \
+            --resolution 128 --noisy-spp 4 --reference-spp 32 --seed 20261220
+
+      - name: Audit real Cycles noisy-clean HDR pairs and guide alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from audit_rt_denoise_dataset import audit_rt_denoise_dataset
+          root = Path("/tmp/pulse-v6-ai-research/rtx-cycles")
+          audit = audit_rt_denoise_dataset(root)
+          manifest = json.loads((root / "rt_denoise_manifest.json").read_text())
+          assert audit["source_group_split_leakage"] == 0
+          assert audit["train_scenes"] >= 100
+          assert audit["validation_scenes"] >= 20
+          assert audit["test_scenes"] >= 100
+          assert set(audit["guide_inputs"]) >= {"noisy_radiance", "depth", "view_normals", "albedo"}
+          assert manifest.get("dataset_kind") == "procedural_cycles_research"
+          print(json.dumps({
+              "dataset_kind": manifest.get("dataset_kind"),
+              "render_engines": audit["render_engines"],
+              "train_scenes": audit["train_scenes"],
+              "validation_scenes": audit["validation_scenes"],
+              "test_scenes": audit["test_scenes"],
+              "source_group_split_leakage": audit["source_group_split_leakage"],
+              "train_tiles": audit["train_tiles"],
+              "validation_tiles": audit["validation_tiles"],
+              "test_tiles": audit["test_tiles"],
+          }, indent=2))
+          PY
+
+      - name: Train Neural RTX Denoiser on path-traced paired HDR tiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/training/train_pulse_neural_denoiser.py \
+            --data "$RESEARCH_ROOT/rtx-cycles" \
+            --output "$RESEARCH_ROOT/rtx" \
+            --epochs 8 --batch-size 4 --learning-rate 0.0001 \
+            --loss-profile detail --gradient-loss-weight 0.05 \
+            --device cpu --seed 20261220
+
+      - name: Evaluate Neural RTX on 100 source-disjoint Cycles test scenes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/evaluate_pulse_v6_neural_rtx.py \
+            --data "$RESEARCH_ROOT/rtx-cycles" \
+            --checkpoint "$RESEARCH_ROOT/rtx/best.pt" \
+            --output "$RESEARCH_ROOT/rtx/independent_test.json" \
+            --device cpu --batch-size 4
+
+      - name: Benchmark all four trained checkpoint-backed cores on CPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/benchmark_pulse_v6_models.py \
+            --spatial-checkpoint /tmp/pulse-v6-spatial-initial/v6-spatial/best.pt \
+            --temporal-checkpoint "$RESEARCH_ROOT/temporal/best.pt" \
+            --rtx-checkpoint "$RESEARCH_ROOT/rtx/best.pt" \
+            --motion-checkpoint "$RESEARCH_ROOT/motion/best.pt" \
+            --output "$RESEARCH_ROOT/four-core-cpu-benchmark.json" \
+            --warmup 3 --iterations 10 --threads 2
+
+      - name: Evaluate the strict production gate and record remaining blockers
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, pathlib
+          from pulse_v6_release_gate import evaluate_release_readiness
+          result = evaluate_release_readiness({"schema_version": 1})
+          output = pathlib.Path("/tmp/pulse-v6-ai-research/release-gate.json")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text(json.dumps(result, indent=2) + "\n")
+          print(json.dumps({
+              "status": result["status"],
+              "production_ready": result["production_ready"],
+              "blocker_count": result["blocker_count"],
+              "blockers": result["blockers"],
+          }, indent=2))
+          PY
+
+      - name: Upload V6 datasets, checkpoints, benchmarks and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-v6-ai-research-${{ github.run_id }}
+          path: |
+            /tmp/pulse-v6-ai-research/**
+          if-no-files-found: warn
+          retention-days: 30
