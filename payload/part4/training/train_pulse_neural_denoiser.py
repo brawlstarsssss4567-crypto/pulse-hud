@@ -195,6 +195,36 @@ def evaluate(model: torch.nn.Module, loader: DataLoader, device: torch.device) -
     }
 
 
+def combine_denoising_losses(
+    prediction: torch.Tensor,
+    target: torch.Tensor,
+    *,
+    profile: str = "psnr",
+    gradient_weight: float = 0.05,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return optimization loss and per-tile MSE used by the PSNR replay sampler."""
+    if prediction.shape != target.shape or prediction.ndim != 4 or prediction.shape[1] != 3:
+        raise ValueError("prediction and target must be matching NCHW RGB tensors.")
+    if profile not in {"psnr", "detail"}:
+        raise ValueError("loss profile must be 'psnr' or 'detail'.")
+    if not np.isfinite(gradient_weight) or gradient_weight < 0:
+        raise ValueError("gradient_weight must be finite and non-negative.")
+    prediction = prediction.float()
+    target = target.float()
+    per_sample_mse = F.mse_loss(prediction, target, reduction="none").mean(dim=(1, 2, 3))
+    mse_loss = per_sample_mse.mean()
+    if profile == "psnr" or gradient_weight == 0:
+        return mse_loss, per_sample_mse
+    prediction_dx = prediction[..., :, 1:] - prediction[..., :, :-1]
+    target_dx = target[..., :, 1:] - target[..., :, :-1]
+    prediction_dy = prediction[..., 1:, :] - prediction[..., :-1, :]
+    target_dy = target[..., 1:, :] - target[..., :-1, :]
+    gradient_loss = 0.5 * (
+        F.l1_loss(prediction_dx, target_dx) + F.l1_loss(prediction_dy, target_dy)
+    )
+    return mse_loss + gradient_weight * gradient_loss, per_sample_mse
+
+
 def atomic_torch_save(payload: object, path: Path) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     torch.save(payload, temporary)
@@ -208,6 +238,8 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--learning-rate", type=float, default=1e-4)
+    parser.add_argument("--loss-profile", choices=("psnr", "detail"), default="psnr")
+    parser.add_argument("--gradient-loss-weight", type=float, default=0.05)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--prefetch-factor", type=int, default=2)
     parser.add_argument("--gradient-accumulation-steps", type=int, default=1)
@@ -232,6 +264,7 @@ def main() -> None:
         or args.num_workers < 0 or args.max_train_tiles < 0 or args.max_validation_tiles < 0
         or args.prefetch_factor < 1 or args.gradient_accumulation_steps < 1
         or args.streaming_sampler_threshold < 1 or args.shuffle_buffer_size < 2
+        or not np.isfinite(args.gradient_loss_weight) or args.gradient_loss_weight < 0
         or not 0.0 <= args.active_learning_replay_fraction <= 1.0
         or args.active_learning_warmup_epochs < 0
         or not 0.0 <= args.active_learning_ema_decay < 1.0
@@ -259,6 +292,7 @@ def main() -> None:
     use_scaler = use_amp and amp_dtype == torch.float16
     scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
 
+    loss_config = {"profile": args.loss_profile, "gradient_weight": float(args.gradient_loss_weight)}
     args.output.mkdir(parents=True, exist_ok=True)
     audit = audit_rt_denoise_dataset(args.data)
     audit_payload = json.dumps(audit, ensure_ascii=False, indent=2) + "\n"
@@ -351,6 +385,9 @@ def main() -> None:
             raise RuntimeError("RTX Neural resume checkpoint epochs_planned must match --epochs.")
         if checkpoint.get("active_learning_config") != sampler.config:
             raise RuntimeError("RTX Neural resume active-learning configuration must match.")
+        saved_loss_config = checkpoint.get("loss_config", {"profile": "psnr", "gradient_weight": 0.05})
+        if saved_loss_config != loss_config:
+            raise RuntimeError("RTX Neural resume loss configuration must match the saved checkpoint.")
         sampler.load_state_dict(checkpoint["active_learning_sampler_state"])
         model.load_state_dict(checkpoint["model_state_dict"], strict=True)
         optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
@@ -394,6 +431,7 @@ def main() -> None:
         error_sums = None if streaming_sampler else torch.zeros(len(train_data), dtype=torch.float32, device=device)
         error_counts = None if streaming_sampler else torch.zeros(len(train_data), dtype=torch.float32, device=device)
         loss_sum = 0.0
+        mse_sum = 0.0
         samples_seen = 0
         optimizer.zero_grad(set_to_none=True)
         total_batches = len(train_loader)
@@ -407,10 +445,11 @@ def main() -> None:
             indices = indices.to(device=device, dtype=torch.long, non_blocking=pin_memory)
             with torch.autocast(device_type="cuda", dtype=amp_dtype, enabled=use_amp):
                 prediction = model(guides)
-                per_sample_mse = F.mse_loss(
-                    prediction.float(), target.float(), reduction="none"
-                ).mean(dim=(1, 2, 3))
-                loss = per_sample_mse.mean()
+                loss, per_sample_mse = combine_denoising_losses(
+                    prediction, target,
+                    profile=args.loss_profile,
+                    gradient_weight=args.gradient_loss_weight,
+                )
             window_start = (batch_index // args.gradient_accumulation_steps) * args.gradient_accumulation_steps
             window_size = min(args.gradient_accumulation_steps, total_batches - window_start)
             scaler.scale(loss / window_size).backward()
@@ -431,6 +470,7 @@ def main() -> None:
                 error_counts.index_add_(0, indices, torch.ones_like(per_sample_mse))
             batch_size = int(target.shape[0])
             loss_sum += float(loss.detach().item()) * batch_size
+            mse_sum += float(per_sample_mse.detach().mean().item()) * batch_size
             samples_seen += batch_size
 
         if not streaming_sampler:
@@ -447,7 +487,9 @@ def main() -> None:
         coverage_fraction = 0.0 if streaming_sampler else float(sampler.observed.float().mean().item())
         row = {
             "epoch": epoch,
-            "train_mse": loss_sum / max(1, samples_seen),
+            "train_mse": mse_sum / max(1, samples_seen),
+            "train_optimization_loss": loss_sum / max(1, samples_seen),
+            "loss_config": loss_config,
             **validation_metrics,
             "training_draws": samples_seen,
             "training_tiles_per_second": samples_seen / epoch_seconds,
@@ -485,6 +527,7 @@ def main() -> None:
             "scaler_state_dict": scaler.state_dict(),
             "amp_enabled": use_amp,
             "active_learning_config": sampler.config,
+            "loss_config": loss_config,
             "sampler_kind": sampler_kind,
             "active_learning_sampler_state": sampler.state_dict(),
             "dataset_audit_sha256": audit_hash,
@@ -514,6 +557,7 @@ def main() -> None:
             "device": str(device),
             "amp_enabled": use_amp,
             "active_learning_config": sampler.config,
+            "loss_config": loss_config,
             "sampler_kind": sampler_kind,
             "active_learning_last_epoch": sampling_stats,
             "training_tiles_per_second": history[-1].get("training_tiles_per_second", 0.0),
@@ -562,6 +606,7 @@ def main() -> None:
         "target_epochs": args.epochs,
         "batch_size": args.batch_size,
         "active_learning": sampler.config,
+        "loss_config": loss_config,
         "sampler_kind": sampler_kind,
         "gradient_accumulation_steps": args.gradient_accumulation_steps,
         "amp_dtype": str(amp_dtype).replace("torch.", "") if use_amp else "disabled",
