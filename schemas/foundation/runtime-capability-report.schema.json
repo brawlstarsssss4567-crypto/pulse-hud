@@ -457,7 +457,7 @@
                   "maxLength": 256
                 },
                 "gpuTimestampDurationNs": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "timestampValidBits": {
