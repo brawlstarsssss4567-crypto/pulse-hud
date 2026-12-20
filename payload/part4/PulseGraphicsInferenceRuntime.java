@@ -118,7 +118,6 @@ public final class PulseGraphicsInferenceRuntime {
             out.put("signatureVerifierAvailable",true);
             out.put("inferenceRuntimeStatus","RUNTIME_CONNECTED");
             out.put("spatialModelLoaded",activeModel!=null);
-            out.put("rtxDenoiserModelLoaded",false);
         } catch(Exception | LinkageError error) {
             out.put("onnxRuntimeAvailable",false);
             out.put("onnxRuntimeVersion","unavailable");
@@ -130,9 +129,14 @@ public final class PulseGraphicsInferenceRuntime {
             out.put("signatureVerifierAvailable",false);
             out.put("inferenceRuntimeStatus","ONNX_RUNTIME_LOAD_FAILED");
             out.put("spatialModelLoaded",false);
-            out.put("rtxDenoiserModelLoaded",false);
             out.put("inferenceRuntimeError",error.getClass().getSimpleName());
         }
+        JSObject rtxState = PulseRtxDenoiserRuntime.getModelState(context);
+        out.put("rtxDenoiserModelLoaded", rtxState.optBoolean("loaded", false));
+        out.put("rtxDenoiserModelPackagePresent", rtxState.optBoolean("packagePresent", false));
+        out.put("rtxDenoiserModelPackageState", rtxState.optString("packageState", "RTX_MODEL_WEIGHTS_NOT_BUNDLED"));
+        out.put("rtxDenoiserModelState", rtxState.optString("state", "NOT_LOADED"));
+        out.put("rtxDenoiserProvider", rtxState.optString("provider", "none"));
         return out;
     }
 
