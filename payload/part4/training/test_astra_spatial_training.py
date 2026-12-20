@@ -62,7 +62,7 @@ class AstraSpatialTrainingTests(unittest.TestCase):
                 model=self.small_model(),
             )
             self.assertEqual(metrics["architecture"], "PULSEAstraSpatialReconstructionNet-x2")
-            self.assertEqual(metrics["model_architecture_version"], 5)
+            self.assertEqual(metrics["model_architecture_version"], 6)
             self.assertEqual(metrics["epochs"], 1)
             self.assertEqual(metrics["architecture_config"]["channels"], 8)
             self.assertTrue((output / "best.pt").is_file())
@@ -165,7 +165,7 @@ class AstraSpatialTrainingTests(unittest.TestCase):
                 device_name="cpu", model=self.small_model(),
             )
             self.assertEqual(report["model"], "PULSEAstraSpatialReconstructionNet-x2")
-            self.assertEqual(report["model_architecture_version"], 5)
+            self.assertEqual(report["model_architecture_version"], 6)
             self.assertEqual(report["inference_abi"], "PULSE_ANDROID_X2_TILE_64X64")
             self.assertEqual(report["images_evaluated"], 2)
             self.assertTrue((output / "benchmark.json").is_file())
@@ -217,7 +217,7 @@ class AstraSpatialTrainingTests(unittest.TestCase):
         }
         report = compare_v4_v5(
             quality("PULSEReconstructionNet-x2", 4, 30.0),
-            quality("PULSEAstraSpatialReconstructionNet-x2", 5, 30.1),
+            quality("PULSEAstraSpatialReconstructionNet-x2", 6, 30.1),
             runtime,
             runtime,
         )
