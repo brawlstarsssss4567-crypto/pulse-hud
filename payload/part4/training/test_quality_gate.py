@@ -80,6 +80,24 @@ class QualityGateTests(unittest.TestCase):
         self.assertEqual(result["status"], "PASS")
         self.assertEqual(result["inference_abi"], "PULSE_ANDROID_X2_TILE_64X64")
 
+    def test_accepts_audited_v6_spatial_benchmark(self):
+        metrics = self.metrics()
+        metrics["model"] = "PULSEDLSSV6ReconstructionNet-x2"
+        metrics["model_architecture_version"] = 6
+        training = self.training()
+        training["architecture"] = "PULSEDLSSV6ReconstructionNet-x2"
+        training["model_architecture_version"] = 6
+        result = assess_quality_gate(metrics, "a" * 64, training)
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["inference_abi"], "PULSE_ANDROID_X2_TILE_64X64")
+
+    def test_rejects_mismatched_v6_architecture_version(self):
+        metrics = self.metrics()
+        metrics["model"] = "PULSEDLSSV6ReconstructionNet-x2"
+        metrics["model_architecture_version"] = 5
+        with self.assertRaisesRegex(ValueError, "architecture version"):
+            assess_quality_gate(metrics, "a" * 64, self.training())
+
     def test_rejects_mismatched_astra_v5_architecture_version(self):
         metrics = self.metrics()
         metrics["model"] = "PULSEAstraSpatialReconstructionNet-x2"

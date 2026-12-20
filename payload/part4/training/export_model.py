@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export a gated PULSE v4 or Astra v5 x2 checkpoint to the Android ONNX ABI."""
+"""Export a gated PULSE v4/v5/v6 x2 checkpoint to the Android ONNX ABI."""
 from __future__ import annotations
 
 import argparse

@@ -66,6 +66,7 @@ def assess_quality_gate(
     expected_versions = {
         "PULSEReconstructionNet-x2": 4,
         "PULSEAstraSpatialReconstructionNet-x2": 5,
+        "PULSEDLSSV6ReconstructionNet-x2": 6,
     }
     model_name = metrics.get("model")
     if model_name not in expected_versions or metrics.get("scale_factor") != 2:
@@ -78,6 +79,8 @@ def assess_quality_gate(
         raise ValueError("Training metrics and benchmark model architectures do not match.")
     if model_name == "PULSEAstraSpatialReconstructionNet-x2" and declared_version != 5:
         raise ValueError("Astra v5 benchmark must declare model_architecture_version=5.")
+    if model_name == "PULSEDLSSV6ReconstructionNet-x2" and declared_version != 6:
+        raise ValueError("PULSE DLSS v6 benchmark must declare model_architecture_version=6.")
     if metrics.get("inference_abi") != "PULSE_ANDROID_X2_TILE_64X64" or metrics.get("tile_size") != 64:
         raise ValueError("Benchmark must use the exact Android 64x64 tile inference ABI.")
     if metrics.get("checkpoint_sha256") != checkpoint_sha256:

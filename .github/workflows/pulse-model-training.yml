@@ -94,6 +94,9 @@ on:
       - "payload/part4/training/astra_training_engine.py"
       - "payload/part4/training/astra_temporal_model.py"
       - "payload/part4/training/astra_spatial_model.py"
+      - "payload/part4/training/astra_v6_model.py"
+      - "payload/part4/training/train_pulse_v6.py"
+      - "payload/part4/training/compare_pulse_v5_v6.py"
       - "payload/part4/training/train_astra_spatial.py"
       - "payload/part4/training/evaluate_astra_spatial.py"
       - "payload/part4/training/astra_temporal_data.py"
@@ -144,7 +147,7 @@ jobs:
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
       PROFILE: ${{ inputs.profile || 'cpu_smoke' }}
-      TRAIN_V6: ${{ inputs.train_v6 && 'true' || 'false' }}
+      TRAIN_V6: ${{ (inputs.train_v6 || (github.event_name == 'push' && contains(github.event.head_commit.message, '[train-v6]'))) && 'true' || 'false' }}
       TRAIN_SHARDS: ${{ inputs.profile == 'full_gpu' && '146' || inputs.train_shards || '1' }}
       MAX_TRAIN_IMAGES: ${{ inputs.profile == 'full_gpu' && '0' || inputs.max_train_images || '256' }}
       EPOCHS: ${{ inputs.profile == 'full_gpu' && (vars.PULSE_X2_TARGET_EPOCHS || '20') || inputs.epochs || (github.event_name == 'push' && contains(github.event.head_commit.message, '[continue-v5]') && '10') || '5' }}
@@ -537,6 +540,19 @@ jobs:
             --v5 "$MODEL_ARTIFACTS/astra-v5-spatial/paired_benchmark_metrics.json" \
             --v6 "$V6_OUTPUT/paired_benchmark_metrics.json" \
             --output "$MODEL_ARTIFACTS/astra-v5-v6-comparison.json"
+           python payload/part4/training/record_sr_benchmark.py \
+             --metrics "$V6_OUTPUT/paired_benchmark_metrics.json" \
+             --training-metrics "$V6_OUTPUT/training_metrics.json" \
+             --checkpoint "$V6_OUTPUT/best.pt" \
+             --ledger "$V6_OUTPUT/experiment_ledger.jsonl" \
+             --gate-output "$V6_OUTPUT/quality_gate.json" \
+             --git-commit "$GITHUB_SHA"
+           python payload/part4/training/export_model.py \
+             --checkpoint "$V6_OUTPUT/best.pt" \
+             --metrics "$V6_OUTPUT/training_metrics.json" \
+             --benchmark-metrics "$V6_OUTPUT/paired_benchmark_metrics.json" \
+             --output "$V6_OUTPUT/model" \
+             --version 0.1.0
 
       - name: Save resumable full-GPU checkpoint
         if: always() && env.PROFILE == 'full_gpu'
