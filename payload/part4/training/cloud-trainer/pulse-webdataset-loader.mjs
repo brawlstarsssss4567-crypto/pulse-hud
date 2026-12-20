@@ -49,8 +49,11 @@ function safeError(error) {
 }
 
 export class PulseWebDatasetLoader {
-  constructor({ hubApi = null } = {}) {
+  constructor({ hubApi = null, maxParallelShards = MAX_PARALLEL_SHARDS } = {}) {
     this.hubApi = hubApi;
+    this.maxParallelShards = Number.isSafeInteger(maxParallelShards)
+      ? Math.max(1, Math.min(MAX_PARALLEL_SHARDS, maxParallelShards))
+      : MAX_PARALLEL_SHARDS;
     this.dataset = "";
     this.revision = "";
     this.token = "";
@@ -225,13 +228,13 @@ export class PulseWebDatasetLoader {
           current: scanned,
           total: shards.length,
           path: file.path,
-          parallel: MAX_PARALLEL_SHARDS
+          parallel: this.maxParallelShards
         });
         await inspectShard(file);
       }
     };
 
-    const workerCount = Math.min(MAX_PARALLEL_SHARDS, shards.length);
+    const workerCount = Math.min(this.maxParallelShards, shards.length);
     await Promise.all(Array.from({ length: workerCount }, () => worker()));
     if (signal && signal.aborted) throw new DOMException("Операция отменена.", "AbortError");
     if (!candidates.length) {
