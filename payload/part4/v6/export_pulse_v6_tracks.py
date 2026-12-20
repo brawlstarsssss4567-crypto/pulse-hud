@@ -265,10 +265,16 @@ def export_track(
         "rtx_denoise": PULSE_V6_RTX_ADAPTER_VERSION,
         "frame_generation": PULSE_V6_MOTION_ADAPTER_VERSION,
     }[track]
+    model_ids = {
+        "temporal_sr": "pulse.v6.temporal",
+        "rtx_denoise": "pulse.v6.neural_rtx",
+        "frame_generation": "pulse.v6.motion",
+    }
     manifest = {
         "schema_version": 1,
         "exporter": EXPORTER_VERSION,
         "track": track,
+        "model_id": model_ids[track],
         "architecture": {
             "temporal_sr": "PULSEV6TemporalReconstructionNet",
             "rtx_denoise": "PULSEV6NeuralRTXNet",
@@ -279,6 +285,7 @@ def export_track(
         "model_config": config,
         "onnx_file": onnx_path.name,
         "onnx_sha256": _sha256_file(onnx_path),
+        "onnx_bytes": onnx_path.stat().st_size,
         "checkpoint_sha256": _sha256_file(Path(checkpoint)),
         "opset_version": opset,
         "input_abi": {
@@ -298,6 +305,20 @@ def export_track(
             "passed": True,
         },
         "deployment_status": "EXPERIMENTAL_UNSIGNED",
+        "quality_gate_status": "NOT_EVALUATED",
+        "quality_gate": {
+            "status": "NOT_EVALUATED",
+            "required_independent_test_split": "test",
+            "required_source_group_isolation": True,
+        },
+        "benchmark": {
+            "independent": False,
+            "split": "not_evaluated",
+        },
+        "source_split": {
+            "verified": False,
+            "fingerprint_sha256": "",
+        },
         "limitations": [
             "CPU ONNX parity is not proof of NNAPI or Vulkan provider support",
             "model quality must be independently benchmarked before Android release",
