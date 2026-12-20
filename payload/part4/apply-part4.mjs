@@ -35,7 +35,7 @@ await write('native/android/PulseTelemetryPlugin.java', plugin);
 let installer = await read('scripts/install-native.mjs');
 installer = replaceOnce(installer,
   "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java'",
-  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseModelManifestContract.java'",
+  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseModelManifestContract.java', 'PulseV6TrackContract.java', 'PulseV6MultiTrackInferenceRuntime.java'",
   'native installer copies Graphics Engine classes');
 installer += String.raw`
  
