@@ -6,12 +6,17 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+import torch
 
-from astra_temporal_data import audit_astra_temporal_dataset
+from astra_temporal_data import AstraTemporalDataset, audit_astra_temporal_dataset
 from audit_rt_denoise_dataset import audit_rt_denoise_dataset
 from audit_pulse_v6_reference_3d import audit_reference_3d
+from pulse_v6_motion_model import PULSEV6MotionEngineNet
 from pulse_v6_reference_renderer_3d import render_reference_3d_datasets
+from pulse_v6_rtx_model import PULSEV6NeuralRTXNet
+from pulse_v6_temporal_model import PULSEV6TemporalReconstructionNet
 from train_pulse_framegen import VideoFrameTriplets, audit_video_sources
+from train_pulse_neural_denoiser import RTDenoiseTileDataset
 
 
 class PULSEV6ReferenceRenderer3DTests(unittest.TestCase):
@@ -81,6 +86,56 @@ class PULSEV6ReferenceRenderer3DTests(unittest.TestCase):
             self.assertTrue(np.isfinite(guides).all())
             self.assertGreater(float(np.abs(flow).max()), 0.0)
             self.assertTrue(np.all((confidence >= 0.0) & (confidence <= 1.0)))
+
+            # Exercise each V6 model on the data emitted by this exact renderer.
+            torch.set_num_threads(1)
+            temporal_dataset = AstraTemporalDataset(
+                root / "temporal", temporal, "train", patch_size=64,
+            )
+            temporal_item = temporal_dataset[0]
+            temporal_model = PULSEV6TemporalReconstructionNet(
+                spatial_channels=8,
+                spatial_depth=1,
+                spatial_heads=2,
+                spatial_window_size=4,
+                temporal_channels=8,
+                temporal_blocks=1,
+                max_motion_pixels=16.0,
+            ).eval()
+            with torch.inference_mode():
+                temporal_output = temporal_model(
+                    temporal_item["current_lr"].unsqueeze(0),
+                    temporal_item["previous_lr"].unsqueeze(0),
+                    temporal_item["backward_flow"].unsqueeze(0),
+                    temporal_item["motion_confidence"].unsqueeze(0),
+                    temporal_item["scene_guides"].unsqueeze(0),
+                )
+            self.assertEqual(tuple(temporal_output.shape), (1, 3, 128, 128))
+
+            rtx_dataset = RTDenoiseTileDataset(
+                root / "rtx", "train", float(6.0), training=False,
+            )
+            rtx_guides, rtx_target = rtx_dataset[0]
+            self.assertEqual(tuple(rtx_guides.shape), (10, 64, 64))
+            rtx_model = PULSEV6NeuralRTXNet(base_channels=8).eval()
+            with torch.inference_mode():
+                rtx_output = rtx_model(rtx_guides.unsqueeze(0))
+            self.assertEqual(tuple(rtx_output.shape), (1, 3, 64, 64))
+            self.assertEqual(tuple(rtx_target.shape), (3, 64, 64))
+
+            frame0, middle, frame2 = val_triplets[0]
+            motion_model = PULSEV6MotionEngineNet(
+                channels=8, blocks=1, max_motion_pixels=8.0,
+            ).eval()
+            with torch.inference_mode():
+                motion_output, motion_fields = motion_model.forward_with_motion(
+                    frame0.unsqueeze(0), frame2.unsqueeze(0),
+                )
+            self.assertEqual(tuple(motion_output.shape), (1, 3, 128, 128))
+            self.assertEqual(tuple(middle.shape), (3, 128, 128))
+            self.assertEqual(tuple(motion_fields["flow_to_frame0"].shape), (1, 2, 128, 128))
+            self.assertEqual(tuple(motion_fields["flow_to_frame2"].shape), (1, 2, 128, 128))
+            self.assertEqual(tuple(motion_fields["visibility"].shape), (1, 2, 128, 128))
 
     def test_renderer_refuses_to_overwrite_an_existing_dataset(self):
         with tempfile.TemporaryDirectory() as temp:
