@@ -110,6 +110,21 @@ public final class PulseGraphicsRuntimeCapabilityReport {
             ? 0 : nativeCompute.optLong("hostSubmitToFenceDurationNs", 0));
         vulkan.put("cpuReferenceValidationDurationNs", nativeCompute == null
             ? 0 : nativeCompute.optLong("cpuReferenceValidationDurationNs", 0));
+        JSONObject nativeImageFormat = nativeProbe.optJSONObject("imageComputeFormat");
+        JSObject imageFormat = new JSObject();
+        imageFormat.put("format", nativeImageFormat == null
+            ? "VK_FORMAT_R8G8B8A8_UNORM" : nativeImageFormat.optString("format", "VK_FORMAT_R8G8B8A8_UNORM"));
+        imageFormat.put("status", nativeImageFormat == null
+            ? "not_probed" : nativeImageFormat.optString("status", "not_probed"));
+        imageFormat.put("queried", nativeImageFormat != null
+            && nativeImageFormat.optBoolean("queried", false));
+        imageFormat.put("storageImageSupported", nativeImageFormat != null
+            && nativeImageFormat.optBoolean("storageImageSupported", false));
+        imageFormat.put("transferSourceSupported", nativeImageFormat != null
+            && nativeImageFormat.optBoolean("transferSourceSupported", false));
+        imageFormat.put("transferDestinationSupported", nativeImageFormat != null
+            && nativeImageFormat.optBoolean("transferDestinationSupported", false));
+        vulkan.put("imageComputeFormat", imageFormat);
         vulkan.put("computeReason", nativeCompute == null
             ? "COMPUTE_SHADER_NOT_RUN" : nativeCompute.optString("reason", "COMPUTE_SHADER_REASON_UNAVAILABLE"));
         if (nativeProbe.has("reason")) {
