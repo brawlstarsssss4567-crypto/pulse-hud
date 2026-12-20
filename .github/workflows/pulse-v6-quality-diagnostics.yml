@@ -38,4 +38,4 @@ jobs:
           PYTHONPATH: payload/part4/v6
         run: |
           python -m py_compile payload/part4/v6/quality_diagnostics.py payload/part4/v6/evaluate_pulse_v6.py payload/part4/v6/compare_pulse_v5_v6.py
-          python -m unittest test_pulse_v6_quality_diagnostics -v
+          python -m unittest discover -s payload/part4/v6 -p 'test_*.py' -v
