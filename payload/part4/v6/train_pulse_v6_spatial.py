@@ -325,7 +325,16 @@ def run_training(
             "architecture_version": PULSE_V6_SPATIAL_ARCHITECTURE_VERSION,
             "architecture_config": model_config,
             "training_config": training_config,
-            "dataset_audit_sha256": audit_sha256,
+            "dataset_audit": "dataset_audit.json",
+        "dataset_audit_sha256": audit_sha256,
+        "dataset_audit_file_sha256": _sha256_file(output_dir / "dataset_audit.json"),
+        "train_sample_unit": "LUCID_SOURCE_PHOTO",
+        "train_source_images_used": train_source_count,
+        "train_index_tiles_used": train_source_count,
+        "source_group_split_verified": True,
+        "source_group_split_manifest_sha256": split_manifest_sha256,
+        "train_license_counts": {"CC0-1.0": train_source_count},
+        "validation_license_counts": {"CC0-1.0": validation_source_count},
             "epoch": epoch,
             "epochs_planned": epochs,
             "model_state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
@@ -345,6 +354,22 @@ def run_training(
 
     if not (output_dir / "best.pt").is_file():
         raise RuntimeError("V6 training did not produce best.pt.")
+
+    source_split = audit.get("lucid_source_split")
+    if not isinstance(source_split, dict):
+        raise RuntimeError("V6 exportable training requires a source-photo split audit manifest.")
+    train_source_count = int(source_split.get("train_source_photos", -1))
+    validation_source_count = int(source_split.get("validation_source_photos", -1))
+    split_manifest_sha256 = source_split.get("manifest_sha256")
+    if (
+        source_split.get("license") != "cc0-1.0"
+        or source_split.get("train_source_overlap") != 0
+        or train_source_count != len(train_data)
+        or validation_source_count != len(validation_data)
+        or not isinstance(split_manifest_sha256, str)
+        or len(split_manifest_sha256) != 64
+    ):
+        raise RuntimeError("V6 source-photo counts, CC0 rights or source-split audit do not match the training datasets.")
 
     metrics = {
         "schema_version": 1,
