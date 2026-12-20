@@ -56,3 +56,12 @@ The RTX trainer uses prioritized replay over per-tile training MSE, stores the s
 
 
 The RTX Neural export stage produces a fixed 64×64, 10-channel to 3-channel ONNX artifact and runs ONNX Runtime CPU parity. Its manifest remains EXPERIMENTAL_ONLY with package eligibility false. ONNX parity verifies graph execution, not visual quality, mobile speed, memory use, or independent test performance.
+
+
+## RTX optimization profile and evidence hardening
+
+The RTX trainer keeps **PSNR** (pure mean-squared error) as its default objective, preserving the existing baseline and reproducibility. An optional **detail** profile adds a weighted first-order spatial-gradient term to the MSE objective to test edge and radiance-transition preservation. The per-tile MSE signal sent to Active Learning is unchanged, so replay ranking remains based on actual training reconstruction error rather than the auxiliary detail term.
+
+The selected loss profile and gradient weight are written into checkpoints, training metrics, and the experiment ledger. Resume rejects a changed loss configuration instead of silently mixing two optimization objectives in one run. The profile is experimental; it must be compared on the same independent scenes and must not be assumed to improve PSNR or image quality.
+
+The shared Evolution Gate requires a unique, non-empty scene ID for every independent test scene and verifies that the ID count exactly matches the reported scene count. Repeated scene IDs can no longer inflate benchmark coverage.
