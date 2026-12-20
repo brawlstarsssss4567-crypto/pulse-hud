@@ -87,7 +87,6 @@ jobs:
           test -s "$BUILD_DIR/generated/pulse_image_transform_spv.h"
           python3 -c 'from pathlib import Path; p=Path("'"$BUILD_DIR"'/shaders/pulse_vector_add.comp.spv"); b=p.read_bytes(); assert len(b) > 20 and len(b) % 4 == 0 and b[:4] == bytes.fromhex("03022307"); print(f"SPIR-V validated: {len(b)} bytes")'
           python3 -c 'from pathlib import Path; p=Path("'"$BUILD_DIR"'/shaders/pulse_image_transform.comp.spv"); b=p.read_bytes(); assert len(b) > 20 and len(b) % 4 == 0 and b[:4] == bytes.fromhex("03022307"); print(f"Image SPIR-V validated: {len(b)} bytes")'
-          python3 -c 'from pathlib import Path; p=Path("'"$BUILD_DIR"'/shaders/pulse_image_transform.comp.spv"); b=p.read_bytes(); assert len(b) > 20 and len(b) % 4 == 0 and b[:4] == bytes.fromhex("03022307"); print(f"Image SPIR-V validated: {len(b)} bytes")'
           SYMBOLS="$("$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$LIB")"
           [[ "$SYMBOLS" == *"Java_ru_pulse_hud_PulseGraphicsVulkanProbe_probeJson"* ]]
           BINARY_STRINGS="$(strings "$LIB")"
@@ -176,6 +175,12 @@ jobs:
           grep -q "pulseInitializeVectorAddReferenceBuffer" payload/part4/vulkan/pulse_compute_reference.cpp
           grep -q "VK_ACCESS_HOST_READ_BIT" payload/part4/vulkan/pulse_vulkan_compute.cpp
           grep -q "local_size_x = 64" payload/part4/vulkan/pulse_vector_add.comp
+          grep -q "VK_FORMAT_R8G8B8A8_UNORM" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "VK_FORMAT_FEATURE_TRANSFER_SRC_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "VK_FORMAT_FEATURE_TRANSFER_DST_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
+          grep -q "imageComputeFormat" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
+          grep -q "imageComputeFormat" scripts/validate_pulse_foundation.py
           grep -q "VK_FORMAT_R8G8B8A8_UNORM" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT" payload/part4/vulkan/pulse_vulkan_probe.cpp
           grep -q "imageComputeFormat" payload/part4/PulseGraphicsRuntimeCapabilityReport.java
