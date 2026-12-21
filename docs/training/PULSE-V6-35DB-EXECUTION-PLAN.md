@@ -34,7 +34,7 @@ Detail-aware cycle validation values:
 | 18 | 27.316238 |
 | 20 | 27.319990 |
 
-The gain between epochs 16 and 20 was approximately 0.00845 dB; the curve is strongly flattening. Do not repeat this loss recipe by default. A future candidate should test a short low-learning-rate MSE-only fine-tuning cycle and should be accepted only if it improves the independent test set.
+The gain between validation epochs 16 and 20 (the last two validation intervals) was approximately 0.00845 dB; the curve is strongly flattening, but not completely flat. Do not repeat this loss recipe by default. A future candidate should test a short low-learning-rate MSE-only fine-tuning cycle and should be accepted only if it improves the independent test set.
 
 ## Current execution
 
