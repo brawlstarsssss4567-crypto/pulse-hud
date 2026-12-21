@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PULSE · Hephaestus</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e9f4f8;background:#080e16;font:15px/1.45 system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:max(16px,env(safe-area-inset-top)) 16px 30px}
+header,.row,.readout,.toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+small,b,output,.tag{font:600 12px ui-monospace,monospace;letter-spacing:.07em;color:#75e3df}
+h1{font-size:clamp(22px,4vw,36px);margin:4px 0 16px;letter-spacing:-.04em}p{color:#a7bac9;font-size:13px}
+button,select{background:#152331;font:inherit;color:inherit;padding:10px 12px;border:1px solid #304554;min-height:44px;border-radius:12px}
+button[aria-pressed=true]{color:#052224;background:#72e8d8;border-color:#72e8d8}
+#exit{background:transparent}#view{position:relative;background:#101b28;border:1px solid #304554;border-radius:18px;overflow:hidden}
+canvas{display:block;width:100%;aspect-ratio:16/9}
+.tag{position:absolute;left:12px;top:12px;padding:6px 9px;border-radius:8px;background:#04101ed9;pointer-events:none}
+.readout{padding:12px;border-top:1px solid #304554;background:#101c29}
+output{color:#fff;font-size:14px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}
+nav button{padding:9px 3px;font-size:14px}
+label{color:#c6d6e5}input{accent-color:#72e8d8;width:21px;height:21px}
+#note{color:#ffbd76}summary{cursor:pointer}details{margin-top:16px;border-top:1px solid #263749;padding:14px 0}
+@media (orientation:landscape) and (max-height:520px){main{display:grid;grid-template-columns:60% 1fr;gap:10px;padding:8px}header{grid-column:1/-1}h1,small{display:none}header:before{content:'PULSE  /  HEPHAESTUS'}nav{margin:0 0 8px}nav button{font-size:12px}details{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small>PULSE / HEPHAESTUS &nbsp; · &nbsp; LAB</small><h1>Реконструкция кадра</h1></div><button id="exit">Закрыть</button></header>
+<div id="view"><canvas id="screen" width="640" height="360"></canvas><div class="tag" id="tag">Mobile SR ×2</div>
+<div class="readout"><output id="fps">— FPS</output><output id="p95">p95 — мс</output><b id="size">320×180 → 640×360</b></div></div>
+<section>
+<nav><button data-mode="linear" aria-pressed="false">Линейный</button><button data-mode="sr" aria-pressed="true">Pulse ×2</button><button data-mode="native" aria-pressed="false">Нативный</button></nav>
+<div class="row"><label for="height">Вывод</label><select id="height"><option value="360">640 × 360</option><option value="540">960 × 540</option><option value="720">1280 × 720</option><option value="1080">1920 × 1080</option></select><button id="pause">Пауза</button></div>
+<label class="toggle"><span>Тени и отражения лучами</span><input id="rays" type="checkbox" checked></label>
+<label class="toggle"><span>Использовать историю кадров</span><input id="history" type="checkbox" checked></label>
+<div class="row"><button id="next">Другая сцена</button><button id="save">Отчёт</button></div>
+<p role="status" id="note"></p>
+<p>FPS и p95 показывают частоту и интервалы отрисовки этой сцены в WebView. Для сравнения режимов оставьте одинаковые разрешение и освещение.</p>
+</section>
+<details><summary>Как устроена обработка</summary><p>Pulse ×2 рендерит четверть пикселей. Небольшая обученная сеть смешивает варианты восстановления и предыдущий кадр с поправкой на движение и глубину. Нативный режим рисует каждый пиксель выбранного разрешения.</p><p>Тени и отражения рассчитывает шейдер пересечения лучей со сферами. Аппаратные RT-блоки и HDR-модель Terra в этой сцене не задействованы. Обработка ограничена встроенной сценой.</p></details>
+</main>
+<script src="scene.js"></script><script src="weights.js"></script><script src="pulse.js"></script><script src="lab.js"></script>
+</body></html>

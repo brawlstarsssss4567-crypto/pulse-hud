@@ -177,6 +177,25 @@
     save.addEventListener('click', savePreferences);
     const reset = el('button', { type: 'button', className: 'pulse-graphics-action' }, 'Сбросить');
     reset.addEventListener('click', resetPreferences);
+    const demo = el('button', { type: 'button', className: 'pulse-graphics-action' }, 'Hephaestus · Pulse ×2 + лучи');
+    demo.addEventListener('click', () => {
+      if (document.getElementById('pulse-mobile-demo')) return;
+      const frame = document.createElement('iframe');
+      frame.id = 'pulse-mobile-demo';
+      frame.title = 'Hephaestus · Pulse ×2';
+      frame.src = 'hephaestus/index.html';
+      frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;background:#080e16;border:0;z-index:2147483647';
+      function closeDemo(event) {
+        if (event.source !== frame.contentWindow || event.origin !== location.origin || event.data !== 'pulse-close') return;
+        window.removeEventListener('message', closeDemo);
+        frame.remove();
+        demo.focus();
+      }
+      window.addEventListener('message', closeDemo);
+      document.body.append(frame);
+      frame.focus();
+    });
+    actions.append(demo);
     actions.append(save, reset);
     panel.appendChild(actions);
     modal.appendChild(panel);

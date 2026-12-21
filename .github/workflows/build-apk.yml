@@ -490,6 +490,11 @@ jobs:
           set -euo pipefail
           find pulsehud_work/www/js -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
 
+      - name: Install Hephaestus GPU lab
+        run: |
+          for f in mobile/android/*.js; do node --check "$f"; done
+          cp -R mobile/android pulsehud_work/www/hephaestus
+
       - name: Build internal Android debug package
         working-directory: pulsehud_work
         shell: bash
@@ -519,6 +524,11 @@ jobs:
           set -euo pipefail
           APK="pulsehud_work/dist/PULSE-HUD-debug.apk"
           test -s "$APK"
+          for f in mobile/android/*; do
+            unzip -p "$APK" "assets/public/hephaestus/$(basename "$f")" | cmp "$f" -
+          done
+          unzip -p "$APK" assets/public/js/graphics/pulse-graphics-lab.js > /tmp/graphics-entry.js
+          grep -q pulse-mobile-demo /tmp/graphics-entry.js
           unzip -t "$APK" >/dev/null
 
           unzip -p "$APK" assets/public/index.html > /tmp/pulse-index.html
