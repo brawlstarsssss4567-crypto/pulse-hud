@@ -26,6 +26,8 @@ const replaceBetween = (content, startMarker, endMarker, replacement, label) => 
 
 await write('native/android/PulseGamingEngine.java', await readFile(path.join(sourceRoot, 'PulseGamingEngine.java'), 'utf8'));
 await write('native/android/PulseUsageEventState.java', await readFile(path.join(sourceRoot, 'PulseUsageEventState.java'), 'utf8'));
+await write('native/android/PulseMetricEnvelope.java', await readFile(path.join(sourceRoot, 'PulseMetricEnvelope.java'), 'utf8'));
+await write('native/android/PulseTelemetryCoordinator.java', await readFile(path.join(sourceRoot, 'PulseTelemetryCoordinator.java'), 'utf8'));
 
 let profile = await read('native/android/PulseProfileEngine.java');
 profile = replaceOnce(profile,

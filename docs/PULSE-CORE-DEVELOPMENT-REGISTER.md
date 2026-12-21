@@ -16,7 +16,7 @@ This is the central index for the non-AI and non-RTX/DLSS platform work. AI V6 a
 | Device Bridge | Part 2 allow-listed native bridge | device permission/revocation tests | CI verified; device pending |
 | Overlay | foreground service + WindowManager state | attach/stop/revoke/recovery on hardware | CI verified; device pending |
 | Gaming Engine | six profiles, UsageEvents, Thermal Guard | Samsung and lower-tier lifecycle tests | CI verified; device pending |
-| Performance Engine | ADPF/profile baseline exists | shared collector/session/policy runtime | foundation defined |
+| Performance Engine | ADPF/profile baseline exists | Android source adapters + lifecycle/plugin wiring | Hephaestus coordinator + metric envelope v1 implemented; adapters pending |
 | Analytics | metric contracts exist | session store and statistics pipeline | foundation defined |
 | Benchmark | historical test scripts and CI checks | repeatable Android benchmark harness | foundation defined |
 | Automation | game recognition/profile switching | deterministic policy and audit trail | partial |
@@ -62,3 +62,11 @@ This is the central index for the non-AI and non-RTX/DLSS platform work. AI V6 a
 ## Change log
 
 - 2026-12-21: established Performance Engine and Analytics/Benchmark foundation documents and central workstream register.
+
+
+## Pulse: Hephaestus — first runtime slice (2026-12-21)
+
+- Added immutable `PulseMetricEnvelope` v1 with strict REAL / ESTIMATED / EXPERIMENTAL / UNAVAILABLE validation and monotonic staleness checks.
+- Added pull-driven `PulseTelemetryCoordinator`: single registration per metric, foreground gating, request coalescing, 1×/2×/4× pressure backoff and bounded ring history.
+- Added Java regression coverage and wired the new classes/tests into the coordinated five-part internal build workflow.
+- This is a tested-code candidate pending the current GitHub Actions run. Android adapters, existing-source mapping, native plugin wiring, persistent sessions and physical-device validation remain open.
