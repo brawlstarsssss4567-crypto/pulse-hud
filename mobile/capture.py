@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parent
 def shader(file,key):
     return (ROOT/'android'/file).read_text().split(key+' = '+chr(96))[-1].split(chr(96))[0]
 
-def scenes(ids, trained=False,w=96,h=54):
+def scenes(ids, trained=False,w=96,h=54,soft=False):
     vs=shader('pulse.js','vertex')
     fs=shader('pulse.js','features')
     scene=program(vs,shader('scene.js','pulseScene'))
@@ -23,7 +23,7 @@ def scenes(ids, trained=False,w=96,h=54):
         dt=.009+.007*(seed%5)
         for i in range(6):
             time=seed*.31+i*dt
-            args=dict(time=time,prior=time-dt,seed=seed,rays=bool(seed%2))
+            args=dict(time=time,prior=time-dt,seed=seed,rays=soft or bool(seed%2),softLight=soft)
             jitter=tuple(v*.75 for v in phases[(seed+i)%4])
             low.draw(scene,size=(w,h),jitter=jitter,**args)
             tex=(*low.tex,history[i%2].tex[0])

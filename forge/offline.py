@@ -13,8 +13,12 @@ def embed(m):
  if 'type="module"' in m[0]:
   return '<script type="module" src="'+module(p)+'"></script>'
  s=p.read_text()
+ # In a local file the sender origin can serialize as "null". Require the
+ # exact iframe window as before. Only the close message is handled.
+ s=s.replace("e.origin===location.origin&&e.data","(e.origin===location.origin||(location.protocol==='file:'&&e.origin==='null'))&&e.data")
+ s=s.replace("event.origin !== location.origin || event.data","(event.origin !== location.origin && !(location.protocol==='file:'&&event.origin==='null')) || event.data")
  if p.name=='forge.js':
-  s=s.replace("f.src='hephaestus/index.html?'+new URLSearchParams(opts);","f.srcdoc=window.studioSource.replace('FORGE_PARAMS',new URLSearchParams(opts).toString());")
+  s=s.replace("f.src='hephaestus/index.html?'+new URLSearchParams(opts);","f.addEventListener('load',()=>{try{f.contentDocument.getElementById('exit').onclick=()=>box.close()}catch{}});f.srcdoc=window.studioSource.replace('FORGE_PARAMS',new URLSearchParams(opts).toString());")
  if p.name=='pulse-graphics-lab.js':
   s=s.replace("frame.src = 'hephaestus/index.html';","frame.srcdoc=window.studioSource;")
  return '<script'+(' defer' if ' defer' in m[0] else '')+' src="'+data(s)+'"></script>'

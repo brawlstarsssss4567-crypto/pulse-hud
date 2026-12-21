@@ -5,7 +5,9 @@ on:
   push:
     branches: [pulse-hephaestus-mobile-sr]
     paths:
-      - 'forge/**'
+      - 'forge/*.mjs'
+      - 'forge/*.js'
+      - 'forge/*.css'
       - 'payload/**'
       - 'mobile/android/**'
       - 'scripts/**'
@@ -18,7 +20,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pulse-hephaestus-internal-${{ github.ref }}
+  group: pulse-hephaestus-package-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
