@@ -28,6 +28,7 @@ await write('native/android/PulseGamingEngine.java', await readFile(path.join(so
 await write('native/android/PulseUsageEventState.java', await readFile(path.join(sourceRoot, 'PulseUsageEventState.java'), 'utf8'));
 await write('native/android/PulseMetricEnvelope.java', await readFile(path.join(sourceRoot, 'PulseMetricEnvelope.java'), 'utf8'));
 await write('native/android/PulseTelemetryCoordinator.java', await readFile(path.join(sourceRoot, 'PulseTelemetryCoordinator.java'), 'utf8'));
+await write('native/android/PulseAndroidTelemetryRuntime.java', await readFile(path.join(sourceRoot, 'PulseAndroidTelemetryRuntime.java'), 'utf8'));
 
 let profile = await read('native/android/PulseProfileEngine.java');
 profile = replaceOnce(profile,
@@ -225,7 +226,15 @@ plugin = replaceOnce(plugin, '        result.put("activeProfile", active);',
             ? Math.max(0L, System.currentTimeMillis() - sessionStartedAt) : 0L);`,
   'profile state gaming mode fields');
 plugin = replaceOnce(plugin, '    @PluginMethod public void requestUsageAccess(PluginCall call) {',
-  `    @PluginMethod public void setGamingMode(PluginCall call) {
+  `    @PluginMethod public void getHephaestusSnapshot(PluginCall call) {
+        try {
+            call.resolve(PulseAndroidTelemetryRuntime.readSnapshot(getContext()));
+        } catch (RuntimeException error) {
+            call.reject("Не удалось прочитать телеметрию Hephaestus", "HEPHAESTUS_TELEMETRY_ERROR");
+        }
+    }
+
+    @PluginMethod public void setGamingMode(PluginCall call) {
         String mode = call.getString("mode", "");
         if (!PulseGamingEngine.isValidMode(mode)) {
             call.reject("Неизвестный режим PULSE Gaming Engine", "INVALID_GAMING_MODE");
@@ -247,7 +256,7 @@ await write('native/android/PulseTelemetryPlugin.java', plugin);
 let installer = await read('scripts/install-native.mjs');
 installer = replaceOnce(installer,
   "'PulseProfileEngine.java', 'PulseAdpfController.java'",
-  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseMetricEnvelope.java', 'PulseTelemetryCoordinator.java'",
+  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseMetricEnvelope.java', 'PulseTelemetryCoordinator.java', 'PulseAndroidTelemetryRuntime.java'",
   'native installer copies Part 3 and Hephaestus engines');
 await write('scripts/install-native.mjs', installer);
 
@@ -353,4 +362,6 @@ test('Gaming policy preserves non-game classifications and does not promise game
 });
 `);
 
-console.log('PULSE Gaming Engine incremental patch applied.');
+await write('tests/hephaestus-telemetry.test.mjs', "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFile } from 'node:fs/promises';\n\nconst runtime = await readFile(new URL('../native/android/PulseAndroidTelemetryRuntime.java', import.meta.url), 'utf8');\nconst plugin = await readFile(new URL('../native/android/PulseTelemetryPlugin.java', import.meta.url), 'utf8');\n\ntest('Hephaestus snapshot is exposed through the existing native telemetry plugin', () => {\n  assert.ok(plugin.includes('getHephaestusSnapshot'));\n  assert.ok(plugin.includes('PulseAndroidTelemetryRuntime.readSnapshot(getContext())'));\n});\n\ntest('Hephaestus uses supported public Android metric sources', () => {\n  for (const token of [\n    'Intent.ACTION_BATTERY_CHANGED',\n    'BatteryManager.EXTRA_LEVEL',\n    'BatteryManager.EXTRA_TEMPERATURE',\n    'PowerManager.getCurrentThermalStatus',\n    'PowerManager.getThermalHeadroom',\n    'ActivityManager.getMemoryInfo',\n    'Display.getRefreshRate',\n    'Runtime.availableProcessors'\n  ]) assert.ok(runtime.includes(token), 'missing Android source: ' + token);\n});\n\ntest('unsupported CPU/GPU utilization, GPU temperature and external-game FPS are unavailable', () => {\n  for (const id of ['cpu.utilization_pct', 'gpu.utilization_pct', 'gpu.temperature_c', 'game.fps']) {\n    assert.ok(runtime.includes('\"' + id + '\"'), 'missing unavailable metric: ' + id);\n  }\n  assert.ok(runtime.includes('PulseMetricEnvelope.unavailable'));\n});\n\ntest('the adapter does not create background polling or request additional permissions', () => {\n  assert.ok(runtime.includes('coordinator.setForegroundActive(false)'));\n  assert.ok(runtime.includes('backgroundPolling\", false'));\n  assert.ok(!runtime.includes('new Thread('));\n  assert.ok(!runtime.includes('WakeLock'));\n  assert.ok(!runtime.includes('requestPermissions'));\n  assert.ok(!runtime.includes('Settings.ACTION_USAGE_ACCESS_SETTINGS'));\n});\n");
+
+console.log('PULSE Gaming Engine + Hephaestus telemetry patch applied.');

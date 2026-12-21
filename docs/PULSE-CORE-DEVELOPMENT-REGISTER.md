@@ -70,3 +70,6 @@ This is the central index for the non-AI and non-RTX/DLSS platform work. AI V6 a
 - Added pull-driven `PulseTelemetryCoordinator`: single registration per metric, foreground gating, request coalescing, 1×/2×/4× pressure backoff and bounded ring history.
 - Added Java regression coverage and wired the new classes/tests into the coordinated five-part internal build workflow.
 - This is a tested-code candidate pending the current GitHub Actions run. Android adapters, existing-source mapping, native plugin wiring, persistent sessions and physical-device validation remain open.
+
+
+- **Hephaestus Android adapters:** added a native snapshot API for battery, thermal status/headroom, system memory, display refresh rate and CPU core metadata. CPU/GPU utilization, GPU temperature and third-party FPS remain explicitly unavailable. Android compile/DEX validation is pending; dashboard presentation and physical-device verification remain open.

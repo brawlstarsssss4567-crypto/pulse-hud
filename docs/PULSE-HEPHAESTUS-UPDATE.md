@@ -51,3 +51,16 @@ The internal Java test covers metric validation, staleness, foreground gating, r
 ## Explicit non-goals
 
 No root, clock forcing, third-party game process control, unrestricted background polling, wake locks for decorative telemetry, fabricated GPU metrics or guaranteed FPS gains. AI V6 and RTX/DLSS remain separately developed workstreams and integrate only through reviewed contracts.
+
+
+## Android public-API adapters — Hephaestus slice 2
+
+The existing native telemetry plugin exposes `getHephaestusSnapshot`, backed by `PulseAndroidTelemetryRuntime`. The runtime registers:
+- battery percentage and battery temperature from the sticky `ACTION_BATTERY_CHANGED` broadcast;
+- Android thermal status (API 29+) and 10-second thermal headroom (API 30+, marked ESTIMATED);
+- system available memory and low-memory state from `ActivityManager.MemoryInfo`;
+- display refresh rate and CPU core count as device metadata.
+
+CPU utilization, GPU utilization, GPU temperature and external-game FPS are explicitly UNAVAILABLE until an approved vendor/provider or renderer integration exists. Reads are demand-driven: the coordinator is active only during the explicit snapshot call and is immediately deactivated afterwards. No additional permission, wake lock, polling thread or foreground service is introduced.
+
+A static integration regression test is installed into the restored app's `tests/` directory, and the internal DEX check requires the Android adapter class. Android compilation and workflow verification are pending for this commit. No physical-device result is claimed.
