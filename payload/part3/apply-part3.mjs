@@ -247,8 +247,8 @@ await write('native/android/PulseTelemetryPlugin.java', plugin);
 let installer = await read('scripts/install-native.mjs');
 installer = replaceOnce(installer,
   "'PulseProfileEngine.java', 'PulseAdpfController.java'",
-  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java'",
-  'native installer copies Part 3 engines');
+  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseMetricEnvelope.java', 'PulseTelemetryCoordinator.java'",
+  'native installer copies Part 3 and Hephaestus engines');
 await write('scripts/install-native.mjs', installer);
 
 let controls = await read('www/js/native-controls.js');
