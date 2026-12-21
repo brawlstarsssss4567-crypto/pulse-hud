@@ -66,7 +66,7 @@ public final class PulseRtxDenoiserRuntime {
             activeModel = loadVerifiedModel(context.getApplicationContext());
             activeState = "LOADED_RESEARCH_MODEL";
             result = getModelState(context);
-        } catch (Exception error) {
+        } catch (Exception | LinkageError error) {
             activeState = classify(error);
             result = getModelState(context);
             result.put("reason", error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
@@ -85,7 +85,7 @@ public final class PulseRtxDenoiserRuntime {
         return result;
     }
 
-    private static String classify(Exception error) {
+    private static String classify(Throwable error) {
         String reason = error.getMessage() == null ? "" : error.getMessage();
         if ("THERMAL_GUARD_BLOCKED".equals(reason)) return "THERMAL_GUARD_BLOCKED";
         if ("MEMORY_BUDGET_EXCEEDED".equals(reason)) return "MEMORY_BUDGET_EXCEEDED";
@@ -192,6 +192,10 @@ public final class PulseRtxDenoiserRuntime {
         }
 
         JSONObject manifest = new JSONObject(new String(manifestBytes, StandardCharsets.UTF_8));
+        if (manifest.optInt("schemaVersion", -1) != 1
+            || !"ECDSA_P256_SHA256".equals(manifest.optString("signingAlgorithm", ""))) {
+            throw new SecurityException("RTX manifest schema or signing algorithm is unsupported.");
+        }
         if (!keyFingerprint.equalsIgnoreCase(manifest.optString("signingPublicKeySha256", ""))) {
             throw new SecurityException("RTX manifest signing-key fingerprint mismatch.");
         }

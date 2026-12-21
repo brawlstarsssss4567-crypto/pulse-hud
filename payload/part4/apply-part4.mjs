@@ -23,7 +23,7 @@ const replaceOnce = (content, search, replacement, label) => {
   return content.slice(0, first) + replacement + content.slice(first + search.length);
 };
 
-for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseModelManifestContract.java', 'PulseRtxDenoiserContract.java', 'PulseRtxDenoiserRuntime.java']) {
+for (const name of ['PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseModelManifestContract.java', 'PulseModelMemoryBudget.java', 'PulseRtxDenoiserContract.java', 'PulseRtxDenoiserRuntime.java']) {
   await write('native/android/' + name, await readPayload(name));
 }
 
@@ -117,7 +117,7 @@ await write('native/android/PulseTelemetryPlugin.java', plugin);
 let installer = await read('scripts/install-native.mjs');
 installer = replaceOnce(installer,
   "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java'",
-  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseModelManifestContract.java'",
+  "'PulseProfileEngine.java', 'PulseAdpfController.java', 'PulseGamingEngine.java', 'PulseUsageEventState.java', 'PulseGraphicsEngine.java', 'PulseGraphicsAndroidCapabilities.java', 'PulseGraphicsInferenceRuntime.java', 'PulseModelManifestContract.java', 'PulseModelMemoryBudget.java', 'PulseRtxDenoiserContract.java', 'PulseRtxDenoiserRuntime.java'",
   'native installer copies Graphics Engine classes');
 installer += String.raw`
  

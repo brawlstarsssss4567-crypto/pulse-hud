@@ -328,6 +328,8 @@ test('Part 4 installs an independent signed RTX Neural Android runtime and bridg
   const contract = await read('../payload/part4/PulseRtxDenoiserContract.java');
   const lab = await read('../payload/part4/pulse-graphics-lab.js');
   assert.ok(apply.includes("'PulseRtxDenoiserRuntime.java'"));
+  assert.ok(apply.includes("'PulseModelMemoryBudget.java'"));
+  assert.ok(apply.includes("'PulseRtxDenoiserContract.java', 'PulseRtxDenoiserRuntime.java'"));
   assert.ok(apply.includes('getRtxDenoiserModelState'));
   assert.ok(apply.includes('loadRtxDenoiserModel'));
   assert.ok(apply.includes('unloadRtxDenoiserModel'));
@@ -335,7 +337,10 @@ test('Part 4 installs an independent signed RTX Neural Android runtime and bridg
   assert.ok(runtime.includes('PINNED_RTX_MODEL_PUBLIC_KEY_SHA256'));
   assert.ok(runtime.includes('runDenoiseTileInto'));
   assert.ok(runtime.includes('PulseRtxDenoiserContract.isValidManifest'));
-  assert.ok(runtime.includes('productionEligible', false));
+  assert.ok(/put\("productionEligible",\s*false\)/.test(runtime));
+  assert.ok(/manifest\.optInt\("schemaVersion",\s*-1\)\s*!=\s*1/.test(runtime));
+  assert.ok(runtime.includes('"ECDSA_P256_SHA256".equals(manifest.optString("signingAlgorithm", ""))'));
+  assert.ok(runtime.includes('catch (Exception | LinkageError error)'));
   assert.ok(contract.includes('RESEARCH_QUALITY_PASS'));
   assert.ok(contract.includes('trainingTiles >= 1_000_000L'));
   assert.ok(contract.includes('independentTestScenes >= 100'));

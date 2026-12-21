@@ -226,6 +226,11 @@ jobs:
           test -f pulsehud_work/tests/graphics-engine.test.mjs
           test -f pulsehud_work/graphics-sdk/v1/include/pulse_graphics.h
           test -f pulsehud_work/native/android/PulseRtxDenoiserRuntime.java
+          test -f pulsehud_work/native/android/PulseRtxDenoiserContract.java
+          test -f pulsehud_work/native/android/PulseModelMemoryBudget.java
+          grep -q "'PulseRtxDenoiserRuntime.java'" pulsehud_work/scripts/install-native.mjs
+          grep -q "'PulseRtxDenoiserContract.java'" pulsehud_work/scripts/install-native.mjs
+          grep -q "'PulseModelMemoryBudget.java'" pulsehud_work/scripts/install-native.mjs
           grep -q 'loadRtxDenoiserModel(PluginCall call)' pulsehud_work/native/android/PulseTelemetryPlugin.java
           grep -q 'loadRtxDenoiserModel: () => native.loadRtxDenoiserModel()' pulsehud_work/www/js/native-controls.js
 
@@ -382,6 +387,8 @@ jobs:
             pulsehud_work/native/android/PulseUsageEventState.java \
             pulsehud_work/native/android/PulseGraphicsEngine.java \
             pulsehud_work/native/android/PulseModelManifestContract.java \
+            payload/part4/PulseModelMemoryBudget.java \
+            payload/part4/PulseModelMemoryBudgetTest.java \
             payload/part4/PulseRtxDenoiserContract.java \
             payload/part3/PulseGamingEngineTest.java \
             payload/part3/PulseUsageEventStateTest.java \
@@ -392,6 +399,7 @@ jobs:
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseUsageEventStateTest
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseGraphicsEngineTest
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseModelManifestContractTest
+          java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseModelMemoryBudgetTest
           java -cp /tmp/pulse-gaming-java-tests ru.pulse.hud.PulseRtxDenoiserContractTest
 
       - name: Install Android SDK packages
@@ -555,8 +563,8 @@ jobs:
 
           DEX_FILES="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
           test -n "$DEX_FILES"
-          printf '%s\\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
-          for symbol in 'PulseTelemetryPlugin' 'PulseOverlayService' 'getPermissionState' 'getDeviceProfile' 'getDeviceBridgeState' 'getOverlayState' 'executeDeviceAction' 'STOP_OVERLAY' 'isWindowAttached' 'PulseGamingEngine' 'PulseUsageEventState' 'setGamingMode' 'KEY_USAGE_QUERY_AT' 'PulseGraphicsEngine' 'PulseGraphicsAndroidCapabilities' 'PulseGraphicsInferenceRuntime' 'PulseModelManifestContract' 'PulseRtxDenoiserContract' 'PulseRtxDenoiserRuntime' 'getRtxDenoiserModelState' 'loadRtxDenoiserModel' 'unloadRtxDenoiserModel' 'loadGraphicsModel' 'unloadGraphicsModel' 'THERMAL_GUARD_BLOCKED' 'MEMORY_BUDGET_EXCEEDED' 'getGraphicsCapabilities' 'setGraphicsMode'; do
+          printf '%s\n' "$DEX_FILES" | while read -r dex; do unzip -p "$APK" "$dex" | strings; done > /tmp/pulse-classes.txt
+          for symbol in 'PulseTelemetryPlugin' 'PulseOverlayService' 'getPermissionState' 'getDeviceProfile' 'getDeviceBridgeState' 'getOverlayState' 'executeDeviceAction' 'STOP_OVERLAY' 'isWindowAttached' 'PulseGamingEngine' 'PulseUsageEventState' 'setGamingMode' 'KEY_USAGE_QUERY_AT' 'PulseGraphicsEngine' 'PulseGraphicsAndroidCapabilities' 'PulseGraphicsInferenceRuntime' 'PulseModelManifestContract' 'PulseRtxDenoiserContract' 'PulseRtxDenoiserRuntime' 'PulseModelMemoryBudget' 'getRtxDenoiserModelState' 'loadRtxDenoiserModel' 'unloadRtxDenoiserModel' 'loadGraphicsModel' 'unloadGraphicsModel' 'THERMAL_GUARD_BLOCKED' 'MEMORY_BUDGET_EXCEEDED' 'getGraphicsCapabilities' 'setGraphicsMode'; do
             if grep -Fq "$symbol" /tmp/pulse-classes.txt; then
               echo "[DEX OK] $symbol"
             else
