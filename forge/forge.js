@@ -43,6 +43,8 @@
  studio.innerHTML=`<div class="page-heading"><div><p class="eyebrow">HEPHAESTUS / GPU</p><h1>Студия графики</h1></div></div>
  <div class="studio-art"><div class="glass"></div><div class="glass second"></div><div class="stage-copy"><small>WEBGL 2</small><h2>Свет и детали</h2><p>Интерактивная сцена</p></div></div>
  <section class="panel controls">
+ <label class="quality">Режим<select id="policy"><option value="custom">Вручную</option><option value="black_hole_max">Максимум FPS</option><option value="competitive">Соревнование</option><option value="balanced">Баланс</option><option value="ai_adaptive">Адаптивный</option><option value="thermal_shield">Защита от нагрева</option><option value="battery_saver">Экономия</option></select></label>
+ <p class="fine-print" id="cost"></p>
  <label class="switch-row"><span><strong>Pulse ×2 · Mobile SR</strong><small>Mobile SR восстанавливает кадр из четверти пикселей</small></span><input id="sr" type="checkbox" checked><i></i></label>
  <label class="switch-row"><span><strong>Pulse RTX</strong><small>Программная трассировка теней и отражений</small></span><input id="rays" type="checkbox" checked><i></i></label>
  <label class="switch-row"><span><strong>Мягкие тени</strong><small>Сеть оценивает перекрытие света</small></span><input id="soft" type="checkbox" checked><i></i></label>
@@ -58,18 +60,38 @@
  PulseSession.paint();
  id('forgetRun').onclick=()=>PulseSession.clear();
  const keys=['sr','rays','soft','compare','h'];
+ const plans={
+ black_hole_max:['360',false,false,'linear','Линейное ×2, 320×180 на входе. Минимум вычислений.'],
+ competitive:['540',false,false,'linear','Линейное ×2, 480×270 на входе.'],
+ balanced:['540',true,false,'sr','Pulse ×2, отражения и прямые тени.'],
+ ai_adaptive:['720',true,true,'sr','Цель 60 FPS. При длительной просадке снижаем разрешение до 360p, затем отключаем лучи.'],
+ thermal_shield:['360',false,false,'linear','Без лучей. Ограничение до 30 FPS.'],
+ battery_saver:['360',false,false,'linear','Без лучей. Ограничение до 24 FPS.']
+ };
+ function applyPlan(k){
+  const plan=plans[k];if(!plan)return;
+  id('policy').value=k;id('h').value=plan[0];id('rays').checked=plan[1];id('soft').checked=plan[2];id('sr').checked=plan[3]==='sr';id('compare').checked=false;update();
+ }
+ id('policy').onchange=()=>{if(id('policy').value==='custom')update();else applyPlan(id('policy').value)};
+ const testMode=id('testMode');
+ if(testMode)testMode.onclick=()=>{navigate('studio');applyPlan(id('pulseGamingMode').value)};
+ 
  const opts=load('studio',{});
  function update(){
  id('soft').disabled=!id('rays').checked;id('compare').disabled=!id('sr').checked;
  for(const k of keys)opts[k]=k==='h'?id(k).value:Number(id(k).checked);
+ opts.policy=id('policy').value;
+ const plan=plans[opts.policy];
+ opts.engine=plan?plan[3]:(opts.sr?'sr':'native');
+ id('cost').textContent=plan?plan[4]:'Выберите эффекты и разрешение.';
  save('studio',opts);
  }
  for(const k of keys){
  if(k==='h'){if(['360','540','720','1080'].includes(opts.h))id(k).value=opts.h}
  else if(k in opts)id(k).checked=!!opts[k];
- id(k).onchange=update;
+ id(k).onchange=()=>{id('policy').value='custom';update()};
  }
- update();
+ if(Object.hasOwn(plans,opts.policy))applyPlan(opts.policy);else update();
  id('launch').onclick=()=>{
  if(id('stage'))return;
  const box=document.createElement('dialog');box.id='stage';

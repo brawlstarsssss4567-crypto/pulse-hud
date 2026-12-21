@@ -176,3 +176,9 @@ body.forge #dock{grid-row:2;position:relative;inset:auto;width:100%;align-self:e
 .forge .astra-explainer summary{padding:0}
 .forge .astra-explainer summary:before{display:none}
 .forge :is(.pulse-graphics-head,.pai-head){top:0}
+.forge .accessLinks{display:grid;gap:8px;align-content:center}
+.forge .accessLinks p:empty{display:none}
+.forge .accessLinks button{min-height:48px}
+.forge .controls .quality:first-child{margin-top:0}
+.forge #cost{color:#ffb284;margin:6px 0}
+.forge #policy{max-width:70%}

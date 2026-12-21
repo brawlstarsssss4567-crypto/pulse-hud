@@ -162,3 +162,4 @@ patch(web+'js/ai/pulse-ai-lab.js',
     if (load) load.hidden = !packageReady || m.loaded === true;
     if (unload) unload.hidden = m.loaded !== true;`]);
 await import('./refine.mjs');
+await import('./performance.mjs');

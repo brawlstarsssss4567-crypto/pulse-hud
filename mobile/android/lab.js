@@ -4,11 +4,14 @@
   let gl,scene,present,low,sr,mode='sr',paused=false,seed=1,t=0,last=0,raf=0,intervals=[],summary;
   const opts=new URLSearchParams(location.search);
   if(opts.get('sr')==='0')mode='native';
+  if(opts.get('engine')==='linear')mode='linear';
+  let policy=opts.get('policy')||'custom',slow=0;
+  let cap=policy==='battery_saver'?24:policy==='thermal_shield'?30:0;
   for(const key of ['rays','soft','history','compare'])if(opts.has(key))$(key).checked=opts.get(key)==='1';
   if(['360','540','720','1080'].includes(opts.get('h')))$('height').value=opts.get('h');
   let paint=null,eligible=[],sent=0;
   function reset(){
-    last=0; intervals=[];eligible=[]; sent=0; summary=null;
+    slow=0;last=0; intervals=[];eligible=[]; sent=0; summary=null;
     sr?.reset();
     $('actual').textContent=''; $('fps').textContent='— FPS'; $('p95').textContent='p95 — мс';
   }
@@ -22,6 +25,7 @@
   }
   function frame(now){
     if(paused||document.hidden||!gl||gl.isContextLost())return;
+    if(cap&&last&&now-last<1000/cap-.6){raf=requestAnimationFrame(frame);return}
     try{
       const prior=t;
       if(last && now>last){
@@ -33,7 +37,7 @@
           const sorted=[...intervals].sort((a,b)=>a-b);
           const fps=1000*sorted.length/sorted.reduce((a,b)=>a+b,0);
           const p95=sorted[Math.ceil(.95*sorted.length)-1];
-          summary={at:now,mode,seed,fps,p95_ms:p95,intervals_ms:[...intervals],
+          summary={at:now,policy,mode,seed,fps,p95_ms:p95,intervals_ms:[...intervals],
             input:[low.w,low.h],output:[canvas.width,canvas.height],softLight:$('rays').checked&&$('soft').checked,rays:$('rays').checked,
             history:mode==='sr'&&$('history').checked,source:'WebView requestAnimationFrame'};
           $('fps').textContent=fps.toFixed(1)+' FPS';
@@ -59,6 +63,16 @@
           frames:intervals.length,reused:summary.reused,rays:summary.rays,soft:summary.softLight};
         if(parent!==window)parent.postMessage({type:'pulse-sample',sample},location.protocol==='file:'||location.origin==='null'?'*':location.origin);
         $('actual').textContent=(sr?'Pulse ×2':mode==='native'?'Нативный':'Линейный')+' · '+(sample.soft?'мягкие тени':sample.rays?'жёсткие тени':'без лучей')+(sr?' · история доступна '+sample.reused+'/'+sample.frames:'');
+        if(policy==='ai_adaptive'&&intervals.length>=45){
+          slow=sample.fps<52?slow+1:0;
+          if(slow>=2){
+            const h=Number($('height').value);
+            if(h>360||$('rays').checked){
+              if(h>360)$('height').value=h>540?'540':'360';else $('rays').checked=false;
+              configure();note.textContent='Адаптация к нагрузке · '+$('size').textContent;return;
+            }
+          }
+        }
       }
       raf=requestAnimationFrame(frame);
     }catch(e){fail(e)}
@@ -115,9 +129,9 @@ void main(){
     }catch(e){fail(e)}
   }
   $('exit').onclick=()=>{if(parent!==window)parent.postMessage('pulse-close',location.origin);else history.back()};
-  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;configure()});
+  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{policy='custom';cap=0;mode=b.dataset.mode;configure()});
   $('next').onclick=()=>{seed++;t=0;configure()};
-  for(const key of ['height','history','rays','soft']) $(key).onchange=configure;
+  for(const key of ['height','history','rays','soft']) $(key).onchange=()=>{policy='custom';cap=0;configure()};
   $('split').oninput=()=>{if(paused&&paint&&!gl.isContextLost())paint()};
   $('compare').onchange=()=>{
     $('splitter').hidden=!sr||!$('compare').checked;
