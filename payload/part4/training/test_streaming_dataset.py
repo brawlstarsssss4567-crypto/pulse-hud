@@ -2,15 +2,28 @@
 from __future__ import annotations
 
 import json
+import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
 from PIL import Image
 import torch
+from torch.utils.data import DataLoader
 
 from build_streaming_index import build_index
 from streaming_dataset import BoundedShuffleSampler, SQLiteImagePatchDataset, audit_streaming_index
+
+
+class _WorkerProbeDataset(SQLiteImagePatchDataset):
+    """Expose the worker and SQLite connection PIDs for multiprocessing tests."""
+
+    def __getitem__(self, index: int):
+        patch, sample_index = super().__getitem__(index)
+        connection_pid = self._connection_pid
+        query_only = int(self._db().execute("PRAGMA query_only").fetchone()[0])
+        return patch, sample_index, os.getpid(), connection_pid or -1, query_only
 
 
 class StreamingDatasetTests(unittest.TestCase):
@@ -46,6 +59,59 @@ class StreamingDatasetTests(unittest.TestCase):
             self.assertEqual(sample_index, 4)
             validation = SQLiteImagePatchDataset(root, index, "val")
             self.assertEqual(tuple(validation[0].shape), (3, 128, 128))
+
+    def test_audit_rechecks_source_split_isolation_from_image_rows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sidecar = self._corpus(root)
+            index = root / "index.sqlite"
+            build_index(root, index, sidecar)
+
+            # Simulate post-build corruption: make a validation row reuse a
+            # training source ID without changing the source registry.
+            with sqlite3.connect(index) as connection:
+                connection.execute(
+                    "UPDATE images SET source_id=? WHERE split='val' AND relative_path='c.png'",
+                    ("photo-a",),
+                )
+
+            with self.assertRaisesRegex(RuntimeError, "source-group overlap"):
+                audit_streaming_index(index)
+
+    def test_spawn_workers_use_independent_read_only_sqlite_connections(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sidecar = self._corpus(root)
+            index = root / "index.sqlite"
+            build_index(root, index, sidecar)
+
+            dataset = _WorkerProbeDataset(
+                root, index, "train", patches_per_image=4, return_index=True
+            )
+            loader = DataLoader(
+                dataset,
+                batch_size=1,
+                shuffle=False,
+                num_workers=2,
+                multiprocessing_context="spawn",
+                persistent_workers=False,
+            )
+            observed_indices = []
+            worker_connections = set()
+            query_only_values = set()
+
+            for _, sample_indices, worker_pids, connection_pids, query_only in loader:
+                observed_indices.append(int(sample_indices.item()))
+                worker_pid = int(worker_pids.item())
+                connection_pid = int(connection_pids.item())
+                worker_connections.add((worker_pid, connection_pid))
+                query_only_values.add(int(query_only.item()))
+
+            dataset.close()
+            self.assertEqual(observed_indices, list(range(len(dataset))))
+            self.assertEqual(len({worker for worker, _ in worker_connections}), 2)
+            self.assertTrue(all(worker == connection for worker, connection in worker_connections))
+            self.assertEqual(query_only_values, {1})
 
     def test_source_id_cannot_cross_splits(self):
         with tempfile.TemporaryDirectory() as temp:
