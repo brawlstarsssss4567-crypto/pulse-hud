@@ -1,0 +1,28 @@
+name: Hephaestus WebGL rendering
+on:
+  workflow_dispatch:
+  push:
+    branches: [pulse-hephaestus-mobile-sr]
+    paths: ['mobile/android/**', 'mobile/render.cjs', '.github/workflows/mobile-render.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mobile
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: mobile
+        run: |
+          npm install --ignore-scripts --no-save --no-audit puppeteer-core@24.12.1
+          node render.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Hephaestus-render
+          path: mobile/*.png
