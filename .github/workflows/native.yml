@@ -1,0 +1,37 @@
+name: Pulse Kotlin
+on:
+  push:
+    branches: [pulse-kotlin-native]
+    paths: ['kotlin/**','.github/workflows/native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pulse-kotlin-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Compile and test
+        working-directory: kotlin
+        run: gradle --console plain :app:testDebugUnitTest :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pulse-Kotlin
+          path: kotlin/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Lint
+        working-directory: kotlin
+        run: gradle --console plain :app:lintDebug
