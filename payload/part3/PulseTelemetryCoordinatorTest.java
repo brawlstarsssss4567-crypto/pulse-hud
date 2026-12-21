@@ -64,12 +64,15 @@ public final class PulseTelemetryCoordinatorTest {
         coordinator.setPressure(PulseTelemetryCoordinator.Pressure.HIGH);
         check(coordinator.tick(4_000_000_000L).isEmpty(), "high pressure must slow sampling fourfold");
         check(coordinator.tick(6_000_000_000L).size() == 1, "sample becomes due after pressure interval");
-        check(coordinator.getHistorySnapshot().size() == 2, "history must remain bounded");
-        check(coordinator.getHistorySnapshot().get(0).getTimestampElapsedRealtimeNs() == 2_000_000_000L,
-            "ring buffer must retain oldest-to-newest order after eviction");
+        check(coordinator.tick(9_000_000_000L).isEmpty(), "pressure interval must still coalesce requests");
+        check(coordinator.tick(10_000_000_000L).size() == 1, "next pressure interval must produce a third sample");
+        List<PulseMetricEnvelope> boundedHistory = coordinator.getHistorySnapshot();
+        check(boundedHistory.size() == 2, "history must remain bounded");
+        check(boundedHistory.get(0).getTimestampElapsedRealtimeNs() == 6_000_000_000L,
+            "ring buffer must evict the oldest entry and retain chronological order");
 
         coordinator.setForegroundActive(false);
-        check(coordinator.tick(7_000_000_000L).isEmpty(), "stopped lifecycle must not sample");
+        check(coordinator.tick(11_000_000_000L).isEmpty(), "stopped lifecycle must not sample");
 
         PulseTelemetryCoordinator failing = new PulseTelemetryCoordinator();
         failing.register("thermal.status", 1_000L, new PulseTelemetryCoordinator.MetricCollector() {
