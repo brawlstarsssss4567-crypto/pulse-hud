@@ -28,7 +28,7 @@ jobs:
       MKL_NUM_THREADS: "2"
       PYTHONUNBUFFERED: "1"
       TARGET_TRAINING_RUN: "50733441654"
-      GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       DATASET_ROOT: /tmp/pulse-v6-recreated-dataset
       CACHE_ROOT: /tmp/pulse-v6-independent-test-cache
       TEST_ROOT: /tmp/pulse-v6-independent-test
@@ -106,8 +106,8 @@ jobs:
         with:
           name: pulse-v6-detail-aware-refinement-20e-50733441654
           path: /tmp/current-v6
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           run-id: 50733441654
 
       - name: Download previous best V6 checkpoint
@@ -115,8 +115,8 @@ jobs:
         with:
           name: pulse-v6-expanded-hc512-4096-20e-50647182006
           path: /tmp/previous-v6
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           run-id: 50647182006
 
       - name: Download immutable V5 reference checkpoint
@@ -124,8 +124,8 @@ jobs:
         with:
           name: pulse-graphics-x2-50622947786
           path: /tmp/v5-reference
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           run-id: 50622947786
 
       - name: Download pinned previous V6 dataset-source manifest
@@ -133,8 +133,8 @@ jobs:
         with:
           name: pulse-v6-spatial-50626239553
           path: /tmp/previous-v6-baseline
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           run-id: 50626239553
 
       - name: Verify checkpoints, source manifest and training provenance
@@ -371,7 +371,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-v6-independent-test-evidence-\${{ github.run_id }}
+          name: pulse-v6-independent-test-evidence-${{ github.run_id }}
           path: |
             /tmp/pulse-v6-independent-test-results/
             /tmp/pulse-v6-independent-test/independent_test_manifest.json
