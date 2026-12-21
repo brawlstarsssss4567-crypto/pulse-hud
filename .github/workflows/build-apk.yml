@@ -1,10 +1,11 @@
-name: PULSE Black Hole — Internal Five-Part Update Verification
+name: Pulse Hephaestus — Android
 
 on:
   workflow_dispatch:
   push:
     branches: [pulse-hephaestus-mobile-sr]
     paths:
+      - 'forge/**'
       - 'payload/**'
       - 'mobile/android/**'
       - 'scripts/**'
@@ -493,7 +494,7 @@ jobs:
       - name: Install Hephaestus GPU lab
         run: |
           for f in mobile/android/*.js; do node --check "$f"; done
-          cp -R mobile/android pulsehud_work/www/hephaestus
+          node forge/install.mjs
 
       - name: Build internal Android debug package
         working-directory: pulsehud_work
@@ -571,7 +572,7 @@ jobs:
           grep -q 'pulseGraphicsModelLoad' /tmp/pulse-graphics-lab.js
           grep -q 'PULSE GRAPHICS LAB' /tmp/pulse-graphics-lab.js
           grep -q 'pulseGraphicsOpen' /tmp/pulse-graphics-lab.js
-          grep -q 'PULSE / BLACK HOLE' /tmp/pulse-whats-new.js
+          grep -q 'PULSE / HEPHAESTUS' /tmp/pulse-whats-new.js
           grep -q 'PULSE AI Training Lab' /tmp/pulse-ai-lab.js
           grep -q 'TRAINING_BACKEND' /tmp/pulse-ai-lab.js
           grep -q 'Обучение недоступно в этой сборке' /tmp/pulse-ai-lab.js

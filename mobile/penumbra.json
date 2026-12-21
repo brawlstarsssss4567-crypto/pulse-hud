@@ -1,0 +1,8 @@
+{
+  "train": 100000,
+  "test": 20000,
+  "mae": 0.004440045872667162,
+  "p95": 0.013284790118570231,
+  "max": 0.037820030953380046,
+  "task": "occluded fraction, isolated projected disks, partial overlap"
+}

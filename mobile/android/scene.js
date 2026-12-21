@@ -41,6 +41,41 @@ float trace(vec3 o,vec3 d,int skip,out int id){
     }
     return best;
 }
+// Neural visibility · fitted by mobile/penumbra.py
+float coverage(float d,float r){
+    float m=min(1.,r*r);
+    if(d>=1.+r)return 0.;
+    if(d<=abs(1.-r))return m;
+    float t=(1.+r-d)/min(1.,r)-1., q=min(r,1./r);
+    float y=-0.105395930;
+    y+=(0.428888246)*max(0.,t+(0.00000)*q+(1.20000));
+    y+=(-0.000378867)*max(0.,t+(0.30000)*q+(0.90000));
+    y+=(-0.077862216)*max(0.,t+(0.60000)*q+(0.72000));
+    y+=(0.131569596)*max(0.,t+(0.10000)*q+(0.56000));
+    y+=(0.153446953)*max(0.,t+(-0.40000)*q+(0.45000));
+    y+=(0.055736705)*max(0.,t+(-0.70000)*q+(0.15000));
+    y+=(-0.099296785)*max(0.,t+(-0.60000)*q+(-0.15000));
+    y+=(-0.049981472)*max(0.,t+(-0.20000)*q+(-0.45000));
+    y+=(0.037711965)*max(0.,t+(0.00000)*q+(-0.66000));
+    y+=(-0.176484142)*max(0.,t+(0.00000)*q+(-0.80000));
+    y+=(-0.172330222)*max(0.,t+(0.00000)*q+(-0.94000));
+    y+=(-0.024151040)*max(0.,t+(0.00000)*q+(0.04000));
+    return m*clamp(y,0.,1.);
+}
+// End visibility
+uniform bool softLight;
+float softShadow(vec3 o, vec3 l, int skip){
+    float vis=1.;
+    for(int j=0;j<5;j++){
+        if(j==skip) continue;
+        vec3 v=ball(j,time)-o;
+        float z=dot(v,l);
+        if(z<=0.)continue;
+        float spread=max(.001,z*.21);
+        vis*=1.-coverage(length(v-z*l)/spread,radius(j)/spread);
+    }
+    return vis;
+}
 void main(){
     vec2 extent=vec2(2.*size.x/size.y,2.);
     vec2 xy=((gl_FragCoord.xy+jitter)/size-.5)*extent;
@@ -66,8 +101,10 @@ void main(){
     vec3 color=base*(.22+.78*diffuse);
     if(rays){
         int hit;
+        if(softLight){color*=mix(.28,1.,softShadow(p+.002*n,light,id));}else{
         float shadow=trace(p+.002*n,light,id,hit);
         if(hit>=0 && shadow<10.) color*=.28;
+        }
         if(id>=0){
             vec3 d=reflect(vec3(0,0,-1),n);
             float dist=trace(p+.002*n,d,id,hit);
