@@ -154,3 +154,25 @@ body.forge #dock{grid-row:2;position:relative;inset:auto;width:100%;align-self:e
 .forge .controls .switch-row:first-child{padding-top:0}
 .forge .controls .switch-row small{font-size:12px}
 }
+.forge [data-last-run]{white-space:pre-line;font:500 14px/1.65 var(--sans);color:#e2d9d4;font-variant-numeric:tabular-nums;margin:12px 0}
+.forge :is(.pulse-graphics-head,.pai-head){position:sticky;top:-18px;z-index:5;padding:16px 0 12px;background:#19191e;display:grid;grid-template-columns:1fr auto;gap:6px;border-bottom:1px solid #39343a}
+.forge :is(.pulse-graphics-head,.pai-head)>div{min-width:0}
+.forge :is(.pulse-graphics-title,.pai-title){font:700 19px/1.2 var(--sans);color:white}
+.forge :is(.pulse-graphics-sub,.pai-sub){display:none}
+.forge :is(.pulse-graphics-panel,.pai-panel){padding-top:0!important;scroll-padding-top:95px;overscroll-behavior:contain}
+.forge .pulse-graphics-card{margin-top:10px;background:#242327;color:#dedade}
+.forge .pulse-graphics-grid{gap:4px}
+.forge .pulse-graphics-muted{font:400 14px/1.5 var(--sans);color:#c6bfc4}
+.forge .pulse-graphics-card h3{margin:0 0 7px;font:650 16px var(--sans)}
+.forge #pulseGraphicsModal [hidden]{display:none!important}
+.forge #pulseGraphicsModal input{accent-color:var(--accent)}
+.forge .pulse-graphics-action{margin:6px 5px 0 0}
+.forge #pulseGraphicsStatus{color:#ffc19a;background:#34271f;border-color:#554238}
+.forge :is(.astra-facts>div,.astra-detected-box){background:#242429;border-color:#3b393f}
+.forge :is(.astra-facts span,.astra-detected-box small,.astra-select-label,.astra-power-panel a){font-size:13px;color:#c9c4c7}
+.forge .astra-detected-box small{line-height:1.55}
+.forge .astra-power-panel a{color:var(--accent);display:block;padding:10px 0}
+.forge .astra-explainer{display:block}
+.forge .astra-explainer summary{padding:0}
+.forge .astra-explainer summary:before{display:none}
+.forge :is(.pulse-graphics-head,.pai-head){top:0}

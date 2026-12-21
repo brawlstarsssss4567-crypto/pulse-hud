@@ -46,7 +46,12 @@ const server=http.createServer((req,res)=>{
  console.log(await frame.evaluate(()=>[document.querySelector('#note').textContent,document.querySelector('#size').textContent]));
  await frame.click('label:has(#compare)');
  await wait(600);await p.screenshot({path:'compare.png'});
+ await p.waitForFunction(()=>document.querySelector('[data-last-run]').textContent.includes('FPS'),{timeout:18000});
  await frame.click('#exit');await p.waitForSelector('#stage',{hidden:true});
+ await p.click('#pulseGraphicsOpen');await capture('graphics');
+ assert.equal(await p.evaluate(()=>document.querySelector('[data-feature]').closest('section').hidden),true);
+ assert.equal(await p.evaluate(()=>document.querySelector('#pulseGraphicsModelLoad').hidden),true);
+ await p.click('.pulse-graphics-close');
  await p.click('#pulseAiLabOpen');await capture('ai');await p.click('.pai-close');
  await p.evaluate(()=>document.querySelector('.app-shell').scrollTop=0);await p.click('.topbar [data-go="tuning"]');await capture('settings');
  await p.click('.topbar [data-go="news"]');await capture('news');

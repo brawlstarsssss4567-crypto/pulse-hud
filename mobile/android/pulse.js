@@ -135,12 +135,13 @@ class PulseMobileSR {
     } catch(e) {this.dispose();throw e}
     this.reset();
   }
-  reset() {this.frame=0;this.last=null}
+  reset() {this.frame=0;this.last=null;this.historyEligible=false}
   get jitter(){return PulseGPU.phases[this.frame%4]}
   resolve(colorDepth,motion,stamp,allowHistory=true) {
     if(!this.program || !colorDepth || !motion || !Number.isFinite(stamp))
       throw Error('Invalid Mobile SR frame');
     const reuse=allowHistory&&this.last!==null&&stamp>this.last&&stamp-this.last<100;
+    this.historyEligible=reuse;
     const dest=this.buffers[this.frame%2];
     PulseGPU.draw(this.gl,this.program,dest,{jitter:this.jitter,reuse},
       {lr:colorDepth,vectors:motion,history:this.buffers[1-this.frame%2].tex[0]});

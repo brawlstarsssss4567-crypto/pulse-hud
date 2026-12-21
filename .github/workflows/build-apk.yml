@@ -531,12 +531,12 @@ jobs:
             unzip -p "$APK" "assets/public/hephaestus/$(basename "$f")" | cmp "$f" -
           done
           unzip -p "$APK" assets/public/js/graphics/pulse-graphics-lab.js > /tmp/graphics-entry.js
-          for f in forge.css forge.js sun.js; do
+          for f in forge.css forge.js runtime.js sun.js; do
             unzip -p "$APK" "assets/public/$f" | cmp "forge/$f" -
           done
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           "$AAPT" dump badging "$APK" > /tmp/forge-package.txt
-          grep -F "package: name='ru.pulse.hud.hephaestus'" /tmp/forge-package.txt
+          grep -F "package: name='ru.pulse.hud.hephaestus11'" /tmp/forge-package.txt
           grep -q pulse-mobile-demo /tmp/graphics-entry.js
           unzip -t "$APK" >/dev/null
 

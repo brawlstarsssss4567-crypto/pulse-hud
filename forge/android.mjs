@@ -3,10 +3,10 @@ import fs from 'node:fs/promises';
 const app='android/app/';
 const build=app+'build.gradle';
 let gradle=await fs.readFile(build,'utf8');
-if (!gradle.includes('applicationIdSuffix ".hephaestus"')) {
+if (!gradle.includes('applicationIdSuffix ".hephaestus11"')) {
   if(!/buildTypes\s*\{/.test(gradle)) throw Error('Android buildTypes missing');
-  gradle=gradle.replace(/buildTypes\s*\{/,s=>s+'\n        debug { applicationIdSuffix ".hephaestus" }');
-  gradle=gradle.replace(/versionName\s+"[^"]+"/,'versionName "Hephaestus 1.0"');
+  gradle=gradle.replace(/buildTypes\s*\{/,s=>s+'\n        debug { applicationIdSuffix ".hephaestus11" }');
+  gradle=gradle.replace(/versionName\s+"[^"]+"/,'versionName "Hephaestus 1.1"');
   await fs.writeFile(build,gradle);
 }
 const res=app+'src/main/res/';

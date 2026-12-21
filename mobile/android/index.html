@@ -22,14 +22,14 @@ nav button{padding:9px 3px;font-size:14px}
 label{color:#eae2e1}input{accent-color:#ff935d;width:21px;height:21px}
 #note{color:#ffbd76}summary{cursor:pointer}details{margin-top:16px;border-top:1px solid #263749;padding:14px 0}
 @media (orientation:landscape) and (max-height:520px){main{display:grid;grid-template-columns:60% 1fr;gap:10px;padding:8px}header{grid-column:1/-1}h1,small{display:none}header:before{content:'PULSE  /  HEPHAESTUS'}nav{margin:0 0 8px}nav button{font-size:12px}details{grid-column:1/-1}}
-</style>
+label.toggle{min-height:44px;border-bottom:1px solid #ffffff12;font-size:14px}#actual{color:#ffb48c;min-height:18px;margin:6px 0}#note:empty{display:none}</style>
 </head>
 <body>
 <main>
 <header><div><small>PULSE / HEPHAESTUS &nbsp; · &nbsp; LAB</small><h1>Студия света</h1></div><button id="exit">Закрыть</button></header>
 <div id="view"><canvas id="screen" width="640" height="360"></canvas><div class="tag" id="tag">Mobile SR ×2</div>
 <div class="readout"><output id="fps">— FPS</output><output id="p95">p95 — мс</output><b id="size">320×180 → 640×360</b></div></div>
-<section>
+<section><p id="actual" role="status"></p>
 <nav><button data-mode="linear" aria-pressed="false">Линейный</button><button data-mode="sr" aria-pressed="true">Pulse ×2</button><button data-mode="native" aria-pressed="false">Нативный</button></nav>
 <div class="row"><label for="height">Вывод</label><select id="height"><option value="360">640 × 360</option><option value="540">960 × 540</option><option value="720">1280 × 720</option><option value="1080">1920 × 1080</option></select><button id="pause">Пауза</button></div>
 <label class="toggle"><span>Pulse RTX · тени и отражения</span><input id="rays" type="checkbox" checked></label>

@@ -43,17 +43,20 @@
  studio.innerHTML=`<div class="page-heading"><div><p class="eyebrow">HEPHAESTUS / GPU</p><h1>Студия графики</h1></div></div>
  <div class="studio-art"><div class="glass"></div><div class="glass second"></div><div class="stage-copy"><small>WEBGL 2</small><h2>Свет и детали</h2><p>Интерактивная сцена</p></div></div>
  <section class="panel controls">
- <label class="switch-row"><span><strong>Pulse DLSS · ×2</strong><small>Mobile SR восстанавливает кадр из четверти пикселей</small></span><input id="sr" type="checkbox" checked><i></i></label>
+ <label class="switch-row"><span><strong>Pulse ×2 · Mobile SR</strong><small>Mobile SR восстанавливает кадр из четверти пикселей</small></span><input id="sr" type="checkbox" checked><i></i></label>
  <label class="switch-row"><span><strong>Pulse RTX</strong><small>Программная трассировка теней и отражений</small></span><input id="rays" type="checkbox" checked><i></i></label>
  <label class="switch-row"><span><strong>Мягкие тени</strong><small>Сеть оценивает перекрытие света</small></span><input id="soft" type="checkbox" checked><i></i></label>
  <label class="switch-row"><span><strong>Сравнение</strong><small>Два способа масштабирования в одном кадре</small></span><input id="compare" type="checkbox"><i></i></label>
  <label class="quality">Вывод<select id="h"><option value="360">640 × 360</option><option value="540">960 × 540</option><option value="720">1280 × 720</option><option value="1080">1920 × 1080</option></select></label>
  <button class="ignite" id="launch">Запустить сцену ${icon('arrow')}</button>
  <p class="fine-print">Настройки действуют внутри Pulse. Сторонние игры используют свой рендерер.</p></section>
+ <section class="panel sessionReport"><h2>Последний замер</h2><p data-last-run></p><button class="quiet-btn" id="forgetRun">Очистить замер</button></section>
  <div class="section-title"><h2>Лаборатории</h2></div><div id="labs"></div>`;
- for(const [k,text] of [['pulseGraphicsOpen','Профили графики'],['pulseAiLabOpen','AI Lab · диагностика ONNX']]){
+ for(const [k,text] of [['pulseGraphicsOpen','Диагностика графики'],['pulseAiLabOpen','AI Lab · диагностика ONNX']]){
  const el=id(k);if(el){el.textContent=text;id('labs').append(el)}
  }
+ PulseSession.paint();
+ id('forgetRun').onclick=()=>PulseSession.clear();
  const keys=['sr','rays','soft','compare','h'];
  const opts=load('studio',{});
  function update(){
@@ -68,6 +71,7 @@
  }
  update();
  id('launch').onclick=()=>{
+ if(id('stage'))return;
  const box=document.createElement('dialog');box.id='stage';
  box.innerHTML='<iframe title="Студия света"></iframe>';
  const f=box.firstChild;

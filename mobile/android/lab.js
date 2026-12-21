@@ -6,18 +6,18 @@
   if(opts.get('sr')==='0')mode='native';
   for(const key of ['rays','soft','history','compare'])if(opts.has(key))$(key).checked=opts.get(key)==='1';
   if(['360','540','720','1080'].includes(opts.get('h')))$('height').value=opts.get('h');
-  let paint=null;
+  let paint=null,eligible=[],sent=0;
   function reset(){
-    last=0; intervals=[]; summary=null;
+    last=0; intervals=[];eligible=[]; sent=0; summary=null;
     sr?.reset();
-    $('fps').textContent='— FPS'; $('p95').textContent='p95 — мс';
+    $('actual').textContent=''; $('fps').textContent='— FPS'; $('p95').textContent='p95 — мс';
   }
   function stop(){
     cancelAnimationFrame(raf);
     reset();
   }
   function fail(e){
-    stop();
+    stop();paint=null;paused=true;
     note.textContent='Обработка остановлена. '+e.message;
   }
   function frame(now){
@@ -47,6 +47,19 @@
       const image=sr?sr.resolve(low.tex[0],low.tex[1],now,$('history').checked):low.tex[0];
       paint=()=>PulseGPU.draw(gl,present,null,{displaySize:[canvas.width,canvas.height],offset,split:sr&&$('compare').checked?Number($('split').value)/100:-1}, {image,raw:low.tex[0]});
       paint();
+      if(intervals.length){
+        eligible.push(sr?.historyEligible?1:0);
+        if(eligible.length>120)eligible.shift();
+      }
+      if(summary && sent!==summary.at){
+        if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('Ошибка WebGL. Смените режим или уменьшите разрешение.');
+        sent=summary.at;
+        summary.reused=eligible.reduce((a,b)=>a+b,0);
+        const sample={v:1,mode,height:canvas.height,at:Date.now(),fps:summary.fps,p95:summary.p95_ms,
+          frames:intervals.length,reused:summary.reused,rays:summary.rays,soft:summary.softLight};
+        if(parent!==window)parent.postMessage({type:'pulse-sample',sample},location.protocol==='file:'||location.origin==='null'?'*':location.origin);
+        $('actual').textContent=(sr?'Pulse ×2':mode==='native'?'Нативный':'Линейный')+' · '+(sample.soft?'мягкие тени':sample.rays?'жёсткие тени':'без лучей')+(sr?' · история доступна '+sample.reused+'/'+sample.frames:'');
+      }
       raf=requestAnimationFrame(frame);
     }catch(e){fail(e)}
   }
@@ -121,7 +134,7 @@ void main(){
     try{await navigator.clipboard.writeText(data);note.textContent='Отчёт скопирован.'}
     catch{note.textContent=data;note.style.overflowWrap='anywhere'}
   };
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();low=sr=scene=present=null});
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();paint=null;note.textContent='Графический контекст потерян. Ожидание восстановления…';low=sr=scene=present=null});
   canvas.addEventListener('webglcontextrestored',init);
   document.addEventListener('visibilitychange',resume);
   window.addEventListener('pagehide',stop);
