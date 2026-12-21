@@ -296,107 +296,103 @@ controls = replaceOnce(controls,
       event.target.value = latestProfileState?.gamingMode || 'ai_adaptive';
       if ($('pulseGamingModeStatus')) $('pulseGamingModeStatus').textContent = error.message || 'Не удалось сохранить игровой режим.';
     }
-  });`,
-  'gaming mode selector handler');
+  });
+  function installPulseHephaestusPanel() {
+    if (window.__pulseHephaestusBound) return;
+    const panel = document.getElementById('pulseHephaestusPanel');
+    const metricsRoot = document.getElementById('pulseHephaestusMetrics');
+    const statusRoot = document.getElementById('pulseHephaestusStatus');
+    if (!panel || !metricsRoot || !statusRoot) {
+      document.addEventListener('DOMContentLoaded', installPulseHephaestusPanel, { once: true });
+      return;
+    }
+    window.__pulseHephaestusBound = true;
+    const plugin = native;
+    if (!plugin || typeof plugin.getHephaestusSnapshot !== 'function') {
+      statusRoot.textContent = 'Нативный модуль Hephaestus пока недоступен в этом окружении.';
+      return;
+    }
+    const labels = {
+      'battery.level_pct': 'Заряд батареи',
+      'battery.temperature_c': 'Температура батареи',
+      'thermal.status': 'Термостатус Android',
+      'thermal.headroom_10s': 'Тепловой бюджет (прогноз)',
+      'memory.available_mb': 'Свободная системная RAM',
+      'memory.low_state': 'Состояние памяти',
+      'display.refresh_rate_hz': 'Частота дисплея',
+      'runtime.available_processors': 'Процессоры доступны runtime'
+    };
+    const thermalNames = ['Норма', 'Низкая нагрузка', 'Умеренная нагрузка', 'Высокая нагрузка', 'Критическая', 'Аварийная', 'Отключение'];
+    let timer = null;
+    let busy = false;
+    function formatMetric(metric) {
+      if (!metric || metric.status === 'UNAVAILABLE' || metric.value == null) return 'Нет данных';
+      const value = Number(metric.value);
+      if (!Number.isFinite(value)) return 'Некорректное значение';
+      switch (metric.id) {
+        case 'battery.level_pct': return Math.round(value) + '%';
+        case 'battery.temperature_c': return value.toFixed(1) + ' °C';
+        case 'thermal.status': return thermalNames[Math.max(0, Math.min(6, Math.round(value)))] || 'Неизвестно';
+        case 'thermal.headroom_10s': return (value * 100).toFixed(0) + '% термобюджета';
+        case 'memory.available_mb': return value.toFixed(0) + ' MiB';
+        case 'memory.low_state': return value >= 0.5 ? 'Низкая память' : 'Норма';
+        case 'display.refresh_rate_hz': return value.toFixed(0) + ' Hz';
+        case 'runtime.available_processors': return Math.round(value) + ' доступных процессоров';
+        default: return value + (metric.unit ? ' ' + metric.unit : '');
+      }
+    }
+    async function refreshHephaestus() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const snapshot = await plugin.getHephaestusSnapshot();
+        const items = Array.isArray(snapshot && snapshot.metrics) ? snapshot.metrics : [];
+        const byId = new Map(items.map(item => [item.id, item]));
+        metricsRoot.replaceChildren();
+        Object.keys(labels).forEach(id => {
+          const metric = byId.get(id);
+          const row = document.createElement('div');
+          row.style.cssText = 'padding:9px;border-radius:10px;background:rgba(255,255,255,.045);min-width:0';
+          const label = document.createElement('div');
+          label.style.cssText = 'font-size:11px;opacity:.72;margin-bottom:4px';
+          label.textContent = labels[id];
+          const value = document.createElement('div');
+          value.style.cssText = 'font-size:14px;font-weight:600;overflow-wrap:anywhere';
+          value.textContent = formatMetric(metric);
+          row.append(label, value);
+          metricsRoot.appendChild(row);
+        });
+        statusRoot.textContent = 'Реальные: ' + Number(snapshot.realCount || 0)
+          + ' · Оценочные: ' + Number(snapshot.estimatedCount || 0)
+          + ' · Недоступные: ' + Number(snapshot.unavailableCount || 0)
+          + '. GPU/CPU-загрузка и FPS сторонней игры не измеряются без поддерживаемой интеграции.';
+      } catch (error) {
+        statusRoot.textContent = 'Ошибка получения телеметрии: ' + (error && error.message ? error.message : 'неизвестная ошибка');
+      } finally {
+        busy = false;
+      }
+    }
+    function startHephaestus() {
+      if (timer !== null) return;
+      refreshHephaestus();
+      timer = setInterval(refreshHephaestus, 5000);
+    }
+    function stopHephaestus() {
+      if (timer === null) return;
+      clearInterval(timer);
+      timer = null;
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) stopHephaestus();
+      else startHephaestus();
+    });
+    if (!document.hidden) startHephaestus();
+  }
+  installPulseHephaestusPanel();
 controls = replaceOnce(controls,
   "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub'].forEach(id => { if ($(id)) $(id).disabled = true; });",
   "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub', 'pulseGamingMode'].forEach(id => { if ($(id)) $(id).disabled = true; });",
   'disable gaming mode outside native android');
-controls += `
-(function installPulseHephaestusPanel() {
-  const panel = document.getElementById('pulseHephaestusPanel');
-  const metricsRoot = document.getElementById('pulseHephaestusMetrics');
-  const statusRoot = document.getElementById('pulseHephaestusStatus');
-  if (!panel || !metricsRoot || !statusRoot) return;
-
-  const plugin = native;
-  if (!plugin || typeof plugin.getHephaestusSnapshot !== 'function') {
-    statusRoot.textContent = 'Нативный модуль Hephaestus пока недоступен в этом окружении.';
-    return;
-  }
-
-  const labels = {
-    'battery.level_pct': 'Заряд батареи',
-    'battery.temperature_c': 'Температура батареи',
-    'thermal.status': 'Термостатус Android',
-    'thermal.headroom_10s': 'Тепловой бюджет (прогноз)',
-    'memory.available_mb': 'Свободная системная RAM',
-    'memory.low_state': 'Состояние памяти',
-    'display.refresh_rate_hz': 'Частота дисплея',
-    'runtime.available_processors': 'Процессоры доступны runtime'
-  };
-  const thermalNames = ['Норма', 'Низкая нагрузка', 'Умеренная нагрузка', 'Высокая нагрузка', 'Критическая', 'Аварийная', 'Отключение'];
-  let timer = null;
-  let busy = false;
-
-  function formatMetric(metric) {
-    if (!metric || metric.status === 'UNAVAILABLE' || metric.value == null) return 'Нет данных';
-    const value = Number(metric.value);
-    if (!Number.isFinite(value)) return 'Некорректное значение';
-    switch (metric.id) {
-      case 'battery.level_pct': return Math.round(value) + '%';
-      case 'battery.temperature_c': return value.toFixed(1) + ' °C';
-      case 'thermal.status': return thermalNames[Math.max(0, Math.min(6, Math.round(value)))] || 'Неизвестно';
-      case 'thermal.headroom_10s': return (value * 100).toFixed(0) + '% термобюджета';
-      case 'memory.available_mb': return value.toFixed(0) + ' MiB';
-      case 'memory.low_state': return value >= 0.5 ? 'Низкая память' : 'Норма';
-      case 'display.refresh_rate_hz': return value.toFixed(0) + ' Hz';
-      case 'runtime.available_processors': return Math.round(value) + ' доступных процессоров';
-      default: return value + (metric.unit ? ' ' + metric.unit : '');
-    }
-  }
-
-  async function refresh() {
-    if (busy || document.hidden) return;
-    busy = true;
-    try {
-      const snapshot = await plugin.getHephaestusSnapshot();
-      const items = Array.isArray(snapshot && snapshot.metrics) ? snapshot.metrics : [];
-      const byId = new Map(items.map(item => [item.id, item]));
-      metricsRoot.replaceChildren();
-      Object.keys(labels).forEach(id => {
-        const metric = byId.get(id);
-        const row = document.createElement('div');
-        row.style.cssText = 'padding:9px;border-radius:10px;background:rgba(255,255,255,.045);min-width:0';
-        const label = document.createElement('div');
-        label.style.cssText = 'font-size:11px;opacity:.72;margin-bottom:4px';
-        label.textContent = labels[id];
-        const value = document.createElement('div');
-        value.style.cssText = 'font-size:14px;font-weight:600;overflow-wrap:anywhere';
-        value.textContent = formatMetric(metric);
-        row.append(label, value);
-        metricsRoot.appendChild(row);
-      });
-      const real = Number(snapshot.realCount || 0);
-      const estimated = Number(snapshot.estimatedCount || 0);
-      const unavailable = Number(snapshot.unavailableCount || 0);
-      statusRoot.textContent = 'Реальные: ' + real + ' · Оценочные: ' + estimated
-        + ' · Недоступные: ' + unavailable
-        + '. GPU/CPU-загрузка и FPS сторонней игры не измеряются без поддерживаемой интеграции.';
-    } catch (error) {
-      statusRoot.textContent = 'Ошибка получения телеметрии: ' + (error && error.message ? error.message : 'неизвестная ошибка');
-    } finally {
-      busy = false;
-    }
-  }
-
-  function start() {
-    if (timer !== null) return;
-    refresh();
-    timer = setInterval(refresh, 5000);
-  }
-  function stop() {
-    if (timer === null) return;
-    clearInterval(timer);
-    timer = null;
-  }
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) stop();
-    else start();
-  });
-  if (!document.hidden) start();
-})();
-`;
 await write('www/js/native-controls.js', controls);
 
 let html = await read('www/index.html');
