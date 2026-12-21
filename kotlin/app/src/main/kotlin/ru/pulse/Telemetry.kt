@@ -9,7 +9,13 @@ import java.util.Locale
 
 fun Context.usageGranted():Boolean {
     val ops=getSystemService(AppOpsManager::class.java)?:return false
-    return runCatching {ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,Process.myUid(),packageName)==AppOpsManager.MODE_ALLOWED}.getOrDefault(false)
+    return runCatching {
+        val op=AppOpsManager.OPSTR_GET_USAGE_STATS
+        @Suppress("DEPRECATION")
+        val state=if(Build.VERSION.SDK_INT>=29)ops.unsafeCheckOpNoThrow(op,Process.myUid(),packageName)
+            else ops.checkOpNoThrow(op,Process.myUid(),packageName)
+        state==AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
 }
 fun Context.labelFor(pkg:String)=runCatching{packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg,0)).toString()}.getOrDefault(pkg)
 fun Context.selectProfile(pkg:String):Profile {
@@ -27,6 +33,8 @@ fun Context.selectProfile(pkg:String):Profile {
 class Foreground(private val context:Context){
     private var since=0L
     private var current=""
+    // API 29 renamed the two events, retaining the integer codes used since API 21.
+    @android.annotation.SuppressLint("InlinedApi")
     fun read():String{
         if(!context.prefs.getBoolean("auto",false)||!context.usageGranted()){
             current="";since=0L;return ""
@@ -38,8 +46,8 @@ class Foreground(private val context:Context){
         while(events.hasNextEvent()){
             events.getNextEvent(e)
             when(e.eventType){
-                UsageEvents.Event.MOVE_TO_FOREGROUND -> current=e.packageName.orEmpty()
-                UsageEvents.Event.MOVE_TO_BACKGROUND -> if(current==e.packageName)current=""
+                UsageEvents.Event.ACTIVITY_RESUMED -> current=e.packageName.orEmpty()
+                UsageEvents.Event.ACTIVITY_PAUSED -> if(current==e.packageName)current=""
             }
         }
         since=now-1000

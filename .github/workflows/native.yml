@@ -49,13 +49,18 @@ jobs:
   smoke:
     needs: package
     if: always() && !cancelled() && needs.package.outputs.ready == 'yes'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           sparse-checkout: kotlin
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
       - uses: actions/download-artifact@v4
         with:
           name: Pulse-Kotlin
@@ -68,12 +73,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           sdkmanager "system-images;android-35;google_apis;x86_64" "emulator" >/dev/null
-          echo no | avdmanager create avd -n pulse -k "system-images;android-35;google_apis;x86_64" -d pixel_4
-          "$ANDROID_HOME/emulator/emulator" -avd pulse -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/emu.log 2>&1 &
+          avdmanager create avd -n pulse -k "system-images;android-35;google_apis;x86_64" -d pixel_4 <<< no
+          "$ANDROID_HOME/emulator/emulator" -avd pulse -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > /tmp/emu.log 2>&1 &
           for i in {1..100}; do
             if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then break; fi
             sleep 2
           done
+          adb shell getprop sys.boot_completed
           adb shell wm size 720x1560
           adb shell wm density 320
           adb shell input keyevent 82

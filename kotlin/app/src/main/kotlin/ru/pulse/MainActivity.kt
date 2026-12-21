@@ -70,7 +70,7 @@ class MainActivity:Page(),SensorEventListener {
             v.setTextColor(if(i==tab)ember else muted)
             v.background=if(i==tab)round(0xff392a26.toInt(),14) else null
         }
-        body.label("P U L S E     /     N O V A                                      2.0   α",12,ember,true,0)
+        body.label("P U L S E     /     N O V A      ·      2.0   α",12,ember,true,0)
         body.label(if(tab==0)"Твой Pulse" else sections[tab],32,Color.WHITE,true,8)
         when(tab){0->overview();1->modes();2->studio();3->hud();4->system()}
         body.label("PULSE    /    KOTLIN     •     Локальные данные",12,muted,gap=24)
@@ -294,7 +294,7 @@ class MainActivity:Page(),SensorEventListener {
             label("${Build.MANUFACTURER}  ·  ${Build.MODEL}",20,Color.WHITE,true)
             val soc=if(Build.VERSION.SDK_INT>=31)Build.SOC_MODEL else Build.HARDWARE
             val d=resources.displayMetrics
-            val hz=windowManager.defaultDisplay.refreshRate
+            val hz=root.display?.refreshRate?:0f
             val gl=getSystemService(ActivityManager::class.java)?.deviceConfigurationInfo?.glEsVersion
             label("Android ${Build.VERSION.RELEASE}   ·   API ${Build.VERSION.SDK_INT}\n$soc   ·   ${Runtime.getRuntime().availableProcessors()} ядер\n${Build.SUPPORTED_ABIS.joinToString()}\nОбласть окна ${d.widthPixels}×${d.heightPixels}   ·   ${hz.toInt()} Гц\nOpenGL ES $gl",15,muted)
             label("Доступ к статистике  ·  "+if(usageGranted())"есть" else "нет",14,mint)

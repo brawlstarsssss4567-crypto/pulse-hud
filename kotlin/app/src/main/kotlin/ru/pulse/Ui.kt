@@ -77,7 +77,8 @@ open class Page:Activity(){
     override fun onCreate(state:android.os.Bundle?){
         super.onCreate(state)
         root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(ink)}
-        if(android.os.Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false)
+        @Suppress("DEPRECATION")
+        if(android.os.Build.VERSION.SDK_INT in 30..34)window.setDecorFitsSystemWindows(false)
         root.setOnApplyWindowInsetsListener{v,i->
             if(android.os.Build.VERSION.SDK_INT>=30){
                 val b=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
