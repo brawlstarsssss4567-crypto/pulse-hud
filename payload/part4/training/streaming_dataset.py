@@ -66,6 +66,27 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
         total_original_source_groups = int(connection.execute(
             "SELECT COUNT(DISTINCT source_id) FROM images"
         ).fetchone()[0])
+        # Re-check split isolation from the indexed image rows themselves. The
+        # source registry is a build-time guard; this audit must also catch later
+        # corruption or manual edits to the image table. These grouped queries
+        # stream through the source/pixel indexes and do not load IDs into Python.
+        exact_content_overlap = connection.execute(
+            """SELECT 1 FROM images
+               GROUP BY pixel_sha256
+               HAVING MIN(split) <> MAX(split)
+               LIMIT 1"""
+        ).fetchone() is not None
+        source_group_overlap = connection.execute(
+            """SELECT 1 FROM images
+               GROUP BY source_id
+               HAVING MIN(split) <> MAX(split)
+               LIMIT 1"""
+        ).fetchone() is not None
+        if exact_content_overlap:
+            raise RuntimeError("Streaming index contains exact pixel content across splits.")
+        if source_group_overlap:
+            raise RuntimeError("Streaming index contains source-group overlap across splits.")
+
         fingerprints = {}
         for split in ("train", "val", "test"):
             value = meta.get(f"{split}_content_sha256")
@@ -81,8 +102,8 @@ def audit_streaming_index(index_path: Path) -> dict[str, object]:
         "validation_content_sha256": fingerprints["val"],
         "test_content_sha256": fingerprints["test"],
         "dataset_provenance": "SQLite streaming index; per-image source, rights and decoded-pixel SHA-256 audited.",
-        "exact_content_overlap": 0,
-        "source_group_overlap": 0,
+        "exact_content_overlap": int(exact_content_overlap),
+        "source_group_overlap": int(source_group_overlap),
         "source_group_validation": "source IDs are enforced as split-exclusive during index creation",
         "streaming_index_schema": SCHEMA_VERSION,
         "index_fingerprint": meta.get("index_fingerprint", ""),
