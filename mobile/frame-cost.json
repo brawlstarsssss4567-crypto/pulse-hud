@@ -1,0 +1,19 @@
+{
+  "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+  "output": [
+    640,
+    360
+  ],
+  "warmup": 10,
+  "frames": 90,
+  "median_ms": {
+    "native_no_rays": 1.721448,
+    "max_fps": 0.816737,
+    "native_soft_rays": 1.9027615
+  },
+  "p95_ms": {
+    "native_no_rays": 4.058284,
+    "max_fps": 2.379967,
+    "native_soft_rays": 4.223874
+  }
+}
