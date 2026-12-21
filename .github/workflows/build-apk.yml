@@ -529,6 +529,12 @@ jobs:
             unzip -p "$APK" "assets/public/hephaestus/$(basename "$f")" | cmp "$f" -
           done
           unzip -p "$APK" assets/public/js/graphics/pulse-graphics-lab.js > /tmp/graphics-entry.js
+          for f in forge.css forge.js sun.js; do
+            unzip -p "$APK" "assets/public/$f" | cmp "forge/$f" -
+          done
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+          "$AAPT" dump badging "$APK" > /tmp/forge-package.txt
+          grep -F "package: name='ru.pulse.hud.hephaestus'" /tmp/forge-package.txt
           grep -q pulse-mobile-demo /tmp/graphics-entry.js
           unzip -t "$APK" >/dev/null
 
@@ -634,7 +640,7 @@ jobs:
       - name: Upload internal Android test APK
         uses: actions/upload-artifact@v4
         with:
-          name: PULSE-Black-Hole-5-part-internal-debug-${{ github.run_number }}
+          name: Pulse-Hephaestus-debug-${{ github.run_number }}
           path: pulsehud_work/dist/PULSE-HUD-debug.apk
           if-no-files-found: error
           retention-days: 7

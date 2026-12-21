@@ -100,3 +100,32 @@ body:has(#stage[open],.pai-open,.pulse-open,.permission-modal:not([hidden])){ove
 @media(min-width:650px){.forge .metrics-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.orbit{right:-2%}.forge .hero-copy{padding:40px}.forge .astra-profile-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:599px){.forge :is(.device-grid,.content-grid,.overlay-layout,.astra-automation-grid,.tuning-grid,.chart-grid-large){display:block}.forge .panel-heading>*{min-width:0}.forge .permission-modal{z-index:5000}.forge .astra-active-mark{display:none}.forge .permission-entry{grid-template-columns:1fr}.forge .pai-head{flex-wrap:wrap}.forge .theme-options{grid-template-columns:repeat(2,minmax(0,1fr))}.forge :is(.control-row,.panel,.astra-profile-card){overflow-wrap:anywhere}.forge .app-shell{padding-inline:13px}}
 @media(max-width:350px){.forge .app-shell{padding-inline:10px}.forge .panel{padding:13px!important}.glass{right:-7%}.forge .astra-profile-grid{grid-template-columns:1fr}}
+body.forge{height:100vh;height:100dvh;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+body.forge .app-shell{grid-row:1;min-height:0;height:100%;overflow:auto;overscroll-behavior:contain;padding-bottom:25px;scroll-padding-bottom:16px;scrollbar-width:none}
+body.forge #dock{grid-row:2;position:relative;inset:auto;width:100%;align-self:end;margin:0 auto}
+.forge .metric-card .metric-top span:first-child{color:#ded9de;letter-spacing:0;font:550 13px var(--sans)}
+.forge .access-status-grid .device-info-row :is(strong,span){font:500 12px/1.35 var(--sans);text-align:left;color:#dedade}
+.forge .access-status-grid .device-info-row strong{color:var(--accent)}
+.forge .page-heading{margin-top:0}
+.forge .studio-art{height:122px}
+.forge .stage-copy{padding-top:27px}
+.forge .glass{width:93px;height:93px}
+.forge .second{width:49px;height:49px}
+.forge .controls .switch-row{padding:10px 0}
+.forge .controls .switch-row:first-child{padding-top:0}
+.forge .quality{margin:8px 0}
+.forge .controls .fine-print{margin-bottom:0}
+.forge #sensorList{font-size:13px;color:var(--muted)}
+.forge .metric-card .metric-value-row{align-items:baseline}
+.forge .device-info-row[hidden],.forge #pulseHephaestusPanel[hidden]{display:none!important}
+.forge .page-heading .eyebrow{letter-spacing:.08em}
+.forge #pulseHephaestusTitle{color:var(--accent);font-size:12px}
+.forge #profileFeedback:empty{display:none}
+.forge #page-device .page-heading .subheading,.forge #page-overlay .page-heading .subheading{display:none}
+.forge .access-management .fine-print{margin:5px 0}
+.forge .theme-choice .pulse-swatch{background:#ff9358}
+.forge .panel .device-info-row:has(>strong:only-child){grid-template-columns:1fr}
+.forge button#pulseAiLabTrain:disabled{display:none}
+.forge #pulseWhatsNewRoot{display:contents}
+.forge .permission-modal[hidden]{display:none}
+.forge .app-shell{min-width:0}

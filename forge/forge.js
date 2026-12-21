@@ -86,7 +86,7 @@
  id('page-'+k).querySelector('.page-heading').insertAdjacentHTML('afterend','<button class="permissionLink" data-go="access">Управление доступами '+icon('arrow')+'</button>');
  }
  $('#page-overlay .page-heading').insertAdjacentHTML('afterend','<p class="hudhint">Системный HUD скрыт внутри Pulse. После запуска сверните приложение, чтобы увидеть его поверх других окон.</p>');
- const move=id('pulseHephaestusPanel');if(move)$('#page-device .device-grid').prepend(move);
+ const move=id('pulseHephaestusPanel');if(move)id('platformInfo').closest('section').after(move);
  $('#page-modes .astra-active-panel').after($('.astra-profiles-panel'));
  $('#page-overlay .overlay-layout').prepend($('.control-panel'));
  for(const k of ['charts','tuning'])id('page-'+k).insertAdjacentHTML('afterbegin','<button class="back" data-go="overview">'+icon('back')+' Обзор</button>');

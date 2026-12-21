@@ -42,13 +42,13 @@ const server=http.createServer((req,res)=>{
  if(width===360){
  await p.click('#launch');
  await wait(1400);
- const frame=p.frames().find(f=>f.url().includes('hephaestus/index'));
+ const frame=await p.waitForFrame(f=>f.url().includes('hephaestus/index'),{timeout:8000});
  console.log(await frame.evaluate(()=>[document.querySelector('#note').textContent,document.querySelector('#size').textContent]));
  await frame.click('label:has(#compare)');
  await wait(600);await p.screenshot({path:'compare.png'});
  await frame.click('#exit');await p.waitForSelector('#stage',{hidden:true});
  await p.click('#pulseAiLabOpen');await capture('ai');await p.click('.pai-close');
- await p.click('.topbar [data-go="tuning"]');await capture('settings');
+ await p.evaluate(()=>document.querySelector('.app-shell').scrollTop=0);await p.click('.topbar [data-go="tuning"]');await capture('settings');
  await p.click('.topbar [data-go="news"]');await capture('news');
  }
  await p.close();

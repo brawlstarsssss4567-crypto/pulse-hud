@@ -78,7 +78,7 @@ patch(web+'js/native-controls.js',[/BLACK HOLE MAX/g,'HEPHAESTUS MAX'],
  [/    if \(document.hidden && sensorStreaming\).*\n    else /,'    if (!document.hidden) '],
  ['    addNativeUi(); bindPermissionUi(); bindProfileUi();\n    refreshPermissionState(); refreshProfileState(); refreshNativeData();','    if (document.hidden) return;\n    addNativeUi(); bindPermissionUi(); bindProfileUi();\n    refreshPermissionState(); refreshProfileState(); refreshNativeData();']);
 patch(web+'js/app.js',
- ["if (tab === 'charts') drawAllCharts();",`window.scrollTo({top:0,behavior:'instant'});
+ ["if (tab === 'charts') drawAllCharts();",`document.querySelector(".app-shell").scrollTo({top:0,behavior:'instant'});
   window.dispatchEvent(new CustomEvent('pulse-page',{detail:tab}));
   if (tab === 'charts') drawAllCharts();`],
  ['if (sensorSnapshot) renderSensors(sensorSnapshot);',`if (sensorSnapshot && !document.hidden && $('page-device').classList.contains('active')) renderSensors(sensorSnapshot);
@@ -126,3 +126,11 @@ patch(web+'js/onboarding/pulse-whats-new.js',
   ];`],
  [/if\(!seen\)window.setTimeout\(open,650\);/,'trigger.dataset.fresh=String(!seen);']);
 
+cpSync('forge/android.mjs',root+'scripts/forge-android.mjs');
+const hook=root+'scripts/install-native.mjs';
+write(hook,read(hook,'utf8')+"\nawait import('./forge-android.mjs');\n");
+patch(web+'index.html',['PULSE INTELLIGENCE · ASTRA 3.2','HEPHAESTUS / ASTRA']);
+patch(web+'js/onboarding/pulse-whats-new.js',[/BLACK HOLE/g,'HEPHAESTUS']);
+patch(web+'js/app.js',["'CHARGING' : 'DISCHARGE'","'Заряжается' : 'От батареи'"]);
+patch(web+'js/native-controls.js',["const metric = byId.get(id);","const metric = byId.get(id);\n          if (!metric || metric.status === 'UNAVAILABLE' || metric.value == null) return;"],
+ ["statusRoot.textContent = 'Реальные: '","panel.hidden = !metricsRoot.childElementCount;\n        statusRoot.textContent = 'Реальные: '"]);
