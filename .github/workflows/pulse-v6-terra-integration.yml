@@ -7,10 +7,13 @@ on:
     paths:
       - ".github/workflows/pulse-v6-terra-integration.yml"
       - "payload/part4/v6/pulse_v6_terra.py"
+      - "payload/part4/v6/pulse_v6_terra_runtime.py"
+      - "payload/part4/v6/pulse_v6_runtime.py"
       - "payload/part4/v6/terra-manifest.json"
       - "payload/part4/v6/compose_pulse_v6_terra.py"
       - "payload/part4/v6/export_pulse_v6_tracks.py"
       - "payload/part4/v6/test_pulse_v6_terra.py"
+      - "payload/part4/v6/test_pulse_v6_terra_runtime.py"
   workflow_dispatch:
     inputs:
       spatial_run_id:
@@ -92,6 +95,8 @@ jobs:
           set -euo pipefail
           python -m py_compile \
             payload/part4/v6/pulse_v6_terra.py \
+            payload/part4/v6/pulse_v6_terra_runtime.py \
+            payload/part4/v6/pulse_v6_runtime.py \
             payload/part4/v6/compose_pulse_v6_terra.py \
             payload/part4/v6/pulse_v6_spatial_model.py \
             payload/part4/v6/pulse_v6_temporal_model.py \
@@ -110,6 +115,7 @@ jobs:
           set -euo pipefail
           python -m unittest \
             payload/part4/v6/test_pulse_v6_terra.py \
+            payload/part4/v6/test_pulse_v6_terra_runtime.py \
             payload/part4/v6/test_export_pulse_v6_tracks.py \
             payload/part4/v6/test_pulse_v6_reference_renderer_3d.py \
             -v
