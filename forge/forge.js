@@ -28,6 +28,7 @@
  const hero='<div class="eclipse"><div class="orbit"><canvas aria-hidden="true"></canvas></div><div class="ember"></div><div class="hero-copy"><small>ПУЛЬС СИСТЕМЫ</small><h1>Hephaestus</h1><div id="session"></div><button class="ignite" data-go="studio">Открыть студию '+icon('arrow')+'</button></div></div>';
  overview.insertAdjacentHTML('afterbegin',hero+'<div class="section-title"><h2>Мониторинг</h2>'+btn('charts','Графики')+'</div>');
  paintCorona($('.orbit canvas'));
+ if($('.pwn-art')){const copy=document.createElement('canvas');copy.width=900;copy.height=720;copy.getContext('2d').drawImage($('.orbit canvas'),0,0);$('.pwn-art').append(copy)}
  id('session').append($('.session-pill'));
  const tiles=['WebView','Кадр','Заряд','Свободно'];
  metrics.querySelectorAll('.metric-card').forEach((el,i)=>{

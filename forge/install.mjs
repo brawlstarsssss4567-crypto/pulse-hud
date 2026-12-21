@@ -134,3 +134,30 @@ patch(web+'js/onboarding/pulse-whats-new.js',[/BLACK HOLE/g,'HEPHAESTUS']);
 patch(web+'js/app.js',["'CHARGING' : 'DISCHARGE'","'Заряжается' : 'От батареи'"]);
 patch(web+'js/native-controls.js',["const metric = byId.get(id);","const metric = byId.get(id);\n          if (!metric || metric.status === 'UNAVAILABLE' || metric.value == null) return;"],
  ["statusRoot.textContent = 'Реальные: '","panel.hidden = !metricsRoot.childElementCount;\n        statusRoot.textContent = 'Реальные: '"]);
+patch(web+'js/ai/pulse-ai-lab.js',
+ ['rows.forEach(([label, value]) => node.appendChild(row(label, value)));',`const known = rows.filter(([,v])=>v && v!=='Недоступно' && v!=='Не подтверждено');
+    if (!known.length) return document.createDocumentFragment();
+    known.forEach(([label, value]) => node.appendChild(row(label, value)));`],
+ ["card('Вычислительная платформа', [",`card('Встроено в Студию', [
+        ['Pulse ×2', 'Mobile SR · WebGL 2'],
+        ['Сеть смешивания', '8 → 12 → 3'],
+        ['Обучение', '22 эпохи'],
+        ['Тест 320×180 → 640×360', '31,06 дБ · 96 кадров'],
+        ['Pulse RTX', 'Лучи и мягкие тени'],
+        ['Полутени', '100 000 примеров']
+      ]),
+      card('Вычислительная платформа', [`],
+ [/'Обучение на устройстве', \[[\s\S]*?\n      \]/,`'Исследования V6 Terra', [
+        ['Temporal', '35,34 дБ · 272 пары'],
+        ['Neural RTX', '41,08 дБ · 16 примеров'],
+        ['Веса Terra', 'Отдельный архив']
+      ]`],
+ ['Runtime может быть подключён, но одобренного подписанного PULSE x2 пакета нет. Обучение на телефоне ещё не реализовано; прогресс не имитируется.','Подписанный пакет ONNX не найден. Встроенные веса Студии уже в приложении.'],
+ ["m.state || 'NOT_LOADED'", "m.state === 'NOT_LOADED' || !m.state ? 'Не загружена' : m.state"],
+ ["'Inference provider', m.provider || 'Не выбран'", "'Исполнитель', m.provider && m.provider !== 'none' ? m.provider : 'Не выбран'"],
+ ["'PULSE x2 · модель'","'Внешняя модель ONNX'"],
+ ["'CPU cores'","'Ядра CPU'"],
+ ["'PULSE AI Training Lab'","'Pulse AI Lab'"],
+ ['if (training) training.disabled = true;',`if (training) training.disabled = true;
+    if (load) load.hidden = !packageReady || m.loaded === true;
+    if (unload) unload.hidden = m.loaded !== true;`]);

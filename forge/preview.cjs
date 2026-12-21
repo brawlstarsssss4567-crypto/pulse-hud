@@ -53,6 +53,16 @@ const server=http.createServer((req,res)=>{
  }
  await p.close();
  }
+ const offline=await browser.newPage();
+ offline.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
+ await offline.goto(require('node:url').pathToFileURL(path.resolve('../Hephaestus-Preview.html')).href);
+ await offline.waitForSelector('#dock',{timeout:6000});
+ await offline.click('#dock [data-go=studio]');
+ await offline.waitForSelector('#launch',{visible:true,timeout:6000});
+ await offline.click('#launch');
+ const demo=await offline.waitForFrame(f=>f.url()==='about:srcdoc',{timeout:8000});
+ await demo.waitForFunction(()=>document.querySelector('#size')?.textContent.includes('640'),{timeout:8000});
+ await demo.click('#exit');await offline.waitForSelector('#stage',{hidden:true,timeout:8000});
  assert.deepEqual(errors,[]);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());

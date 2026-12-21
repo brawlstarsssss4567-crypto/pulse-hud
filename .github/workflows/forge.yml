@@ -194,6 +194,7 @@ jobs:
         if: hashFiles('forge/install.mjs') != ''
         run: |
           node forge/install.mjs
+          python forge/offline.py
           cd forge
           npm install --ignore-scripts --no-save --no-audit puppeteer-core@24.12.1
           node preview.cjs

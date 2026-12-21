@@ -129,3 +129,28 @@ body.forge #dock{grid-row:2;position:relative;inset:auto;width:100%;align-self:e
 .forge #pulseWhatsNewRoot{display:contents}
 .forge .permission-modal[hidden]{display:none}
 .forge .app-shell{min-width:0}
+.forge .pai-action[hidden]{display:none!important}
+.forge .pai-title{font-size:22px}
+.forge .pai-sub{font-size:13px}
+.forge .pai-head{display:grid;grid-template-columns:1fr auto;align-items:start;gap:8px}
+.forge .pai-head>div{min-width:0}
+.forge .pai-card h3{font-size:15px;margin-bottom:8px}
+.forge .pwn-next,.forge .pwn-progress i{background:var(--accent);border:0}
+.forge .pwn-head{background:#1b191e}
+.forge .pwn-kicker,.forge .pwn-brand i{color:var(--accent)}
+.forge .pwn-hole,.forge .pwn-ring,.forge .pwn-nebula,.forge .pwn-art-label{display:none}
+.forge .pwn-art{background:linear-gradient(110deg,#261510,#110d11)}
+.forge .pwn-art canvas{position:absolute;top:50%;left:50%;width:92%;transform:translate(-50%,-50%);pointer-events:none}
+.forge .pwn-dialog{border-radius:24px;padding:0}
+.forge .pwn-foot button{min-height:44px}
+@media(max-height:820px) and (max-width:500px){
+.forge .studio-art{height:94px;margin-bottom:10px}
+.forge .stage-copy{padding:10px 15px}
+.forge .glass{width:75px;height:75px}
+.forge .second{width:35px;height:35px}
+.forge #page-studio .page-heading{margin:0 0 12px}
+.forge #page-studio .eyebrow{display:none}
+.forge .controls .switch-row{padding-block:8px}
+.forge .controls .switch-row:first-child{padding-top:0}
+.forge .controls .switch-row small{font-size:12px}
+}
