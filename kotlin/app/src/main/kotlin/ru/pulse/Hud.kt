@@ -105,6 +105,8 @@ class Hud:Service(){
         runCatching{wm.updateViewLayout(box,params)}.onFailure{stopSelf()}
     }
     private var generation=0
+    private var hints:Hints?=null
+    private var hot=false
     private fun refresh(){
         val seq=++generation
         main.removeCallbacksAndMessages(null)
@@ -126,23 +128,33 @@ class Hud:Service(){
         work.post{
             val pkg=runCatching{foreground.read()}.getOrDefault("")
             val p=selectProfile(pkg)
+            if(Build.VERSION.SDK_INT>=31){
+                if(hints==null)hints=Hints(this)
+                hints?.begin(p,hot)
+            }
+            val start=System.nanoTime()
             val name=if(pkg.isEmpty())"" else labelFor(pkg)
             val data=if(show)runCatching{reading()}.getOrNull() else null
-            main.post{
-                if(stopped || seq!=generation)return@post
+            if(Build.VERSION.SDK_INT>=31)hints?.end(start)
+            hot=data!=null && (data.thermal=="Сильный нагрев" || data.thermal=="Умеренный")
+            val delay=if(hot)maxOf(10000L,mode.interval(p)) else mode.interval(p)
+            main.post ui@{
+                if(stopped || seq!=generation)return@ui
                 active=p.title
                 if(pkg.isNotEmpty() && pkg!=packageName && pkg!="com.android.systemui" && prefs.getBoolean("auto",false))
                     prefs.edit().putString("lastPkg",pkg).apply()
                 title.text=if(folded)"⠿  PULSE" else "⠿  ${p.title}"
                 info.text=(if(name.isBlank())"" else "$name\n")+
                     (data?.let{"RAM ${it.used}%   ·   ${it.battery}   ·   ${it.temp}\n${it.thermal}"}?:if(show)"Нет показаний" else "Метрики отключены")
-                main.postDelayed({refresh()},mode.interval(p))
+                main.postDelayed({refresh()},delay)
             }
         }
     }
     override fun onDestroy(){
         stopped=true;running=false;active=""
         main.removeCallbacksAndMessages(null)
+        work.removeCallbacksAndMessages(null)
+        work.post{if(Build.VERSION.SDK_INT>=31)hints?.close()}
         worker.quitSafely()
         if(attached){attached=false;runCatching{wm.removeViewImmediate(box)}}
         stopForeground(STOP_FOREGROUND_REMOVE)

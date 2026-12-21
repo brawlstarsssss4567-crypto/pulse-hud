@@ -4,6 +4,7 @@ import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
 import android.hardware.*
 import android.net.Uri
 import android.os.*
@@ -24,6 +25,7 @@ class MainActivity:Page(),SensorEventListener {
     private val displays=mutableMapOf<Int,TextView>()
     private val updates=mutableListOf<(Reading?)->Unit>()
     private var expanded=false
+    private var bench:Benchmark?=null
     private var offset=0
     private val anchors=listOf("Сверху слева","Сверху справа","Снизу слева","Снизу справа")
     private val clock=object:Runnable{
@@ -53,7 +55,7 @@ class MainActivity:Page(),SensorEventListener {
     }
     override fun onResume(){super.onResume();visible=true;render(offset)}
     override fun onPause(){
-        visible=false;offset=scroll.scrollY
+        visible=false;offset=scroll.scrollY;bench?.cancel()
         sensors.unregisterListener(this);handler.removeCallbacks(clock);super.onPause()
     }
     private fun open(i:Int){tab=i;expanded=false;render(0)}
@@ -61,6 +63,7 @@ class MainActivity:Page(),SensorEventListener {
         if(!visible)return
         handler.removeCallbacks(clock)
         sensors.unregisterListener(this);displays.clear();updates.clear()
+        bench?.cancel();bench=null
         body.removeAllViews()
         nav.forEachIndexed{i,v->
             v.isSelected=i==tab
@@ -184,6 +187,28 @@ class MainActivity:Page(),SensorEventListener {
                 toggle("Тени и отражения",c.rays){prefs.edit().putBoolean("rays",it).apply();render()}
                 if(c.rays)toggle("Мягкие тени",c.soft){prefs.edit().putBoolean("soft",it).apply()}
                 action("Запуск вручную",true){launch(true)}
+            }
+        }
+        body.card{
+            label("Тест Canvas  ·  20 секунд",18,Color.WHITE,true)
+            label("1 800 частиц. Замер частоты отрисовки Android View, отдельно от 3D-сцены.",14,muted)
+            val result=label(prefs.getString("canvas","Нет замера").orEmpty(),15,mint)
+            lateinit var button:Button
+            val view=Benchmark(this@MainActivity){value->
+                prefs.edit().putString("canvas",value).apply()
+                result.text=value
+                button.text="Повторить"
+            }
+            bench=view
+            view.minimumHeight=dp(126)
+            addView(view,LinearLayout.LayoutParams(-1,dp(126)))
+            button=action("Начать тест"){
+                if(view.running){
+                    view.cancel();button.text="Начать тест";result.text="Остановлено"
+                }else{
+                    view.start();button.text="Остановить";result.text="Идёт замер…"
+                    scroll.smoothScrollTo(0,(view.parent as View).top)
+                }
             }
         }
         val list=sessionHistory(prefs)

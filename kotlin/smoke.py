@@ -17,7 +17,7 @@ def find(text,tap=True,tries=3):
         nodes=dump()
         for n in nodes:
             s=n.get('text','')
-            if s.endswith(text) or (text.startswith('p95') and 'p95' in s and 'FPS' in s):
+            if (s.endswith(text.strip()) and (not text.startswith('\n') or s!=text.strip())) or (text.startswith('p95') and 'p95' in s and 'FPS' in s):
                 print('found',s)
                 if tap:
                     x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
@@ -36,5 +36,7 @@ find('p95',False,12)
 shot('scene')
 find('Закрыть')
 find('Сравнить замеры')
+time.sleep(1)
+shell('input','swipe',360,1160,360,360,500)
 find('Сравнение замеров',False)
 shot('history')

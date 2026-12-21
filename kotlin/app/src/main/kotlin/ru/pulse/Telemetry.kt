@@ -62,3 +62,28 @@ fun Context.reading():Reading {
         gb(mem.availMem),gb(mem.totalMem),
         when(status){0->"Норма";1->"Лёгкий нагрев";2->"Умеренный";null->"Нет данных";else->"Сильный нагрев"})
 }
+
+// Called exclusively by the telemetry thread. The session covers only our own work.
+@android.annotation.TargetApi(31)
+class Hints(context:Context) {
+    private val manager=context.getSystemService(PerformanceHintManager::class.java)
+    private var session:PerformanceHintManager.Session?=null
+    private var target=0L
+    fun begin(p:Profile,hot:Boolean){
+        val goal=when{
+            hot->20L
+            p==Profile.GAME || p==Profile.ART->8L
+            p==Profile.ECO->24L
+            else->14L
+        }*1_000_000L
+        runCatching{
+            if(session==null) session=manager?.createHintSession(intArrayOf(Process.myTid()),goal)
+            else if(goal!=target) session?.updateTargetWorkDuration(goal)
+            target=goal
+        }.onFailure{close()}
+    }
+    fun end(start:Long){
+        runCatching{session?.reportActualWorkDuration(maxOf(1L,System.nanoTime()-start))}
+    }
+    fun close(){runCatching{session?.close()};session=null}
+}
