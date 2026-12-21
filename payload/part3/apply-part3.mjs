@@ -228,6 +228,10 @@ plugin = replaceOnce(plugin, '        result.put("activeProfile", active);',
 plugin = replaceOnce(plugin, '    @PluginMethod public void requestUsageAccess(PluginCall call) {',
   `    @PluginMethod public void getHephaestusSnapshot(PluginCall call) {
         try {
+            if (!PulseProfileEngine.hasConsent(getContext(), PulseProfileEngine.KEY_CONSENT_TELEMETRY)) {
+                call.reject("Включите системную телеметрию в разделе Доступы", "CONSENT_REQUIRED");
+                return;
+            }
             call.resolve(PulseAndroidTelemetryRuntime.readSnapshot(getContext()));
         } catch (RuntimeException error) {
             call.reject("Не удалось прочитать телеметрию Hephaestus", "HEPHAESTUS_TELEMETRY_ERROR");
@@ -367,6 +371,7 @@ controls = replaceOnce(controls,
           + ' · Недоступные: ' + Number(snapshot.unavailableCount || 0)
           + '. GPU/CPU-загрузка и FPS сторонней игры не измеряются без поддерживаемой интеграции.';
       } catch (error) {
+        metricsRoot.replaceChildren();
         statusRoot.textContent = 'Ошибка получения телеметрии: ' + (error && error.message ? error.message : 'неизвестная ошибка');
       } finally {
         busy = false;
@@ -388,7 +393,8 @@ controls = replaceOnce(controls,
     });
     if (!document.hidden) startHephaestus();
   }
-  installPulseHephaestusPanel();
+  installPulseHephaestusPanel();`,
+  'gaming mode selector handler and Hephaestus');
 controls = replaceOnce(controls,
   "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub'].forEach(id => { if ($(id)) $(id).disabled = true; });",
   "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub', 'pulseGamingMode'].forEach(id => { if ($(id)) $(id).disabled = true; });",

@@ -1,0 +1,66 @@
+name: Hephaestus Terra temporal adaptation and RTX training
+on:
+  push:
+    branches: [pulse-hephaestus-mobile-sr]
+    paths: ['mobile/adapt.py', '.github/workflows/hephaestus-research.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        track: [temporal, rtx]
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      PYTHONPATH: terra/payload/part4/v6:terra/payload/part4/training
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9839e87b585e9587b002c591e5f315cf8b73eaf4
+          path: terra
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50655055711
+          name: pulse-v6-3d-reference-50655055711
+          github-token: ${{ github.token }}
+          path: data
+      - uses: actions/download-artifact@v4
+        if: matrix.track == 'temporal'
+        with:
+          run-id: 50736253969
+          name: pulse-v6-terra-multitrack-50736253969
+          github-token: ${{ github.token }}
+          path: source
+      - run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install -r terra/payload/part4/training/requirements.txt
+      - name: Adapt Terra and evaluate held-out sequences
+        if: matrix.track == 'temporal'
+        run: |
+          python mobile/adapt.py
+          python terra/payload/part4/v6/evaluate_pulse_v6_temporal.py --data data/temporal --checkpoint result/temporal/best.pt --output result/temporal/independent_test.json --device cpu --patch-size 64 --batch-size 2 --max-samples 272 --spatial-channels 48 --spatial-depth 4 --spatial-heads 4 --spatial-window-size 8 --temporal-channels 48 --temporal-blocks 4
+      - name: Train guided HDR denoising and evaluate held-out renders
+        if: matrix.track == 'rtx'
+        run: |
+          python terra/payload/part4/training/train_pulse_neural_denoiser.py --data data/rtx --output result/rtx --epochs 20 --batch-size 2 --learning-rate 0.0002 --loss-profile psnr --max-train-tiles 512 --max-validation-tiles 128 --device cpu --seed 515
+          python terra/payload/part4/v6/evaluate_pulse_v6_neural_rtx.py --data data/rtx --checkpoint result/rtx/best.pt --output result/rtx/independent_test.json --device cpu --base-channels 24 --batch-size 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hephaestus-research-${{ matrix.track }}-${{ github.run_id }}
+          path: result/
+          retention-days: 14
+          if-no-files-found: warn
