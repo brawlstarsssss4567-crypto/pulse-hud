@@ -115,3 +115,16 @@ Internal verification:
 - Latest completed end-to-end internal Android verification: run **50543608212** — success. It applied Parts 1–5, ran Java/JS/Python/C++ tests, built the Android Debug APK and verified packaged assets/DEX symbols. Run **50545006063** is the next full regression pass with the new RTX workflow tests; it was still running when this status was updated. The APK remains internal and was not released.
 - Post-audit hardening on 2026-12-20: corrected ray-query shadow intensity so unoccluded pixels remain fully lit; added extent/finite-value guards and safe fallback output to the HDR lighting composite; made spatial upscale write a deterministic fallback on extent mismatch; added C++ model-manifest input-tensor memory validation; pinned the owner-trusted PULSE x2 public-key fingerprint in Android; made the independent benchmark use the exact Android tile ABI; fixed CI Python dependency setup; corrected RTX normal-guide transformations during spatial augmentation; rejected near-identical noisy/clean HDR pairs; expanded SPIR-V validation to all 11 Vulkan 1.1 compute shaders plus Vulkan 1.2 Ray Query; protected the manual RTX CPU pilot workflow with an explicit rights-attestation gate; and added a source-disjoint train/validation/independent-test pipeline for Frame Generation.
 - No physical-device inference test, full-scale trained model, validated FrameGen gain, RTX Neural benchmark, game-renderer integration or FPS improvement is claimed.
+
+
+## Core platform foundation — Performance, Analytics and Benchmark (2026-12-21)
+
+The following architecture and machine-readable contracts have been added to the coordinated branch. They define the implementation target; they do not claim that the runtime engines are already implemented.
+
+- `docs/PULSE-PERFORMANCE-ENGINE-FOUNDATION.md`: collector, canonical metric envelope, capability discovery, sampling budgets, session management, baseline engine, explainable policy engine, allow-listed action executor and safety invariants.
+- `docs/PULSE-ANALYTICS-BENCHMARK-FOUNDATION.md`: separate device telemetry, PULSE runtime and renderer measurement domains; startup, overhead, stability and renderer benchmark suites; statistical rules and release criteria.
+- `docs/PULSE-CORE-DEVELOPMENT-REGISTER.md`: central workstream register and coordination rules.
+- `docs/schemas/metric-envelope-v1.schema.json`: versioned JSON Schema for metric provenance and availability.
+- `docs/schemas/benchmark-session-v1.schema.json`: versioned JSON Schema for reproducible benchmark sessions.
+
+Next implementation gate: inventory existing Part 1 collectors, map them to Metric Envelope v1, identify duplicate sampling paths, then implement a lifecycle-aware shared collector coordinator and bounded session buffer with tests. No new runtime collector is marked complete yet.
