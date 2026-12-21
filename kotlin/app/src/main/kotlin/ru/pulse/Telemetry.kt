@@ -1,0 +1,64 @@
+package ru.pulse
+
+import android.app.*
+import android.app.usage.*
+import android.content.*
+import android.content.pm.ApplicationInfo
+import android.os.*
+import java.util.Locale
+
+fun Context.usageGranted():Boolean {
+    val ops=getSystemService(AppOpsManager::class.java)?:return false
+    return runCatching {ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,Process.myUid(),packageName)==AppOpsManager.MODE_ALLOWED}.getOrDefault(false)
+}
+fun Context.labelFor(pkg:String)=runCatching{packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg,0)).toString()}.getOrDefault(pkg)
+fun Context.selectProfile(pkg:String):Profile {
+    if(pkg.isBlank() || !prefs.getBoolean("auto",false))return profile
+    Profile.entries.find{it.name==prefs.getString("rule.$pkg",null)}?.let{return it}
+    return when(runCatching{packageManager.getApplicationInfo(pkg,0).category}.getOrNull()){
+        ApplicationInfo.CATEGORY_GAME -> Profile.GAME
+        ApplicationInfo.CATEGORY_MAPS -> Profile.MAP
+        ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO -> Profile.MEDIA
+        ApplicationInfo.CATEGORY_IMAGE -> Profile.ART
+        ApplicationInfo.CATEGORY_PRODUCTIVITY -> Profile.WORK
+        else -> if(pkg.contains("browser") || pkg.contains("chrome")) Profile.WEB else profile
+    }
+}
+class Foreground(private val context:Context){
+    private var since=0L
+    private var current=""
+    fun read():String{
+        if(!context.prefs.getBoolean("auto",false)||!context.usageGranted()){
+            current="";since=0L;return ""
+        }
+        val now=System.currentTimeMillis()
+        if(since==0L || now<since || now-since>60000){since=now-300000;current=""}
+        val events=context.getSystemService(UsageStatsManager::class.java)?.queryEvents(since,now)?:return ""
+        val e=UsageEvents.Event()
+        while(events.hasNextEvent()){
+            events.getNextEvent(e)
+            when(e.eventType){
+                UsageEvents.Event.MOVE_TO_FOREGROUND -> current=e.packageName.orEmpty()
+                UsageEvents.Event.MOVE_TO_BACKGROUND -> if(current==e.packageName)current=""
+            }
+        }
+        since=now-1000
+        return current
+    }
+}
+data class Reading(val battery:String,val temp:String,val used:Int,val free:String,val total:String,val thermal:String)
+fun Context.reading():Reading {
+    val mem=ActivityManager.MemoryInfo()
+    getSystemService(ActivityManager::class.java)?.getMemoryInfo(mem)
+    fun gb(v:Long)=String.format(Locale.US,"%.2f",v/1073741824.0)
+    val bat=registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val scale=bat?.getIntExtra(BatteryManager.EXTRA_SCALE,0)?:0
+    val level=bat?.getIntExtra(BatteryManager.EXTRA_LEVEL,-1)?:-1
+    val temp=bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Int.MIN_VALUE)?:Int.MIN_VALUE
+    val status=if(Build.VERSION.SDK_INT>=29)getSystemService(PowerManager::class.java)?.currentThermalStatus else null
+    return Reading(if(level>=0 && scale>0)"${100*level/scale}%" else "—",
+        if(temp==Int.MIN_VALUE)"—" else "${temp/10f} °C",
+        if(mem.totalMem>0)(100-100*mem.availMem/mem.totalMem).toInt() else 0,
+        gb(mem.availMem),gb(mem.totalMem),
+        when(status){0->"Норма";1->"Лёгкий нагрев";2->"Умеренный";null->"Нет данных";else->"Сильный нагрев"})
+}

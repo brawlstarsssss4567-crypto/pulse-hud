@@ -1,0 +1,40 @@
+import subprocess as sp, re, time, xml.etree.ElementTree as ET
+from pathlib import Path
+out=Path('proof')
+out.mkdir(exist_ok=True)
+def shell(*args):
+    return sp.check_output(['adb','shell',*map(str,args)]).decode()
+def dump():
+    shell('uiautomator','dump','/sdcard/pulse.xml')
+    data=shell('cat','/sdcard/pulse.xml')
+    (out/'last.xml').write_text(data)
+    return list(ET.fromstring(data).iter('node'))
+def shot(name):
+    (out/(name+'.png')).write_bytes(sp.check_output(['adb','exec-out','screencap','-p']))
+def find(text,tap=True,tries=3):
+    for _ in range(tries):
+        time.sleep(1)
+        nodes=dump()
+        for n in nodes:
+            s=n.get('text','')
+            if s.endswith(text) or (text.startswith('p95') and 'p95' in s and 'FPS' in s):
+                print('found',s)
+                if tap:
+                    x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
+                    shell('input','tap',(x+r)//2,(y+b)//2)
+                return
+    shot('failure')
+    raise AssertionError([n.get('text') for n in nodes])
+find('Твой Pulse',False)
+shot('home')
+for page in ('Режимы','HUD','Система','Студия','Обзор'):
+    find('\n'+page)
+    time.sleep(1)
+    shot(page)
+find('Запустить сцену')
+find('p95',False,12)
+shot('scene')
+find('Закрыть')
+find('Сравнить замеры')
+find('Сравнение замеров',False)
+shot('history')

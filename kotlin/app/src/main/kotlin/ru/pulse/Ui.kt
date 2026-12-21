@@ -87,7 +87,7 @@ open class Page:Activity(){
         }
         scroll=ScrollView(this)
         body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;pad(16,18)}
-        scroll.addView(body,ScrollView.LayoutParams(-1,-2))
+        scroll.addView(body,FrameLayout.LayoutParams(-1,-2))
         root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
     }

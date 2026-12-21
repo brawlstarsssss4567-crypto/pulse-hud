@@ -1,0 +1,306 @@
+package ru.pulse
+
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.graphics.*
+import android.hardware.*
+import android.net.Uri
+import android.os.*
+import android.provider.Settings
+import android.view.*
+import android.widget.*
+import org.json.JSONObject
+import java.text.DateFormat
+import java.util.Date
+
+class MainActivity:Page(),SensorEventListener {
+    private val sections=listOf("Обзор","Режимы","Студия","HUD","Система")
+    private val nav=mutableListOf<TextView>()
+    private var tab=0
+    private var visible=false
+    private val handler=Handler(Looper.getMainLooper())
+    private val sensors by lazy{getSystemService(SensorManager::class.java)!!}
+    private val displays=mutableMapOf<Int,TextView>()
+    private val updates=mutableListOf<(Reading?)->Unit>()
+    private var expanded=false
+    private var offset=0
+    private val anchors=listOf("Сверху слева","Сверху справа","Снизу слева","Снизу справа")
+    private val clock=object:Runnable{
+        override fun run(){
+            val r=if(metrics() && (tab==0 || tab==4 || tab==3)) runCatching{reading()}.getOrNull() else null
+            updates.forEach{it(r)}
+            if(visible)handler.postDelayed(this,2500)
+        }
+    }
+    private fun metrics()=prefs.getBoolean("metrics",false)
+    override fun onCreate(state:Bundle?){
+        super.onCreate(state)
+        tab=state?.getInt("tab")?:0
+        offset=state?.getInt("offset")?:0
+        val bar=root.row()
+        bar.setBackgroundColor(panel)
+        bar.pad(4,6)
+        for((i,s) in sections.withIndex()){
+            nav+=bar.label(listOf("⌂","≋","◈","⊞","◎")[i]+"\n"+s,12,muted,true,0,1f).apply{
+                gravity=Gravity.CENTER;minimumHeight=dp(58)
+                setOnClickListener{open(i)}
+            }
+        }
+    }
+    override fun onSaveInstanceState(out:Bundle){
+        out.putInt("tab",tab);out.putInt("offset",scroll.scrollY);super.onSaveInstanceState(out)
+    }
+    override fun onResume(){super.onResume();visible=true;render(offset)}
+    override fun onPause(){
+        visible=false;offset=scroll.scrollY
+        sensors.unregisterListener(this);handler.removeCallbacks(clock);super.onPause()
+    }
+    private fun open(i:Int){tab=i;expanded=false;render(0)}
+    private fun render(y:Int=scroll.scrollY){
+        if(!visible)return
+        handler.removeCallbacks(clock)
+        sensors.unregisterListener(this);displays.clear();updates.clear()
+        body.removeAllViews()
+        nav.forEachIndexed{i,v->
+            v.isSelected=i==tab
+            v.setTextColor(if(i==tab)ember else muted)
+            v.background=if(i==tab)round(0xff392a26.toInt(),14) else null
+        }
+        body.label("P U L S E     /     N O V A                                      2.0   α",12,ember,true,0)
+        body.label(if(tab==0)"Твой Pulse" else sections[tab],32,Color.WHITE,true,8)
+        when(tab){0->overview();1->modes();2->studio();3->hud();4->system()}
+        body.label("PULSE    /    KOTLIN     •     Локальные данные",12,muted,gap=24)
+        scroll.post{scroll.scrollTo(0,y)}
+        if(y==0){body.alpha=.6f;body.translationY=dp(7).toFloat();body.animate().alpha(1f).translationY(0f).setDuration(220).start()}
+        clock.run()
+    }
+    private fun status()=if(Hud.running)"HUD работает  ·  ${Hud.active}" else "HUD выключен"
+    private fun launch(custom:Boolean=false){
+        if(getSystemService(ActivityManager::class.java)!!.deviceConfigurationInfo.reqGlEsVersion<0x30000){
+            toast("Для Студии нужен OpenGL ES 3.0");return
+        }
+        startActivity(Intent(this,Studio::class.java).putExtra("custom",custom))
+    }
+    private fun overview(){
+        body.card {
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff483027.toInt(),panel,0xff19232d.toInt())).apply{cornerRadius=dp(22).toFloat()}
+            label("СТУДИЯ    /    OPENGL ES",12,ember,true)
+            label(mode.title,25,Color.WHITE,true)
+            label(mode.config.size+"   ·   "+mode.config.scale.title,14,muted)
+            val last=sessionHistory(prefs).optJSONObject(0)
+            if(last!=null){
+                label("Последний тест  ·  "+last.optString("name"),13,muted,gap=20)
+                label(scoreText(last),19,mint,true)
+            }
+            action("Запустить сцену",true){launch()}
+            action("Сравнить замеры"){open(2)}
+        }
+        body.card{
+            val line=label("",18,mint,true)
+            val vitals=label("",15,muted)
+            updates+={r->
+                line.text=status()
+                vitals.text=r?.let{"Батарея ${it.battery}   /   ${it.temp}\nЗанято RAM ${it.used}%   /   ${it.thermal}"}?:"Показания можно включить в разделе «Система»."
+            }
+            action("Настроить HUD"){open(3)}
+        }
+        body.card{
+            label("Что нового в Nova",19,Color.WHITE,true)
+            label("Нативный HUD, графика Mobile SR ×2 и журнал из 20 замеров. Режимы меняют сцену Pulse и частоту опроса HUD. FPS сторонних игр здесь не измеряется.",15,muted)
+        }
+    }
+    private fun applyChanges(){
+        if(Hud.running) runCatching{startService(Intent(this,Hud::class.java))}
+        render()
+    }
+    private fun modes(){
+        body.card {
+            label("Графика Студии",21,Color.WHITE,true)
+            label(mode.description,15,muted)
+            label(mode.config.size+"  ·  "+mode.config.scale.title,14,mint)
+            action("Режим  ·  "+mode.title){
+                pick("Графический режим",Mode.entries.map{it.title+"\n"+it.description}){i->
+                    prefs.edit().putString("mode",Mode.entries[i].name).apply();applyChanges()
+                }
+            }
+            action("Испытать режим",true){launch()}
+        }
+        body.card {
+            label("Профили Astra",21,Color.WHITE,true)
+            label("Профиль по умолчанию задаёт интервал обновления HUD. Для распознанных приложений можно выбрать другой.",14,muted)
+            action(profile.title+"  ·  ${mode.interval(profile)/1000f} с"){
+                select{p->prefs.edit().putString("profile",p.name).apply();applyChanges()}
+            }
+            val auto=prefs.getBoolean("auto",false)
+            toggle("Распознавать приложения",auto){b->
+                val edit=prefs.edit().putBoolean("auto",b)
+                if(!b)edit.remove("lastPkg")
+                edit.apply();applyChanges()
+            }
+            if(auto){
+                label("При работающем HUD Pulse читает события использования и сохраняет последнее имя пакета на телефоне.",14,muted)
+                if(!usageGranted())action("Разрешить доступ к статистике"){settings(Settings.ACTION_USAGE_ACCESS_SETTINGS)}
+                else {
+                    val pkg=prefs.getString("lastPkg","").orEmpty()
+                    if(pkg.isBlank())label("Запустите HUD и откройте нужное приложение.",14,mint)
+                    else action("Настроить  ·  "+labelFor(pkg)){rule(pkg)}
+                }
+                action("Выбрать приложение вручную"){
+                    val apps=packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+                        .map{it.activityInfo.packageName}.distinct().filter{it!=packageName}.map{it to labelFor(it)}.sortedBy{it.second}
+                    pick("Приложение",apps.map{it.second}){i->rule(apps[i].first)}
+                }
+            }
+            for(key in prefs.all.keys.filter{it.startsWith("rule.")}){
+                val pkg=key.removePrefix("rule.")
+                val name=Profile.entries.find{it.name==prefs.getString(key,"")}?.title.orEmpty()
+                action("Удалить  ·  ${labelFor(pkg)}  /  $name"){prefs.edit().remove(key).apply();applyChanges()}
+            }
+        }
+        body.card{
+            label("Игры на Samsung",18,Color.WHITE,true)
+            label("Для настройки самой игры откройте Game Booster. Pulse управляет только собственным рендерером и оверлеем.",14,muted)
+            packageManager.getLaunchIntentForPackage("com.samsung.android.game.gamehome")?.let{intent->
+                action("Открыть Gaming Hub"){runCatching{startActivity(intent)}.onFailure{toast("Gaming Hub недоступен")}}
+            }
+        }
+    }
+    private fun select(block:(Profile)->Unit)=pick("Профиль HUD",Profile.entries.map{it.title+"  ·  ${mode.interval(it)/1000f} с"}){block(Profile.entries[it])}
+    private fun rule(pkg:String)=select{p->prefs.edit().putString("rule.$pkg",p.name).apply();applyChanges()}
+    private fun scoreText(j:JSONObject)="${j.optDouble("fps").fmt()} FPS   ·   p95 ${j.optDouble("p95").fmt()} мс"
+    private fun studio(){
+        body.card {
+            label("Mobile SR ×2",21,Color.WHITE,true)
+            label("Встроенная сеть восстанавливает кадр по цвету, глубине и движению. Отражения и тени рассчитываются шейдером сцены.",14,muted)
+            action("Запуск  ·  "+mode.title,true){launch()}
+            action(if(expanded)"Свернуть настройки" else "Настроить вручную"){expanded=!expanded;render()}
+            if(expanded){
+                val c=customConfig()
+                action(c.scale.title){pick("Масштабирование",Scale.entries.map{it.title}){prefs.edit().putString("scale",Scale.entries[it].name).apply();render()}}
+                val heights=listOf(360,540,720,1080)
+                action(c.size){pick("Высота кадра",heights.map{"$it p"}){prefs.edit().putInt("height",heights[it]).apply();render()}}
+                if(c.scale==Scale.SR)toggle("История кадров",c.history){prefs.edit().putBoolean("history",it).apply()}
+                toggle("Тени и отражения",c.rays){prefs.edit().putBoolean("rays",it).apply();render()}
+                if(c.rays)toggle("Мягкие тени",c.soft){prefs.edit().putBoolean("soft",it).apply()}
+                action("Запуск вручную",true){launch(true)}
+            }
+        }
+        val list=sessionHistory(prefs)
+        body.card{
+            label("Сравнение замеров",20,Color.WHITE,true)
+            label("В каждом запуске сохраняется одно окно из 60 интервалов. Чем ниже p95, тем быстрее проходят 95% интервалов.",14,muted)
+            if(list.length()<2)label("Запустите два теста и дождитесь появления FPS в каждом.",15,mint)
+            else {
+                val a=list.getJSONObject(0);val b=list.getJSONObject(1)
+                fun delta(k:String)=String.format(java.util.Locale.US,"%+.1f",a.getDouble(k)-b.getDouble(k))
+                label("Последний к предыдущему",14,muted,gap=14)
+                label("${delta("fps")} FPS  /  ${delta("p95")} мс p95",18,mint,true)
+                if(a.optString("display")!=b.optString("display"))label("Размер области вывода различается.",14,ember)
+            }
+            if(list.length()>0){
+                action("Поделиться JSON"){
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,list.toString(2)),"Результаты Pulse"))
+                }
+                action("Очистить историю"){
+                    AlertDialog.Builder(this@MainActivity).setMessage("Удалить все замеры?").setPositiveButton("Удалить"){_,_->prefs.edit().remove("scores").apply();render()}.setNegativeButton("Отмена",null).show()
+                }
+            }
+        }
+        for(i in 0 until list.length()){
+            val j=list.getJSONObject(i)
+            body.card{
+                label(DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(j.getLong("at"))),13,muted)
+                label(j.getString("name"),18,Color.WHITE,true)
+                label(scoreText(j),17,mint,true)
+                label(j.getString("desc"),14,muted)
+            }
+        }
+    }
+    private fun settings(key:String){
+        val direct=Intent(key,Uri.parse("package:$packageName"))
+        runCatching{startActivity(direct)}.onFailure{
+            runCatching{startActivity(Intent(key))}.onFailure{toast("Раздел настроек недоступен")}
+        }
+    }
+    private fun LinearLayout.consent(){
+        toggle("Батарея, нагрев и память",metrics()){
+            prefs.edit().putBoolean("metrics",it).apply();applyChanges()
+        }
+    }
+    private fun hud(){
+        body.card{
+            val line=label(status(),20,mint,true)
+            updates+={line.text=status()}
+            val granted=Settings.canDrawOverlays(this@MainActivity)
+            if(!granted)action("Разрешить поверх окон",true){settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)}
+            if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+                action("Разрешить уведомления"){requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),10)}
+            consent()
+            if(granted)action("Запустить HUD",true){
+                runCatching{startForegroundService(Intent(this@MainActivity,Hud::class.java))}.onFailure{toast("Запуск недоступен")}
+                handler.postDelayed({line.text=status()},450)
+            }
+            action("Остановить HUD"){stopService(Intent(this@MainActivity,Hud::class.java));handler.postDelayed({line.text=status()},250)}
+            label("Перетащите окно за заголовок. Нажмите «−», чтобы свернуть его.",14,muted)
+            action("Настройки Pulse в Android"){settings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)}
+        }
+        body.card{
+            label("Предпросмотр",19,Color.WHITE,true)
+            val preview=label("",15,mint,true,12).apply{background=round(ink,15,ember);pad(14)}
+            updates+={r->preview.text="⠿  ${profile.title}\n"+(r?.let{"RAM ${it.used}%   ·   ${it.battery}   ·   ${it.temp}"}?:"Метрики отключены")}
+            val alpha=prefs.getInt("opacity",92)
+            val zoom=prefs.getInt("zoom",100)
+            preview.alpha=alpha/100f;preview.textSize=15*zoom/100f
+            slider("Непрозрачность",40,100,alpha){prefs.edit().putInt("opacity",it).apply();preview.alpha=it/100f}
+            slider("Размер текста",80,130,zoom){prefs.edit().putInt("zoom",it).apply();preview.textSize=15*it/100f}
+            action("Положение  ·  "+anchors[prefs.getInt("anchor",1)]){
+                pick("Начальное положение",anchors){
+                    prefs.edit().putInt("anchor",it).remove("x").remove("y").apply()
+                    if(Hud.running)startService(Intent(this@MainActivity,Hud::class.java).setAction("position"))
+                    render()
+                }
+            }
+            action("Применить к HUD"){applyChanges();toast("Настройки сохранены")}
+        }
+    }
+    private fun system(){
+        body.card{
+            label("${Build.MANUFACTURER}  ·  ${Build.MODEL}",20,Color.WHITE,true)
+            val soc=if(Build.VERSION.SDK_INT>=31)Build.SOC_MODEL else Build.HARDWARE
+            val d=resources.displayMetrics
+            val hz=windowManager.defaultDisplay.refreshRate
+            val gl=getSystemService(ActivityManager::class.java)?.deviceConfigurationInfo?.glEsVersion
+            label("Android ${Build.VERSION.RELEASE}   ·   API ${Build.VERSION.SDK_INT}\n$soc   ·   ${Runtime.getRuntime().availableProcessors()} ядер\n${Build.SUPPORTED_ABIS.joinToString()}\nОбласть окна ${d.widthPixels}×${d.heightPixels}   ·   ${hz.toInt()} Гц\nOpenGL ES $gl",15,muted)
+            label("Доступ к статистике  ·  "+if(usageGranted())"есть" else "нет",14,mint)
+            label("Оверлей  ·  "+if(Settings.canDrawOverlays(this@MainActivity))"разрешён" else "выключен",14,mint)
+        }
+        body.card{
+            consent()
+            val live=label("",16,mint)
+            updates+={r->live.text=r?.let{"Заряд ${it.battery}   /   Батарея ${it.temp}\nНагрев системы · ${it.thermal}\nRAM свободно ${it.free} из ${it.total} ГБ\nПамять процесса · ${Debug.getPss()/1024} МБ"}?:"Опрос отключён"}
+        }
+        body.card{
+            val enabled=prefs.getBoolean("sensors",false)
+            toggle("Показания датчиков",enabled){prefs.edit().putBoolean("sensors",it).apply();render()}
+            label("Опрос только на этом экране. Показания не сохраняются.",14,muted)
+            if(enabled){
+                for((id,title) in mapOf(Sensor.TYPE_ACCELEROMETER to "Ускорение, м/с²",Sensor.TYPE_GYROSCOPE to "Гироскоп, рад/с",Sensor.TYPE_LIGHT to "Освещение, лк",Sensor.TYPE_PRESSURE to "Давление, гПа",Sensor.TYPE_MAGNETIC_FIELD to "Магнитное поле, мкТл",Sensor.TYPE_PROXIMITY to "Приближение, см")){
+                    val sensor=sensors.getDefaultSensor(id)?:continue
+                    label(title,14,muted,gap=12)
+                    val value=label("Нет показаний",16,mint)
+                    if(runCatching{sensors.registerListener(this@MainActivity,sensor,350000)}.getOrDefault(false))displays[id]=value
+                }
+                if(displays.isEmpty())label("Доступных датчиков нет",15,muted)
+            }
+            action("Все датчики устройства"){
+                val items=sensors.getSensorList(Sensor.TYPE_ALL).map{it.name}.distinct()
+                AlertDialog.Builder(this@MainActivity).setTitle("Оборудование · ${items.size}").setMessage(items.joinToString("\n\n")).setPositiveButton("Закрыть",null).show()
+            }
+        }
+    }
+    override fun onSensorChanged(e:SensorEvent){
+        displays[e.sensor.type]?.text=e.values.take(3).joinToString("   /   "){it.toDouble().fmt()}
+    }
+    override fun onAccuracyChanged(s:Sensor?,accuracy:Int){}
+}
