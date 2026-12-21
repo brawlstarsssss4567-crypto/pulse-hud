@@ -16,7 +16,7 @@ This is the central index for the non-AI and non-RTX/DLSS platform work. AI V6 a
 | Device Bridge | Part 2 allow-listed native bridge | device permission/revocation tests | CI verified; device pending |
 | Overlay | foreground service + WindowManager state | attach/stop/revoke/recovery on hardware | CI verified; device pending |
 | Gaming Engine | six profiles, UsageEvents, Thermal Guard | Samsung and lower-tier lifecycle tests | CI verified; device pending |
-| Performance Engine | ADPF/profile baseline exists | Android source adapters + lifecycle/plugin wiring | Hephaestus coordinator + metric envelope v1 implemented; adapters pending |
+| Performance Engine | ADPF/profile baseline exists | Android source adapters + lifecycle/plugin wiring | Hephaestus coordinator, Android adapters and live panel implemented; CI/device validation pending |
 | Analytics | metric contracts exist | session store and statistics pipeline | foundation defined |
 | Benchmark | historical test scripts and CI checks | repeatable Android benchmark harness | foundation defined |
 | Automation | game recognition/profile switching | deterministic policy and audit trail | partial |
@@ -73,3 +73,6 @@ This is the central index for the non-AI and non-RTX/DLSS platform work. AI V6 a
 
 
 - **Hephaestus Android adapters:** added a native snapshot API for battery, thermal status/headroom, system memory, display refresh rate and CPU core metadata. CPU/GPU utilization, GPU temperature and third-party FPS remain explicitly unavailable. Android compile/DEX validation is pending; dashboard presentation and physical-device verification remain open.
+
+
+- **Hephaestus UI integration:** native snapshot API is now called by a visible-only telemetry panel. It renders supported Android measurements, pauses polling when the page is hidden, and clearly reports unavailable CPU/GPU metrics instead of synthesizing them. CI and physical-device validation are the next gates.

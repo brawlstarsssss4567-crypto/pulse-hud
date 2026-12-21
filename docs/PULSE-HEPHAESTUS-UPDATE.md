@@ -64,3 +64,17 @@ The existing native telemetry plugin exposes `getHephaestusSnapshot`, backed by 
 CPU utilization, GPU utilization, GPU temperature and external-game FPS are explicitly UNAVAILABLE until an approved vendor/provider or renderer integration exists. Reads are demand-driven: the coordinator is active only during the explicit snapshot call and is immediately deactivated afterwards. No additional permission, wake lock, polling thread or foreground service is introduced.
 
 A static integration regression test is installed into the restored app's `tests/` directory, and the internal DEX check requires the Android adapter class. Android compilation and workflow verification are pending for this commit. No physical-device result is claimed.
+
+
+## Hephaestus Android telemetry and live panel (2026-12-21)
+
+The app's existing native telemetry plugin exposes `getHephaestusSnapshot`. `PulseAndroidTelemetryRuntime` samples:
+- battery percentage and battery temperature using Android's sticky battery broadcast;
+- OS thermal status from `PowerManager.getCurrentThermalStatus` (API 29+);
+- the 10-second thermal envelope forecast using `PowerManager.getThermalHeadroom` (API 30+), explicitly marked ESTIMATED and queried no more often than every 10 seconds;
+- available system RAM and low-memory state using `ActivityManager.MemoryInfo`;
+- display refresh rate and the number of processors available to the app runtime.
+
+The existing automation/profile area now contains a compact Hephaestus live telemetry panel. It polls only while the WebView document is visible and stops its timer when the document becomes hidden. Data rows display source status; unsupported CPU utilization, GPU utilization, GPU temperature and external-game FPS are not fabricated and remain UNAVAILABLE.
+
+The panel, native plugin method and Android adapter are integrated by the Part 3 installer. CI is expected to validate Java/Android compilation, JavaScript syntax, generated UI tests and DEX class presence. Physical Samsung One UI validation remains outstanding.

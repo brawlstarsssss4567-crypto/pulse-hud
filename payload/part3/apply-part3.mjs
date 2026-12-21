@@ -302,6 +302,101 @@ controls = replaceOnce(controls,
   "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub'].forEach(id => { if ($(id)) $(id).disabled = true; });",
   "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub', 'pulseGamingMode'].forEach(id => { if ($(id)) $(id).disabled = true; });",
   'disable gaming mode outside native android');
+controls += `
+(function installPulseHephaestusPanel() {
+  const panel = document.getElementById('pulseHephaestusPanel');
+  const metricsRoot = document.getElementById('pulseHephaestusMetrics');
+  const statusRoot = document.getElementById('pulseHephaestusStatus');
+  if (!panel || !metricsRoot || !statusRoot) return;
+
+  const plugin = native;
+  if (!plugin || typeof plugin.getHephaestusSnapshot !== 'function') {
+    statusRoot.textContent = 'Нативный модуль Hephaestus пока недоступен в этом окружении.';
+    return;
+  }
+
+  const labels = {
+    'battery.level_pct': 'Заряд батареи',
+    'battery.temperature_c': 'Температура батареи',
+    'thermal.status': 'Термостатус Android',
+    'thermal.headroom_10s': 'Тепловой бюджет (прогноз)',
+    'memory.available_mb': 'Свободная системная RAM',
+    'memory.low_state': 'Состояние памяти',
+    'display.refresh_rate_hz': 'Частота дисплея',
+    'runtime.available_processors': 'Процессоры доступны runtime'
+  };
+  const thermalNames = ['Норма', 'Низкая нагрузка', 'Умеренная нагрузка', 'Высокая нагрузка', 'Критическая', 'Аварийная', 'Отключение'];
+  let timer = null;
+  let busy = false;
+
+  function formatMetric(metric) {
+    if (!metric || metric.status === 'UNAVAILABLE' || metric.value == null) return 'Нет данных';
+    const value = Number(metric.value);
+    if (!Number.isFinite(value)) return 'Некорректное значение';
+    switch (metric.id) {
+      case 'battery.level_pct': return Math.round(value) + '%';
+      case 'battery.temperature_c': return value.toFixed(1) + ' °C';
+      case 'thermal.status': return thermalNames[Math.max(0, Math.min(6, Math.round(value)))] || 'Неизвестно';
+      case 'thermal.headroom_10s': return (value * 100).toFixed(0) + '% термобюджета';
+      case 'memory.available_mb': return value.toFixed(0) + ' MiB';
+      case 'memory.low_state': return value >= 0.5 ? 'Низкая память' : 'Норма';
+      case 'display.refresh_rate_hz': return value.toFixed(0) + ' Hz';
+      case 'runtime.available_processors': return Math.round(value) + ' доступных процессоров';
+      default: return value + (metric.unit ? ' ' + metric.unit : '');
+    }
+  }
+
+  async function refresh() {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const snapshot = await plugin.getHephaestusSnapshot();
+      const items = Array.isArray(snapshot && snapshot.metrics) ? snapshot.metrics : [];
+      const byId = new Map(items.map(item => [item.id, item]));
+      metricsRoot.replaceChildren();
+      Object.keys(labels).forEach(id => {
+        const metric = byId.get(id);
+        const row = document.createElement('div');
+        row.style.cssText = 'padding:9px;border-radius:10px;background:rgba(255,255,255,.045);min-width:0';
+        const label = document.createElement('div');
+        label.style.cssText = 'font-size:11px;opacity:.72;margin-bottom:4px';
+        label.textContent = labels[id];
+        const value = document.createElement('div');
+        value.style.cssText = 'font-size:14px;font-weight:600;overflow-wrap:anywhere';
+        value.textContent = formatMetric(metric);
+        row.append(label, value);
+        metricsRoot.appendChild(row);
+      });
+      const real = Number(snapshot.realCount || 0);
+      const estimated = Number(snapshot.estimatedCount || 0);
+      const unavailable = Number(snapshot.unavailableCount || 0);
+      statusRoot.textContent = 'Реальные: ' + real + ' · Оценочные: ' + estimated
+        + ' · Недоступные: ' + unavailable
+        + '. GPU/CPU-загрузка и FPS сторонней игры не измеряются без поддерживаемой интеграции.';
+    } catch (error) {
+      statusRoot.textContent = 'Ошибка получения телеметрии: ' + (error && error.message ? error.message : 'неизвестная ошибка');
+    } finally {
+      busy = false;
+    }
+  }
+
+  function start() {
+    if (timer !== null) return;
+    refresh();
+    timer = setInterval(refresh, 5000);
+  }
+  function stop() {
+    if (timer === null) return;
+    clearInterval(timer);
+    timer = null;
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stop();
+    else start();
+  });
+  if (!document.hidden) start();
+})();
+`;
 await write('www/js/native-controls.js', controls);
 
 let html = await read('www/index.html');
@@ -318,7 +413,14 @@ html = replaceOnce(html,
               <option value="ai_adaptive" selected>AI ADAPTIVE — автоматический тепловой баланс</option>
             </select>
             <p class="fine-print" id="pulseGamingModeStatus">Игровой режим будет применяться к профилю и частоте работы PULSE HUD.</p>
-            <p class="fine-print" id="pulseGamingSession">Активный игровой сеанс не определён.</p>`,
+            <p class="fine-print" id="pulseGamingSession">Активный игровой сеанс не определён.</p>
+            <section id="pulseHephaestusPanel" aria-labelledby="pulseHephaestusTitle" style="margin-top:14px;padding:12px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(0,0,0,.16)">
+              <div id="pulseHephaestusTitle" class="astra-select-label">PULSE: HEPHAESTUS · ТЕЛЕМЕТРИЯ УСТРОЙСТВА</div>
+              <div id="pulseHephaestusMetrics" aria-live="polite" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px;margin-top:8px">
+                <div>Получение данных Android…</div>
+              </div>
+              <p class="fine-print" id="pulseHephaestusStatus">Показания берутся из системных API. Недоступные датчики не заменяются симуляцией.</p>
+            </section>`,
   'gaming engine selector markup');
 await write('www/index.html', html);
 
@@ -363,5 +465,7 @@ test('Gaming policy preserves non-game classifications and does not promise game
 `);
 
 await write('tests/hephaestus-telemetry.test.mjs', "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFile } from 'node:fs/promises';\n\nconst runtime = await readFile(new URL('../native/android/PulseAndroidTelemetryRuntime.java', import.meta.url), 'utf8');\nconst plugin = await readFile(new URL('../native/android/PulseTelemetryPlugin.java', import.meta.url), 'utf8');\n\ntest('Hephaestus snapshot is exposed through the existing native telemetry plugin', () => {\n  assert.ok(plugin.includes('getHephaestusSnapshot'));\n  assert.ok(plugin.includes('PulseAndroidTelemetryRuntime.readSnapshot(getContext())'));\n});\n\ntest('Hephaestus uses supported public Android metric sources', () => {\n  for (const token of [\n    'Intent.ACTION_BATTERY_CHANGED',\n    'BatteryManager.EXTRA_LEVEL',\n    'BatteryManager.EXTRA_TEMPERATURE',\n    'PowerManager.getCurrentThermalStatus',\n    'PowerManager.getThermalHeadroom',\n    'ActivityManager.getMemoryInfo',\n    'Display.getRefreshRate',\n    'Runtime.availableProcessors'\n  ]) assert.ok(runtime.includes(token), 'missing Android source: ' + token);\n});\n\ntest('unsupported CPU/GPU utilization, GPU temperature and external-game FPS are unavailable', () => {\n  for (const id of ['cpu.utilization_pct', 'gpu.utilization_pct', 'gpu.temperature_c', 'game.fps']) {\n    assert.ok(runtime.includes('\"' + id + '\"'), 'missing unavailable metric: ' + id);\n  }\n  assert.ok(runtime.includes('PulseMetricEnvelope.unavailable'));\n});\n\ntest('the adapter does not create background polling or request additional permissions', () => {\n  assert.ok(runtime.includes('coordinator.setForegroundActive(false)'));\n  assert.ok(runtime.includes('backgroundPolling\", false'));\n  assert.ok(!runtime.includes('new Thread('));\n  assert.ok(!runtime.includes('WakeLock'));\n  assert.ok(!runtime.includes('requestPermissions'));\n  assert.ok(!runtime.includes('Settings.ACTION_USAGE_ACCESS_SETTINGS'));\n});\n");
+
+await write('tests/hephaestus-ui.test.mjs', "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFile } from 'node:fs/promises';\n\nconst html = await readFile(new URL('../www/index.html', import.meta.url), 'utf8');\nconst controls = await readFile(new URL('../www/js/native-controls.js', import.meta.url), 'utf8');\n\ntest('Hephaestus live metrics panel is present in the existing application UI', () => {\n  assert.ok(html.includes('id=\"pulseHephaestusPanel\"'));\n  assert.ok(html.includes('id=\"pulseHephaestusMetrics\"'));\n  assert.ok(html.includes('id=\"pulseHephaestusStatus\"'));\n});\n\ntest('Hephaestus UI polls only while visible and renders the native snapshot', () => {\n  assert.ok(controls.includes('installPulseHephaestusPanel'));\n  assert.ok(controls.includes('getHephaestusSnapshot'));\n  assert.ok(controls.includes('document.addEventListener(\\'visibilitychange\\''));\n  assert.ok(controls.includes('clearInterval(timer)'));\n  assert.ok(controls.includes('GPU/CPU-загрузка и FPS сторонней игры не измеряются'));\n});\n");
 
 console.log('PULSE Gaming Engine + Hephaestus telemetry patch applied.');

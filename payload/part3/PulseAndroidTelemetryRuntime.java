@@ -96,7 +96,7 @@ public final class PulseAndroidTelemetryRuntime {
             }
         });
 
-        target.register("thermal.headroom_10s", 5_000L, new PulseTelemetryCoordinator.MetricCollector() {
+        target.register("thermal.headroom_10s", 10_000L, new PulseTelemetryCoordinator.MetricCollector() {
             @Override public PulseMetricEnvelope collect(long nowNs) {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return unavailable(
                     "thermal.headroom_10s", "ratio", nowNs, "android.os.PowerManager",
@@ -178,10 +178,10 @@ public final class PulseAndroidTelemetryRuntime {
             }
         });
 
-        target.register("device.cpu_cores", 60_000L, new PulseTelemetryCoordinator.MetricCollector() {
+        target.register("runtime.available_processors", 60_000L, new PulseTelemetryCoordinator.MetricCollector() {
             @Override public PulseMetricEnvelope collect(long nowNs) {
                 int cores = Runtime.getRuntime().availableProcessors();
-                if (cores <= 0) return unavailable("device.cpu_cores", "cores", nowNs,
+                if (cores <= 0) return unavailable("device.cpu_cores", "processors", nowNs,
                     "Runtime.availableProcessors", "cpu_core_count_unavailable");
                 return real("device.cpu_cores", cores, "cores", nowNs,
                     "Runtime.availableProcessors", 60_000L);
