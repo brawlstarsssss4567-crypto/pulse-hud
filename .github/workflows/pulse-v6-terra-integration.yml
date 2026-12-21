@@ -1,0 +1,301 @@
+name: PULSE V6 Terra — strict multi-track composition and ONNX parity
+
+on:
+  push:
+    branches:
+      - pulse-v6-terra
+    paths:
+      - ".github/workflows/pulse-v6-terra-integration.yml"
+      - "payload/part4/v6/pulse_v6_terra.py"
+      - "payload/part4/v6/terra-manifest.json"
+      - "payload/part4/v6/compose_pulse_v6_terra.py"
+      - "payload/part4/v6/export_pulse_v6_tracks.py"
+      - "payload/part4/v6/test_pulse_v6_terra.py"
+  workflow_dispatch:
+    inputs:
+      spatial_run_id:
+        description: "Completed V6 Spatial artifact run ID"
+        required: true
+        default: "50647182006"
+        type: string
+      spatial_artifact_name:
+        description: "V6 Spatial artifact name"
+        required: true
+        default: "pulse-v6-expanded-hc512-4096-20e-50647182006"
+        type: string
+      track_run_id:
+        description: "Completed Temporal/RTX/Motion artifact run ID"
+        required: true
+        default: "50663645889"
+        type: string
+      track_artifact_name:
+        description: "Temporal/RTX/Motion artifact name"
+        required: true
+        default: "pulse-v6-3d-track-training-50663645889"
+        type: string
+      reference_run_id:
+        description: "Frozen source-isolated 3D reference dataset run ID"
+        required: true
+        default: "50655055711"
+        type: string
+      reference_artifact_name:
+        description: "Frozen 3D reference dataset artifact name"
+        required: true
+        default: "pulse-v6-3d-reference-50655055711"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pulse-v6-terra-integration
+  cancel-in-progress: false
+
+jobs:
+  compose-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+      PYTHONPATH: payload/part4/v6:payload/part4/training
+      SPATIAL_RUN_ID: \${{ github.event.inputs.spatial_run_id || '50647182006' }}
+      SPATIAL_ARTIFACT: \${{ github.event.inputs.spatial_artifact_name || 'pulse-v6-expanded-hc512-4096-20e-50647182006' }}
+      TRACK_RUN_ID: \${{ github.event.inputs.track_run_id || '50663645889' }}
+      TRACK_ARTIFACT: \${{ github.event.inputs.track_artifact_name || 'pulse-v6-3d-track-training-50663645889' }}
+      REFERENCE_RUN_ID: \${{ github.event.inputs.reference_run_id || '50655055711' }}
+      REFERENCE_ARTIFACT: \${{ github.event.inputs.reference_artifact_name || 'pulse-v6-3d-reference-50655055711' }}
+    steps:
+      - name: Checkout Terra branch
+        uses: actions/checkout@v4
+        with:
+          ref: pulse-v6-terra
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU PyTorch, ONNX and project dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+
+      - name: Compile Terra and multi-track source modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile \
+            payload/part4/v6/pulse_v6_terra.py \
+            payload/part4/v6/compose_pulse_v6_terra.py \
+            payload/part4/v6/pulse_v6_spatial_model.py \
+            payload/part4/v6/pulse_v6_temporal_model.py \
+            payload/part4/v6/pulse_v6_rtx_model.py \
+            payload/part4/v6/pulse_v6_motion_model.py \
+            payload/part4/v6/train_pulse_v6_temporal.py \
+            payload/part4/v6/evaluate_pulse_v6_temporal.py \
+            payload/part4/v6/evaluate_pulse_v6_neural_rtx.py \
+            payload/part4/v6/evaluate_pulse_v6_motion.py \
+            payload/part4/v6/export_pulse_v6_tracks.py
+          python -m json.tool payload/part4/v6/terra-manifest.json > /dev/null
+
+      - name: Run Terra routing and strict-composition tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest \
+            payload/part4/v6/test_pulse_v6_terra.py \
+            payload/part4/v6/test_export_pulse_v6_tracks.py \
+            payload/part4/v6/test_pulse_v6_reference_renderer_3d.py \
+            -v
+
+      - name: Download selected Vision Core checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          run-id: \${{ env.SPATIAL_RUN_ID }}
+          name: \${{ env.SPATIAL_ARTIFACT }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: \${{ github.repository }}
+          path: /tmp/terra-spatial-source
+
+      - name: Download Temporal, RTX and Motion expert checkpoints
+        uses: actions/download-artifact@v4
+        with:
+          run-id: \${{ env.TRACK_RUN_ID }}
+          name: \${{ env.TRACK_ARTIFACT }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: \${{ github.repository }}
+          path: /tmp/terra-track-source
+
+      - name: Download frozen source-isolated 3D reference corpus
+        uses: actions/download-artifact@v4
+        with:
+          run-id: \${{ env.REFERENCE_RUN_ID }}
+          name: \${{ env.REFERENCE_ARTIFACT }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: \${{ github.repository }}
+          path: /tmp/terra-reference
+
+      - name: Re-audit the reference corpus before model evaluation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/audit_pulse_v6_reference_3d.py --data /tmp/terra-reference
+
+      - name: Compose the selected Vision checkpoint into the Temporal expert
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s /tmp/terra-spatial-source/v6-spatial/best.pt
+          test -s /tmp/terra-track-source/temporal/best.pt
+          test -s /tmp/terra-track-source/rtx/best.pt
+          test -s /tmp/terra-track-source/motion/best.pt
+          mkdir -p /tmp/terra-package/checkpoints /tmp/terra-evidence
+          python payload/part4/v6/compose_pulse_v6_terra.py \
+            --spatial-checkpoint /tmp/terra-spatial-source/v6-spatial/best.pt \
+            --temporal-checkpoint /tmp/terra-track-source/temporal/best.pt \
+            --output-checkpoint /tmp/terra-package/checkpoints/terra-temporal-composed.pt \
+            --metadata-output /tmp/terra-evidence/temporal-composition.json
+          cp /tmp/terra-spatial-source/v6-spatial/best.pt /tmp/terra-package/checkpoints/vision-spatial-best.pt
+          cp /tmp/terra-track-source/rtx/best.pt /tmp/terra-package/checkpoints/neural-rtx-experimental.pt
+          cp /tmp/terra-track-source/motion/best.pt /tmp/terra-package/checkpoints/motion-experimental.pt
+          cp payload/part4/v6/terra-manifest.json /tmp/terra-package/terra-manifest.json
+
+      - name: Evaluate composed Temporal model on the untouched 272-pair test split
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/evaluate_pulse_v6_temporal.py \
+            --data /tmp/terra-reference/temporal \
+            --checkpoint /tmp/terra-package/checkpoints/terra-temporal-composed.pt \
+            --output /tmp/terra-evidence/terra-temporal-independent-test.json \
+            --device cpu \
+            --patch-size 64 \
+            --batch-size 2 \
+            --max-samples 272 \
+            --spatial-channels 48 \
+            --spatial-depth 4 \
+            --spatial-heads 4 \
+            --spatial-window-size 8 \
+            --temporal-channels 48 \
+            --temporal-blocks 4
+
+      - name: Compare original and Terra Temporal results without automatic promotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, pathlib
+          original = json.loads(pathlib.Path("/tmp/terra-track-source/temporal/independent_test.json").read_text())
+          terra = json.loads(pathlib.Path("/tmp/terra-evidence/terra-temporal-independent-test.json").read_text())
+          if original.get("dataset_fingerprint") != terra.get("dataset_fingerprint"):
+              raise SystemExit("Original and Terra Temporal evaluations used different test content.")
+          if original.get("benchmark_split") != "test" or terra.get("benchmark_split") != "test":
+              raise SystemExit("The Temporal comparison must use the untouched test split.")
+          if original.get("samples_evaluated") != terra.get("samples_evaluated"):
+              raise SystemExit("Original and Terra Temporal test sample counts differ.")
+          comparison = {
+              "schema_version": 1,
+              "dataset_fingerprint": terra["dataset_fingerprint"],
+              "test_samples": terra["samples_evaluated"],
+              "original_temporal_psnr_db": original["temporal_global_psnr_db"],
+              "terra_temporal_psnr_db": terra["temporal_global_psnr_db"],
+              "delta_psnr_db": terra["temporal_global_psnr_db"] - original["temporal_global_psnr_db"],
+              "original_spatial_fallback_psnr_db": original["spatial_global_psnr_db"],
+              "terra_spatial_fallback_psnr_db": terra["spatial_global_psnr_db"],
+              "terra_temporal_gain_db": terra["temporal_gain_db"],
+              "regression_fraction": terra.get("regression_fraction"),
+              "checkpoint_sha256": terra.get("checkpoint_sha256"),
+              "promotion_status": "NOT_PROMOTED_REQUIRES_RETRAINING_AND_REVIEW",
+              "test_split_used_for_training_or_selection": False
+          }
+          pathlib.Path("/tmp/terra-evidence/temporal-comparison.json").write_text(
+              json.dumps(comparison, indent=2) + "\n"
+          )
+          print(json.dumps(comparison, indent=2))
+          PY
+
+      - name: Export Temporal, Neural RTX and Motion experts with ONNX CPU parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/export_pulse_v6_tracks.py \
+            --temporal-checkpoint /tmp/terra-package/checkpoints/terra-temporal-composed.pt \
+            --rtx-checkpoint /tmp/terra-package/checkpoints/neural-rtx-experimental.pt \
+            --motion-checkpoint /tmp/terra-package/checkpoints/motion-experimental.pt \
+            --output /tmp/terra-package/onnx \
+            --opset 17 \
+            --tolerance 0.0005
+
+      - name: Assemble the Terra experimental bundle manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("/tmp/terra-package")
+          bundle_path = root / "onnx" / "pulse_v6_multi_track_bundle.json"
+          bundle = json.loads(bundle_path.read_text())
+          composition = json.loads(pathlib.Path("/tmp/terra-evidence/temporal-composition.json").read_text())
+          comparison = json.loads(pathlib.Path("/tmp/terra-evidence/temporal-comparison.json").read_text())
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          bundle["bundle_id"] = "pulse-v6-terra-multi-track-alpha"
+          bundle["version"] = "6.1.0-terra-alpha"
+          bundle["shared_spatial_core"] = {
+              "checkpoint": "checkpoints/vision-spatial-best.pt",
+              "sha256": digest(root / "checkpoints/vision-spatial-best.pt"),
+              "architecture": "PULSEV6SpatialNet-x2",
+              "architecture_version": 6,
+              "quality_split": "validation_512_not_final_test"
+          }
+          bundle["temporal_composition"] = composition
+          bundle["temporal_independent_test_comparison"] = comparison
+          bundle["specialist_checkpoints"] = {
+              "neural_rtx": {
+                  "file": "checkpoints/neural-rtx-experimental.pt",
+                  "sha256": digest(root / "checkpoints/neural-rtx-experimental.pt"),
+                  "status": "EXPERIMENTAL_QUALITY_HELD"
+              },
+              "motion": {
+                  "file": "checkpoints/motion-experimental.pt",
+                  "sha256": digest(root / "checkpoints/motion-experimental.pt"),
+                  "status": "EXPERIMENTAL_SYNTHETIC_TEST_ONLY"
+              }
+          }
+          bundle["deployment_status"] = "EXPERIMENTAL_UNSIGNED_NOT_FOR_ANDROID_RELEASE"
+          bundle["limitations"] = [
+              "Temporal spatial backbone was transferred strictly but its temporal head was not retrained on the new backbone.",
+              "The 3D specialist training corpus is synthetic, single-bounce direct-light and has only 16 independent test source groups.",
+              "Neural RTX remains below its minimum research gain gate by default.",
+              "ONNX CPU parity does not establish NNAPI or Vulkan support.",
+              "No Android device latency, memory, battery or thermal test is included."
+          ]
+          (root / "terra-bundle-manifest.json").write_text(json.dumps(bundle, indent=2) + "\n")
+          pathlib.Path("/tmp/terra-package/terra-bundle.sha256").write_text(
+              digest(root / "terra-bundle-manifest.json") + "  terra-bundle-manifest.json\n"
+          )
+          print(json.dumps({
+              "bundle_id": bundle["bundle_id"],
+              "temporal_test_delta_db": comparison["delta_psnr_db"],
+              "onnx_tracks": list(bundle["tracks"]),
+              "deployment_status": bundle["deployment_status"]
+          }, indent=2))
+          PY
+
+      - name: Upload Terra checkpoints, ONNX experts and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-v6-terra-multitrack-\${{ github.run_id }}
+          path: |
+            /tmp/terra-package/
+            /tmp/terra-evidence/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 30
