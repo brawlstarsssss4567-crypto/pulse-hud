@@ -61,12 +61,12 @@ jobs:
       MKL_NUM_THREADS: "2"
       PYTHONUNBUFFERED: "1"
       PYTHONPATH: payload/part4/v6:payload/part4/training
-      SPATIAL_RUN_ID: \${{ github.event.inputs.spatial_run_id || '50647182006' }}
-      SPATIAL_ARTIFACT: \${{ github.event.inputs.spatial_artifact_name || 'pulse-v6-expanded-hc512-4096-20e-50647182006' }}
-      TRACK_RUN_ID: \${{ github.event.inputs.track_run_id || '50663645889' }}
-      TRACK_ARTIFACT: \${{ github.event.inputs.track_artifact_name || 'pulse-v6-3d-track-training-50663645889' }}
-      REFERENCE_RUN_ID: \${{ github.event.inputs.reference_run_id || '50655055711' }}
-      REFERENCE_ARTIFACT: \${{ github.event.inputs.reference_artifact_name || 'pulse-v6-3d-reference-50655055711' }}
+      SPATIAL_RUN_ID: ${{ github.event.inputs.spatial_run_id || '50647182006' }}
+      SPATIAL_ARTIFACT: ${{ github.event.inputs.spatial_artifact_name || 'pulse-v6-expanded-hc512-4096-20e-50647182006' }}
+      TRACK_RUN_ID: ${{ github.event.inputs.track_run_id || '50663645889' }}
+      TRACK_ARTIFACT: ${{ github.event.inputs.track_artifact_name || 'pulse-v6-3d-track-training-50663645889' }}
+      REFERENCE_RUN_ID: ${{ github.event.inputs.reference_run_id || '50655055711' }}
+      REFERENCE_ARTIFACT: ${{ github.event.inputs.reference_artifact_name || 'pulse-v6-3d-reference-50655055711' }}
     steps:
       - name: Checkout Terra branch
         uses: actions/checkout@v4
@@ -117,28 +117,28 @@ jobs:
       - name: Download selected Vision Core checkpoint
         uses: actions/download-artifact@v4
         with:
-          run-id: \${{ env.SPATIAL_RUN_ID }}
-          name: \${{ env.SPATIAL_ARTIFACT }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          run-id: ${{ env.SPATIAL_RUN_ID }}
+          name: ${{ env.SPATIAL_ARTIFACT }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           path: /tmp/terra-spatial-source
 
       - name: Download Temporal, RTX and Motion expert checkpoints
         uses: actions/download-artifact@v4
         with:
-          run-id: \${{ env.TRACK_RUN_ID }}
-          name: \${{ env.TRACK_ARTIFACT }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          run-id: ${{ env.TRACK_RUN_ID }}
+          name: ${{ env.TRACK_ARTIFACT }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           path: /tmp/terra-track-source
 
       - name: Download frozen source-isolated 3D reference corpus
         uses: actions/download-artifact@v4
         with:
-          run-id: \${{ env.REFERENCE_RUN_ID }}
-          name: \${{ env.REFERENCE_ARTIFACT }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          run-id: ${{ env.REFERENCE_RUN_ID }}
+          name: ${{ env.REFERENCE_ARTIFACT }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           path: /tmp/terra-reference
 
       - name: Re-audit the reference corpus before model evaluation
@@ -292,7 +292,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-v6-terra-multitrack-\${{ github.run_id }}
+          name: pulse-v6-terra-multitrack-${{ github.run_id }}
           path: |
             /tmp/terra-package/
             /tmp/terra-evidence/
