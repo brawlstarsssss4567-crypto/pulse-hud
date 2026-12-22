@@ -388,7 +388,8 @@ controls = replaceOnce(controls,
     });
     if (!document.hidden) startHephaestus();
   }
-  installPulseHephaestusPanel();
+  installPulseHephaestusPanel();`,
+  'gaming mode selector handler');
 controls = replaceOnce(controls,
   "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub'].forEach(id => { if ($(id)) $(id).disabled = true; });",
   "  ['astraAutoEnabled', 'astraUsageAccess', 'astraManualProfile', 'astraRememberApp', 'astraOpenGamingHub', 'pulseGamingMode'].forEach(id => { if ($(id)) $(id).disabled = true; });",
