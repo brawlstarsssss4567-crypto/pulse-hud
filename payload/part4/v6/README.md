@@ -1,42 +1,35 @@
-# PULSE DLSS V6 Astra — Foundation and First Trainable Track
+# PULSE DLSS V6 Astra — foundation and research tracks
 
 ## Implemented foundation
-- Modular system specification and machine-readable 17-module dependency graph.
-- Versioned runtime/frame contracts, model package schema, TypeScript bridge interfaces and CPU CI checks.
+- Modular V6 architecture specification and dependency graph.
+- Versioned runtime/frame contracts, model-package schema, TypeScript bridge interfaces and CPU CI checks.
 - Safe provider selection, memory/thermal admission, temporal-history reset, training-split and benchmark promotion rules.
 
-## V6 Vision Core — trainable implementation
-- \`pulse_v6_spatial_model.py\`: phase-aware polyphase stem, learned relative-position window attention, gated spatial mixer, multi-scale pyramid and dual residual reconstruction head.
-- \`train_pulse_v6_spatial.py\`: audited image input, train-only hard-example replay, EMA selection, warm-start from compatible V6 weights, exact resume checkpoints and configurable validation cadence.
-- \`prepare_uhd_iqa_dataset.py\`: fetches 2,048 distinct CC0 UHD-IQA training photos and 512 source-disjoint validation/test photos via HTTP range requests; it excludes the previous 136-scene LUCID holdout.
-- \`evaluate_pulse_v6.py\`: exact paired x2 PSNR/SSIM evaluation.
-- \`compare_pulse_v5_v6.py\`: V5/V6 comparison that rejects different ordered image pairs or content fingerprints.
+## Vision Core — spatial x2
+- `pulse_v6_spatial_model.py`: phase-aware polyphase stem, learned relative-position window attention, gated spatial mixer, multi-scale pyramid and dual residual reconstruction head.
+- `train_pulse_v6_spatial.py`: audited image input, EMA selection, compatible checkpoint warm-start, exact resume checkpoints, configurable validation cadence and train-only hard-example replay.
+- The reconstruction objective remains MSE-primary. A controlled detail-aware research profile adds small gradient and Laplacian terms (weights 0.01 and 0.0015); the replay sampler additionally uses bounded per-sample Sobel-edge and high-frequency errors to prioritize difficult training photos.
+- `evaluate_pulse_v6.py`: exact paired x2 PSNR/SSIM evaluation plus per-scene detail diagnostics.
+- `compare_pulse_v5_v6.py`: V5/V6 comparison that rejects different ordered image pairs or content fingerprints and reports detail-tier results.
 
-## Current large-run recipe
-- 40 epochs.
-- 2,048 unique source photographs from UHD-IQA's official training split.
-- 512 distinct photos from its validation/test splits.
-- Batch size 5.
-- Full 512-scene EMA validation every two epochs; final epoch always validated.
-- Warm-starts from the previous V6 checkpoint, but resets optimizer, schedule and sampler for the new source corpus.
-- Re-evaluates the pinned V5 checkpoint on the exact same 512 HR/LR pairs before comparing.
+## Current historical-union refinement recipe
+The manually dispatched workflow uses a verified V6 challenger checkpoint from run `50647182006` as its warm start, then performs a second 20-epoch CPU training cycle. It rebuilds the historical V3–V6 photo union with 4,096 new CC0-1.0 HC512 source photos, reserves 512 independent HC512 source photos for validation, uses batch size 5 and validates the full holdout every two epochs. The HC512 immutable revision is recorded in the source manifest; `--new-revision` can pin an exact commit when reproducing a prior split.
 
-UHD-IQA's images are declared CC0-1.0 by the University of Konstanz. The dataset contains 6,073 authentic 4K photographs with separate train, validation and test partitions. The previous 136-scene holdout is explicitly excluded from the new 512-scene benchmark. See the [official dataset page](https://database.mmsp-kn.de/uhd-iqa-benchmark-database.html).
+This is a research training workflow, not a production release. The resulting checkpoint must still pass the strict V6 export evidence contract, same-scene V5 PSNR/SSIM comparison, paired LPIPS comparison and Android package checks. The workflow does not claim that a 35 dB target or a mobile performance target has already been achieved.
 
-The data-preparation script uses HTTP byte ranges to read only selected ZIP members. If the hosting server does not support byte ranges or the source IDs cannot be mapped without ambiguity, preparation fails closed rather than downloading the whole 10.7 GB archive or silently reusing scenes.
- 
-## Honest scope
-The 40-epoch run trains **Vision Core / spatial x2 only**. Temporal Core, RTX Neural and Motion Engine remain separate tracks because they require source-isolated videos, aligned depth/motion/normal/albedo buffers, or paired noisy/clean HDR render data. The spatial checkpoint is not ready for deployment until quality, latency, memory, mobile runtime, renderer integration and device checks pass.
+## Dataset and audit
+Historical source photos are tracked by original source-photo ID and content hashes. The audit rejects source leakage and verifies both train and validation files. The separate `prepare_uhd_iqa_dataset.py` path remains available as an alternative dataset experiment; it is not the active historical-union workflow described above.
 
+## Temporal Core
+- Temporal training now requires a strict, compatible pretrained V6 spatial checkpoint.
+- The spatial backbone is frozen during temporal warm-up by default and its checkpoint SHA-256, architecture and freeze state are recorded.
+- Temporal evaluation remains experimental and separate from the spatial export gate.
 
-## Detail-aware challenger experiment
-A controlled research challenger keeps pixel MSE as the primary objective and adds small auxiliary horizontal/vertical gradient and Laplacian losses (weights 0.01 and 0.0015). Hard-example replay remains ranked by per-sample MSE. The run is accepted only from the same independent 512-scene V5/V6 benchmark; these auxiliary losses are an experiment, not a promised quality gain. The 20-epoch workflow's verification checks exactly 20 epoch records, preventing the former stale 40-epoch assertion from invalidating a completed run.
+## RTX Neural, Motion and 3D reference tracks
+These tracks have their own data preparation, training, diagnostics and CPU validation. They are not yet evidence of end-to-end rendering integration or device acceleration. The Android multi-track runtime bridge is wired into the Part 4 installer, but the model tracks still need signed assets and physical-device validation.
 
-
-## V6 quality diagnostics and detail-aware replay
-
-- The spatial evaluator records target-detail score (mean Sobel gradient magnitude), edge reconstruction error and high-frequency reconstruction error for each scene.
+## Quality diagnostics and promotion
+- Per-scene target-detail score (mean Sobel gradient magnitude), edge reconstruction error and high-frequency reconstruction error are recorded.
 - Scenes are split into deterministic, near-equal low/medium/high detail tertiles based on ground-truth HR detail.
-- The V5/V6 comparison reports paired PSNR and SSIM deltas for each detail tier.
-- During training, the replay sampler combines per-sample MSE with bounded Sobel-edge and high-frequency errors. These extra metrics affect only which TRAIN images are revisited; the reconstruction loss remains independently configurable.
-- These are diagnostic and sampling signals, not proof of perceptual superiority. Promotion still depends on frozen paired quality benchmarks, latency and mobile-runtime checks.
+- Replay priority combines per-sample MSE with bounded edge and high-frequency errors; this only changes which TRAIN samples are revisited.
+- Diagnostic improvements are not proof of perceptual superiority. Promotion still depends on frozen paired quality benchmarks, LPIPS, latency, memory, renderer integration and physical Android checks.

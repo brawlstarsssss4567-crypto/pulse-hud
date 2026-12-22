@@ -1,10 +1,10 @@
-name: PULSE DLSS V6 Astra — integrated detail-aware challenger (20 epochs)
+name: PULSE DLSS V6 Astra — integrated detail-aware challenger refinement (20 epochs)
 
 on:
   workflow_dispatch:
     inputs:
       epochs:
-        description: "Training epochs (fixed research recipe: 40)"
+        description: "Training epochs (fixed research recipe: 20)"
         required: true
         default: "20"
         type: string
@@ -121,7 +121,16 @@ jobs:
           repository: ${{ github.repository }}
           run-id: 50626239553
 
-      - name: Verify V5 reference and V6 warm-start packages
+      - name: Download latest verified detail-aware V6 checkpoint for a second training cycle
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-v6-expanded-hc512-4096-20e-50647182006
+          path: /tmp/pulse-v6-challenger
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50647182006
+
+      - name: Verify V5 reference, dataset manifest and V6 challenger warm-start packages
         shell: bash
         run: |
           set -euo pipefail
@@ -129,23 +138,26 @@ jobs:
           test -s /tmp/pulse-v5-reference/astra-v5-spatial/training_metrics.json
           test -s /tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial/best.pt
           test -s /tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial/training_metrics.json
+          test -s /tmp/pulse-v6-previous/pulse-v6-dataset/lucid_ingestion.json
+          test -s /tmp/pulse-v6-challenger/v6-spatial/best.pt
+          test -s /tmp/pulse-v6-challenger/v6-spatial/training_metrics.json
           python - <<'PY'
           import json, pathlib
           v5 = pathlib.Path("/tmp/pulse-v5-reference/astra-v5-spatial")
-          v6 = pathlib.Path("/tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial")
+          v6 = pathlib.Path("/tmp/pulse-v6-challenger/v6-spatial")
           v5_metrics = json.loads((v5 / "training_metrics.json").read_text())
           v5_report = json.loads((v5 / "paired_benchmark_metrics.json").read_text())
           v6_metrics = json.loads((v6 / "training_metrics.json").read_text())
           if v5_metrics.get("model_architecture_version") != 5:
               raise SystemExit("V5 reference package has the wrong architecture version.")
-          if v6_metrics.get("model_architecture_version") != 6:
-              raise SystemExit("Warm-start package is not the V6 model.")
+          if v6_metrics.get("model_architecture_version") != 6 or v6_metrics.get("epochs") != 20:
+              raise SystemExit("Latest V6 challenger package is not a completed 20-epoch V6 run.")
           if v5_report.get("images_evaluated") != 136:
               raise SystemExit("Pinned V5 reference artifact does not contain its 136-scene benchmark.")
           if v6_metrics.get("architecture_config") != {"channels": 48, "depth": 4, "heads": 4, "window_size": 8}:
               raise SystemExit("V6 warm-start architecture does not match the requested model configuration.")
           print("Verified V5 reference:", v5_report["pulse_global_psnr_db"], "dB PSNR")
-          print("Verified V6 warm-start checkpoint:", v6_metrics["checkpoint_sha256"])
+          print("Verified V6 challenger warm-start checkpoint:", v6_metrics["checkpoint_sha256"])
           PY
 
       - name: Rebuild and merge verified V3–V6 historical photos with 4096 new HC512 photos
@@ -221,7 +233,7 @@ jobs:
             --validation-interval 2 \
             --edge-loss-weight 0.01 \
             --laplacian-loss-weight 0.0015 \
-            --initialize-from /tmp/pulse-v6-previous/pulse-v6-artifacts/v6-spatial/best.pt \
+            --initialize-from /tmp/pulse-v6-challenger/v6-spatial/best.pt \
             --dataset-provenance "$DATA_PROVENANCE"
 
       - name: Verify the completed 20-epoch V6 training run
@@ -298,7 +310,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-v6-expanded-hc512-4096-20e-${{ github.run_id }}
+          name: pulse-v6-detail-aware-refinement-20e-${{ github.run_id }}
           path: |
             /tmp/pulse-v6-historical-union-artifacts/
           if-no-files-found: warn
