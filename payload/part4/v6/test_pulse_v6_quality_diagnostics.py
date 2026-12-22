@@ -7,6 +7,7 @@ from compare_pulse_v5_v6 import compare
 from quality_diagnostics import (
     assign_detail_buckets,
     compute_detail_metrics,
+    compute_per_sample_detail_errors,
     summarize_detail_buckets,
 )
 
@@ -26,6 +27,31 @@ class DetailMetricTests(unittest.TestCase):
         flat_score = compute_detail_metrics(flat, flat)["target_detail_score"]
         textured_score = compute_detail_metrics(textured, textured)["target_detail_score"]
         self.assertLess(flat_score, textured_score)
+
+    def test_per_sample_detail_errors_are_zero_for_exact_reconstruction(self):
+        target = torch.rand(3, 3, 32, 32)
+        edge, high_frequency = compute_per_sample_detail_errors(target, target)
+        self.assertEqual(tuple(edge.shape), (3,))
+        self.assertEqual(tuple(high_frequency.shape), (3,))
+        self.assertTrue(torch.allclose(edge, torch.zeros_like(edge), atol=1e-7))
+        self.assertTrue(torch.allclose(high_frequency, torch.zeros_like(high_frequency), atol=1e-7))
+
+    def test_detail_replay_signal_prioritizes_edges_and_high_frequencies(self):
+        flat = torch.full((1, 3, 32, 32), 0.5)
+        checker = (
+            (torch.arange(32).view(1, 1, 1, 32)
+             + torch.arange(32).view(1, 1, 32, 1)) % 2
+        ).to(torch.float32).repeat(1, 3, 1, 1)
+        target = torch.cat((flat, checker), dim=0)
+        blurred_checker = torch.nn.functional.avg_pool2d(
+            checker, 3, stride=1, padding=1, count_include_pad=False
+        )
+        prediction = torch.cat((flat, blurred_checker), dim=0)
+        edge, high_frequency = compute_per_sample_detail_errors(prediction, target)
+        self.assertAlmostEqual(edge[0].item(), 0.0, places=7)
+        self.assertAlmostEqual(high_frequency[0].item(), 0.0, places=7)
+        self.assertGreater(edge[1].item(), edge[0].item())
+        self.assertGreater(high_frequency[1].item(), high_frequency[0].item())
 
     def test_rejects_mismatched_and_non_finite_tensors(self):
         target = torch.rand(1, 3, 16, 16)

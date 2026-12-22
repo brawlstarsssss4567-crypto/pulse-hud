@@ -70,6 +70,56 @@ def compute_detail_metrics(prediction: torch.Tensor, target: torch.Tensor) -> di
     }
 
 
+def compute_per_sample_detail_errors(
+    prediction: torch.Tensor,
+    target: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return per-image Sobel edge and high-frequency L1 errors for replay ranking.
+
+    This helper is intended for training-split hard-example prioritization only.
+    It does not read or consume validation/test samples. The main reconstruction
+    objective can remain MSE while replay probability also reflects detail errors.
+    """
+    if prediction.ndim != 4 or target.ndim != 4:
+        raise ValueError("prediction and target must be NCHW tensors.")
+    if prediction.shape != target.shape or prediction.shape[1] != 3:
+        raise ValueError("prediction and target must be matching NCHW RGB tensors.")
+    if not torch.is_floating_point(prediction) or not torch.is_floating_point(target):
+        raise TypeError("prediction and target must use floating-point tensors.")
+    if prediction.shape[-2] < 2 or prediction.shape[-1] < 2:
+        raise ValueError("detail replay requires images at least 2x2.")
+    if not bool(torch.isfinite(prediction).all()) or not bool(torch.isfinite(target).all()):
+        raise ValueError("prediction and target must contain only finite values.")
+
+    weights = target.new_tensor((0.299, 0.587, 0.114)).view(1, 3, 1, 1)
+    target_gray = (target * weights).sum(dim=1, keepdim=True)
+    prediction_gray = (prediction * weights).sum(dim=1, keepdim=True)
+    sobel_x = target.new_tensor(
+        ((-1.0, 0.0, 1.0), (-2.0, 0.0, 2.0), (-1.0, 0.0, 1.0))
+    ).view(1, 1, 3, 3) / 8.0
+    sobel_y = sobel_x.transpose(2, 3)
+
+    def gradient_pair(value: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        padded = F.pad(value, (1, 1, 1, 1), mode="replicate")
+        return F.conv2d(padded, sobel_x), F.conv2d(padded, sobel_y)
+
+    target_x, target_y = gradient_pair(target_gray)
+    prediction_x, prediction_y = gradient_pair(prediction_gray)
+    edge_error = 0.5 * (
+        (prediction_x - target_x).abs().mean(dim=(1, 2, 3))
+        + (prediction_y - target_y).abs().mean(dim=(1, 2, 3))
+    )
+
+    target_blur = F.avg_pool2d(target, 3, stride=1, padding=1, count_include_pad=False)
+    prediction_blur = F.avg_pool2d(
+        prediction, 3, stride=1, padding=1, count_include_pad=False
+    )
+    target_high = target - target_blur
+    prediction_high = prediction - prediction_blur
+    high_frequency_error = (prediction_high - target_high).abs().mean(dim=(1, 2, 3))
+    return edge_error, high_frequency_error
+
+
 def assign_detail_buckets(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Assign deterministic, near-equal tertiles ranked by target detail score."""
     copied = [dict(row) for row in rows]
