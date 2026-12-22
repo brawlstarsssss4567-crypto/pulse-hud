@@ -9,7 +9,7 @@ import torch
 
 from compare_pulse_v5_v6 import compare
 from pulse_v6_spatial_model import PULSEV6SpatialNet
-from train_pulse_v6_spatial import compute_spatial_reconstruction_loss, run_training
+from train_pulse_v6_spatial import compute_replay_difficulty, compute_spatial_reconstruction_loss, run_training
 
 
 class V6SpatialModelTests(unittest.TestCase):
@@ -77,6 +77,35 @@ class V6DetailAwareLossTests(unittest.TestCase):
             compute_spatial_reconstruction_loss(prediction, prediction, edge_loss_weight=-0.1)
         with self.assertRaises(ValueError):
             compute_spatial_reconstruction_loss(prediction, prediction, laplacian_loss_weight=0.2)
+
+
+    def test_replay_priority_combines_mse_and_detail_errors(self):
+        mse = torch.tensor([0.10, 0.10, 0.20])
+        edge = torch.tensor([0.00, 0.20, 0.00])
+        high = torch.tensor([0.00, 0.10, 0.00])
+        priority = compute_replay_difficulty(mse, edge, high)
+        torch.testing.assert_close(priority, torch.tensor([0.10, 0.115, 0.20]))
+        self.assertGreater(priority[1].item(), mse[1].item())
+
+    def test_zero_replay_detail_weights_preserve_mse_order(self):
+        mse = torch.tensor([0.20, 0.10])
+        edge = torch.tensor([9.0, 0.0])
+        high = torch.tensor([7.0, 0.0])
+        priority = compute_replay_difficulty(
+            mse, edge, high, edge_weight=0.0, high_frequency_weight=0.0
+        )
+        torch.testing.assert_close(priority, mse)
+
+    def test_replay_priority_rejects_invalid_metrics_and_weights(self):
+        mse = torch.tensor([0.1, 0.2])
+        edge = torch.tensor([0.0, 0.1])
+        high = torch.tensor([0.0, 0.1])
+        with self.assertRaises(ValueError):
+            compute_replay_difficulty(mse, edge[:1], high)
+        with self.assertRaises(ValueError):
+            compute_replay_difficulty(mse, edge, high, edge_weight=float("nan"))
+        with self.assertRaises(ValueError):
+            compute_replay_difficulty(mse, edge, torch.tensor([0.0, float("inf")]))
 
 
 class V6TrainingSmokeTests(unittest.TestCase):
