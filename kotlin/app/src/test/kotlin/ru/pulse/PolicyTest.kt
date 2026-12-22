@@ -70,3 +70,26 @@ class SessionTest {
         assertEquals(60,s.times.size)
     }
 }
+
+class LocalSRTest {
+    @Test fun flatImage(){
+        val color=0xff4c88aa.toInt()
+        val model=LocalSR(IntArray(65*49){color},65,49)
+        val fit=model.fit()
+        assertFalse(fit.useModel)
+        val row=IntArray(4*65)
+        for(y in listOf(0,24,48)){
+            model.renderRow(y,fit,row)
+            assertTrue(row.all{it==color})
+        }
+    }
+    @Test fun edges(){
+        val model=LocalSR(IntArray(192*96){if(it%20<10)-1 else 0xff000000.toInt()},192,96)
+        val fit=model.fit()
+        assertTrue(fit.learned.isFinite())
+        assertTrue(fit.useModel)
+        val row=IntArray(4*192)
+        model.renderRow(47,fit,row)
+        assertTrue(row.all{it ushr 24==255})
+    }
+}

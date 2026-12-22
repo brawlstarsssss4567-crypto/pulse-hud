@@ -116,6 +116,7 @@ class MainActivity:Page(),SensorEventListener {
             label(mode.config.size+"   ·   "+mode.config.scale.title,14,muted)
             action("Запустить сцену",true){launch()}
             action("Сравнить замеры"){open(2)}
+            action("Свой кадр ×2"){startActivity(Intent(this@MainActivity,Photo::class.java))}
         }
         sessionHistory(prefs).optJSONObject(0)?.let{last->
             body.card{
@@ -265,6 +266,7 @@ class MainActivity:Page(),SensorEventListener {
             label("Линейное ×2 и Mobile SR ×2 на одной траектории. Два прогона каждого варианта с обратным порядком.",14,muted)
             prefs.getString("pairedResult",null)?.let{label(it,15,mint,true)}
             action("Начать серию",true){launch(paired=true)}
+            action("Увеличить свой кадр"){startActivity(Intent(this@MainActivity,Photo::class.java))}
             action("Сцена  ·  "+if(studioPreset().eclipse)"Затмение" else "Сетка"){
                 pick("Сцена",listOf("Затмение","Сетка")){i->prefs.edit().putBoolean("eclipse",i==0).apply();render()}
             }

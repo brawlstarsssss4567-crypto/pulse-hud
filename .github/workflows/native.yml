@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: eclipse-android-${{ github.ref }}
+  group: eclipse-android17-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   package:
@@ -84,13 +84,16 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_4
+          disk-size: 6G
+          ram-size: 3072M
           emulator-boot-timeout: 180
-          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none
+          emulator-options: -no-window -partition-size 6144 -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none
           disable-animations: true
           script: |
             adb shell wm size 720x1560
             adb shell wm density 320
             adb shell input keyevent 82
+            adb shell df -h /data
             adb install apk/*apk
             adb shell am start -W -n ru.pulse.hud.native20/ru.pulse.MainActivity
             timeout 320 python kotlin/smoke.py
