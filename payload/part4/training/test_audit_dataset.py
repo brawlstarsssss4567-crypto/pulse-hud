@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -139,6 +140,46 @@ class DatasetAuditTests(unittest.TestCase):
         ])
         with self.assertRaisesRegex(RuntimeError, "identical source video"):
             audit_dataset(self.root, self.provenance())
+
+
+    def test_v6_source_photo_audit_reports_zero_validation_source_overlap(self):
+        train_path = self.write_image("train", "train-photo.png", (10, 20, 30), size=(512, 512))
+        validation_path = self.write_image("val", "validation-photo.png", (30, 20, 10), size=(512, 512))
+        lr_dir = self.root / "benchmark" / "x2"
+        lr_dir.mkdir(parents=True)
+        lr_path = lr_dir / "validation-lr.png"
+        Image.new("RGB", (256, 256), (20, 30, 40)).save(lr_path)
+        previous = {"manifest_sha256": "b" * 64, "unique_source_ids_excluded": 50}
+        manifest = {
+            "schema_version": 1,
+            "dataset_id": "Phips/lucid-cc0-v2-hc-512",
+            "license": "cc0-1.0",
+            "revision": "a" * 40,
+            "train_images": 1,
+            "validation_scenes": 1,
+            "training_samples": [{
+                "source_id": "100",
+                "file": train_path.name,
+                "sha256": hashlib.sha256(train_path.read_bytes()).hexdigest(),
+            }],
+            "validation_samples": [{
+                "source_id": "200",
+                "file": validation_path.name,
+                "hr_sha256": hashlib.sha256(validation_path.read_bytes()).hexdigest(),
+                "lr_file": lr_path.name,
+                "lr_sha256": hashlib.sha256(lr_path.read_bytes()).hexdigest(),
+            }],
+            "previous_v6_training": previous,
+        }
+        (self.root / "lucid_source_split.json").write_text(
+            json.dumps(manifest), encoding="utf-8"
+        )
+        report = audit_dataset(self.root, self.provenance())
+        split = report["lucid_source_split"]
+        self.assertEqual(split["train_source_overlap"], 0)
+        self.assertEqual(split["validation_source_overlap"], 0)
+        self.assertEqual(split["train_source_photos"], 1)
+        self.assertEqual(split["validation_source_photos"], 1)
 
 
 if __name__ == "__main__":
