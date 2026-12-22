@@ -3,7 +3,7 @@ precision highp float;
 precision highp int;
 uniform highp sampler2D lr, vectors, history;
 uniform vec2 jitter;
-uniform bool reuse;
+uniform bool reuse, eclipse;
 layout(location=0) out vec4 result;
 #ifdef CAPTURE
 layout(location=1) out vec4 edge;
@@ -61,6 +61,13 @@ void main(){
     crisp=vec4(sharp,0.);
     previous=vec4(hist,0.);
 #else
+    // A stationary star field has a different spectrum from the moving
+    // spheres and grid. Keep clipping and the same disocclusion checks.
+    if(eclipse && valid && c.a<.001 && old.a<.001){
+        vec3 sky=mix(base,hist,.64)+.18*(sharp-base);
+        result=vec4(clamp(sky,lo,hi),c.a);
+        return;
+    }
     vec3 a=guided-base,b=sharp-base,h=hist-base;
     vec4 x=vec4(contrast,luma(abs(a)),luma(abs(b)),luma(abs(h)));
     vec4 y=vec4(luma(base),valid?1.:0.,luma(abs(a-h)),luma(abs(b-h)));

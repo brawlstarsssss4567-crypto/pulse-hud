@@ -203,6 +203,7 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
                 glUseProgram(sr)
                 glUniform2f(loc(sr,"jitter"),x,y)
                 glUniform1i(loc(sr,"reuse"),if(reuse) 1 else 0)
+                glUniform1i(loc(sr,"eclipse"),if(c.eclipse)1 else 0)
                 texture(sr,"lr",0,image)
                 texture(sr,"vectors",1,low.tex[1])
                 texture(sr,"history",2,history[1-frame%2].tex[0])

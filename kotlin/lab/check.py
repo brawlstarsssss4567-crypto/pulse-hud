@@ -20,7 +20,7 @@ for eclipse in [False,True]:
         low.draw(scene,size=(w,h),time=i*.045,prior=(i-1)*.045,seed=3.,jitter=jitter,
                  rays=True,softLight=True,occlusion=True,interpolate=True,eclipse=eclipse)
         lit.draw(light,[low.tex[0],low.tex[2]],denoise=True)
-        a.draw(sr,[lit.tex[0],low.tex[1],b.tex[0]],jitter=jitter,reuse=i>0)
+        a.draw(sr,[lit.tex[0],low.tex[1],b.tex[0]],jitter=jitter,reuse=i>0,eclipse=eclipse)
         if i:
             draw(display,mid,dict(earlier=b.tex[0],later=a.tex[0],backward=low.tex[1],forwardMap=low.tex[3]),
                  jitter=jitter,displaySize=(2*w,2*h))

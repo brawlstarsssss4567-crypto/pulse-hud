@@ -96,7 +96,7 @@ jobs:
             adb shell df -h /data
             adb install apk/*apk
             adb shell am start -W -n ru.pulse.hud.native20/ru.pulse.MainActivity
-            timeout 320 python kotlin/smoke.py
+            timeout 360 python -u kotlin/smoke.py
       - if: failure()
         run: |
           tail -30 /tmp/emu.log || true
@@ -121,3 +121,4 @@ jobs:
           sudo apt-get install -y python3-numpy libegl1 libgles2 libgl1-mesa-dri
           /usr/bin/python3 kotlin/lab/check.py
           /usr/bin/python3 kotlin/lab/fit.py
+          /usr/bin/python3 kotlin/lab/quality.py

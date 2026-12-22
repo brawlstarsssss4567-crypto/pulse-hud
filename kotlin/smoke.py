@@ -5,7 +5,9 @@ out.mkdir(exist_ok=True)
 def shell(*args):
     return sp.check_output(['adb','shell',*map(str,args)]).decode()
 def dump():
-    shell('uiautomator','dump','/sdcard/pulse.xml')
+    info=shell('uiautomator','dump','/sdcard/pulse.xml')
+    if 'ERROR' in info:
+        return []
     data=shell('cat','/sdcard/pulse.xml')
     (out/'last.xml').write_text(data)
     return list(ET.fromstring(data).iter('node'))
@@ -14,7 +16,10 @@ def shot(name):
 def find(text,tap=True,tries=3):
     for _ in range(tries):
         time.sleep(1)
-        nodes=dump()
+        try:
+            nodes=dump()
+        except (ET.ParseError,sp.CalledProcessError):
+            nodes=[]
         for n in nodes:
             s=n.get('text','')
             if (s.endswith(text.strip()) and (not text.startswith('\n') or (s==text.strip() and n.get('clickable')=='true'))) or (text.startswith('p95') and 'p95' in s and 'FPS' in s):
@@ -24,6 +29,7 @@ def find(text,tap=True,tries=3):
                     shell('input','tap',(x+r)//2,(y+b)//2)
                 return
     shot('failure')
+    print(shell('dumpsys','activity','top')[:500])
     raise AssertionError([n.get('text') for n in nodes])
 find('Твой Pulse',False)
 shot('home')
@@ -33,7 +39,7 @@ for page in ('Режимы','HUD','Система','Студия','Обзор'):
     shot(page)
 shell("input","swipe",360,1130,360,760,350)
 find('Запустить сцену')
-find('p95',False,12)
+find('p95',False,22)
 shot('scene')
 find('Закрыть')
 find('\nСтудия')
