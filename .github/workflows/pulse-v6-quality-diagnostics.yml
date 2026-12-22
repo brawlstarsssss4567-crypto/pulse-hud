@@ -1,0 +1,54 @@
+name: PULSE V6 quality diagnostics CI
+
+on:
+  push:
+    branches:
+      - pulse-v6-special
+    paths:
+      - "payload/part4/v6/quality_diagnostics.py"
+      - "payload/part4/v6/train_pulse_v6_spatial.py"
+      - "payload/part4/v6/evaluate_pulse_v6.py"
+      - "payload/part4/v6/compare_pulse_v5_v6.py"
+      - "payload/part4/v6/test_pulse_v6_quality_diagnostics.py"
+      - "payload/part4/v6/test_pulse_v6_training.py"
+      - ".github/workflows/pulse-v6-quality-diagnostics.yml"
+  pull_request:
+    branches:
+      - pulse-v6-special
+    paths:
+      - "payload/part4/v6/quality_diagnostics.py"
+      - "payload/part4/v6/train_pulse_v6_spatial.py"
+      - "payload/part4/v6/evaluate_pulse_v6.py"
+      - "payload/part4/v6/compare_pulse_v5_v6.py"
+      - "payload/part4/v6/test_pulse_v6_quality_diagnostics.py"
+      - "payload/part4/v6/test_pulse_v6_training.py"
+      - ".github/workflows/pulse-v6-quality-diagnostics.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-v6-quality-diagnostics-special
+  cancel-in-progress: true
+
+jobs:
+  quality-diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+      - name: Compile detail-aware code and run focused unit tests
+        env:
+          PYTHONPATH: payload/part4/v6:payload/part4/training
+        run: |
+          python -m py_compile payload/part4/v6/quality_diagnostics.py payload/part4/v6/train_pulse_v6_spatial.py payload/part4/v6/evaluate_pulse_v6.py payload/part4/v6/compare_pulse_v5_v6.py
+          python -m unittest -v test_pulse_v6_quality_diagnostics test_pulse_v6_training
