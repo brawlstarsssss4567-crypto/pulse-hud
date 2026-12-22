@@ -1,0 +1,677 @@
+{
+  "schema_version": 1,
+  "project": "PULSE DLSS V6 Astra",
+  "checked_at_utc": "2026-12-20T17:20:00Z",
+  "source_branch": "pulse-v6-historical-photo-union",
+  "source_commit": "37cfbd397512bf60ed47b845704b1d20a10aef8a",
+  "primary_training": {
+    "workflow_run_id": 50632653152,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50632653152",
+    "job_id": 156234855799,
+    "status": "in_progress",
+    "current_step": "Train V6 for 40 epochs on historical union plus 2048 new photos, batch size 5",
+    "steps_completed": 11,
+    "total_steps": 19,
+    "epochs_planned": 40,
+    "epochs_completed_at_last_check": null,
+    "batch_size": 5,
+    "device": "CPU GitHub Actions runner",
+    "warm_start": "previous V6 spatial checkpoint",
+    "data": {
+      "historical_unique_source_photos": 2686,
+      "new_hc512_training_photos": 2048,
+      "total_training_photos": 4734,
+      "independent_validation_scenes": 512,
+      "historical_sources": [
+        "V3",
+        "V4",
+        "V5 Unified",
+        "V5 Astra",
+        "V6 baseline"
+      ],
+      "source_level_overlap_between_train_and_validation": 0
+    },
+    "metrics": {
+      "psnr_db": null,
+      "ssim": null,
+      "validation_epochs": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40
+      ]
+    },
+    "checkpoint_policy": "last_training_state.pt is saved after every completed epoch inside the runner; best.pt is updated after validation improvements; artifact is uploaded at workflow end."
+  },
+  "comparison_training": {
+    "workflow_run_id": 50629517470,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50629517470",
+    "status": "success",
+    "current_step": "Train V6 for 40 epochs on 2048 new photos with batch size 5",
+    "role": "completed new-data-only control run and first V6 research-quality win over V5",
+    "completed": true,
+    "job_id": 156224897257,
+    "artifact_id": 17375484319,
+    "artifact_name": "pulse-v6-uhdiqa-40e-50629517470",
+    "epochs_completed": 40,
+    "batch_size": 5,
+    "training_images": 2048,
+    "validation_scenes": 512,
+    "warm_started": true,
+    "device": "CPU GitHub Actions runner"
+  },
+  "new_github_intake": {
+    "source_branch": "pulse-black-hole-foundation",
+    "base_path": "payload/part4/training/huggingface-inbox",
+    "batches": [
+      {
+        "id": "2026-12-20T13-18-47-875Z-wqshbx0",
+        "manifest_path": "payload/part4/training/huggingface-inbox/2026-12-20T13-18-47-875Z-wqshbx0/pulse_laptop_manifest.json",
+        "sample_tiles": 24,
+        "unique_source_photo_ids": 9
+      },
+      {
+        "id": "2026-12-20T13-20-07-354Z-nqo1g9o",
+        "manifest_path": "payload/part4/training/huggingface-inbox/2026-12-20T13-20-07-354Z-nqo1g9o/pulse_laptop_manifest.json",
+        "sample_tiles": 24,
+        "unique_source_photo_ids": 10
+      }
+    ],
+    "total_tiles": 48,
+    "unique_source_photo_ids_before_historical_deduplication": 19,
+    "dimensions": "256x256",
+    "declared_dataset": "Phips/lucid-cc0-v2",
+    "dataset_revision": "b074d1c83ce156ea4cfac762a1090d02c9b52545",
+    "declared_license": "cc0-1.0",
+    "unique_file_sha256_count": 48,
+    "included_in_primary_training_snapshot": false,
+    "next_action": "Compare the 19 source-photo IDs and pixel hashes with the completed historical-union manifest; append only genuinely new sources in a subsequent incremental training cycle.",
+    "source_photo_ids": [
+      "1681674",
+      "571666",
+      "1688690",
+      "1675572",
+      "1678896",
+      "46419",
+      "1685512",
+      "1648311",
+      "1648312",
+      "1695414",
+      "1635067",
+      "1695416",
+      "1695418",
+      "1695420",
+      "1695422",
+      "46613",
+      "1676510",
+      "1682228",
+      "1689628"
+    ],
+    "historical_overlap_status": "pending; historical dataset manifest is produced as a training artifact after the active run"
+  },
+  "verified_history": {
+    "historical_reconstruction": "success",
+    "historical_dataset_audit": "success",
+    "historical_source_photo_unique_count": 2686,
+    "versions": {
+      "V3": "verified against historical data hash",
+      "V4": "verified against historical data hash",
+      "V5_Unified": "same training selection as V4",
+      "V5_Astra": "verified against historical data hash",
+      "V6_Baseline": "same training selection as V5 Astra"
+    },
+    "historical_reconstruction_workflow_run_id": 50632653152
+  },
+  "next_evidence_required": [
+    "Complete paired detail-aware V5/V6 evaluation by Sobel-detail tertiles on exact 512 scenes.",
+    "Add 3D direct-light renderer audit test to CI and validate Temporal/FrameGen/RTX dataset manifests.",
+    "Finish 4,734 and 6,782 source-photo Spatial runs and measure paired independent PSNR/SSIM.",
+    "Train Temporal, Neural RTX and Motion on larger diverse source-isolated data and beat independent baselines.",
+    "Connect signed native Android multi-track sessions to a real renderer; run Android SDK/Gradle APK and physical devices.",
+    "Verify performance, memory, thermals, camera cut/occlusion fallback, signatures and final release gates."
+  ],
+  "expanded_training": {
+    "branch": "pulse-v6-expanded-hc512-4096",
+    "commit": "a9207b4ce685bfd000fa39497bd5b30ae53b7601",
+    "workflow_run_id": 50638720418,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50638720418",
+    "status": "in_progress",
+    "job_id": 156253770954,
+    "epochs_planned": 20,
+    "batch_size": 5,
+    "device": "CPU GitHub Actions runner",
+    "warm_start": "previous V6 baseline checkpoint from run 50626239553",
+    "data": {
+      "historical_unique_source_photos": 2686,
+      "new_hc512_training_photos": 4096,
+      "total_training_photos": 6782,
+      "independent_validation_scenes": 512,
+      "source_level_overlap_between_train_and_validation": 0,
+      "training_set_and_holdout_audit": "passed",
+      "source_dataset": "Phips/lucid-cc0-v2-hc-512",
+      "source_license": "CC0-1.0"
+    },
+    "comparison": {
+      "v5_report": "v5-reference-on-historical-union-512.json",
+      "v6_report": "v6-spatial/historical_union_512_benchmark_metrics.json",
+      "path_mismatch_corrected": true
+    },
+    "experiment_role": "larger-CC0-HC512-data experiment; separate branch and run from the 40-epoch 2048-photo baseline; no merge to main",
+    "current_step": "Train V6 for 20 epochs on historical union plus 4096 new HC512 photos, batch size 5",
+    "steps_completed": 11,
+    "total_steps": 19,
+    "dataset_preparation_status": "success",
+    "dataset_audit_status": "success",
+    "epochs_completed_at_last_check": null,
+    "workflow_verification_note": "The active original workflow has a stale assertion expecting 40 history records despite a 20-epoch recipe. It may fail at post-training verification; the always-run artifact upload should preserve the training outputs. The new detail-aware challenger branch corrects this assertion to 20."
+  },
+  "quality_diagnostics": {
+    "branch": "pulse-v6-quality-diagnostics",
+    "commit": "b00b2aea4fb1d7ae5d225c3c2bfa678122a02a74",
+    "ci_run_id": 50639740407,
+    "ci_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50639740407",
+    "status": "success",
+    "changes": [
+      "Ground-truth Sobel detail score per scene",
+      "Edge reconstruction L1 and high-frequency reconstruction L1",
+      "Deterministic low/medium/high detail scene tertiles",
+      "Paired V5/V6 PSNR and SSIM deltas stratified by detail level"
+    ],
+    "scope": "Evaluation and diagnosis only; no model weights or deployed architecture changes.",
+    "completed_tests": 5,
+    "tested": "5 targeted CPU tests passed; Python compilation passed.",
+    "full_suite_ci": {
+      "run_id": 50639899995,
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50639899995",
+      "status": "success",
+      "commit": "3e62aa625aab0282a66bf879e551600000f8f38c",
+      "scope": "Full payload/part4/v6 test suite after the diagnostic changes.",
+      "completed_tests": 67,
+      "finished_at": "2026-12-20T14:51:47Z"
+    }
+  },
+  "parallel_runs": [
+    {
+      "label": "historical union + 2048 new",
+      "run_id": 50632653152,
+      "job_id": 156234855799,
+      "status": "in_progress",
+      "step": "40-epoch training"
+    },
+    {
+      "label": "new-data-only control",
+      "run_id": 50629517470,
+      "job_id": 156224897257,
+      "status": "success",
+      "step": "completed; first V6 research win over V5"
+    },
+    {
+      "label": "expanded union + 4096 new",
+      "run_id": 50638720418,
+      "job_id": 156253770954,
+      "status": "in_progress",
+      "step": "20-epoch training"
+    },
+    {
+      "label": "detail-aware challenger",
+      "run_id": 50647182006,
+      "job_id": 156280345552,
+      "status": "in_progress",
+      "step": "20-epoch training"
+    }
+  ],
+  "detail_aware_challenger": {
+    "branch": "pulse-v6-detail-aware-challenger",
+    "commit": "d16d75f38bdb927a8e1e8b5b93cadd62228fc99c",
+    "base_branch": "pulse-v6-expanded-hc512-4096",
+    "workflow_run_id": 50647182006,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50647182006",
+    "job_id": 156280345552,
+    "status": "in_progress",
+    "current_step": "Rebuild and merge verified V3–V6 historical photos with 4096 new HC512 photos",
+    "recipe": {
+      "epochs": 20,
+      "batch_size": 5,
+      "device": "CPU GitHub Actions runner",
+      "historical_unique_source_photos": 2686,
+      "new_hc512_training_photos": 4096,
+      "total_training_photos": 6782,
+      "independent_validation_scenes": 512,
+      "warm_start": "same V6 baseline checkpoint as the expanded MSE run",
+      "edge_loss_weight": 0.01,
+      "laplacian_loss_weight": 0.0015,
+      "pixel_loss": "MSE primary",
+      "hard_example_replay_metric": "per-sample MSE"
+    },
+    "changes": [
+      "Added MSE-primary reconstruction loss with optional horizontal/vertical gradient L1 and Laplacian L1 terms",
+      "Kept replay sampling difficulty based on per-sample MSE",
+      "Logged edge and Laplacian loss components and profile in every training epoch",
+      "Added tests for exact MSE-only behavior, finite gradients and bounded weights",
+      "Fixed the expanded 20-epoch workflow verification to require exactly 20 epoch records, not 40"
+    ],
+    "acceptance": "Promote only if independent 512-scene V5/V6 comparison improves PSNR without SSIM regression; detail-loss changes are experimental and not assumed to improve quality.",
+    "steps_completed": 9,
+    "total_steps": 19,
+    "tests": "Full V6 architecture, data and training test suite completed successfully; exact test count not yet confirmed from downloadable job logs.",
+    "dataset_preparation_status": "in_progress"
+  },
+  "completion_branch": {
+    "branch": "pulse-v6-completion",
+    "commit": "4cbe20ceb9bddc6473b6d0a91b16dea6d437ac20",
+    "base_branch": "pulse-v6-roadmap-integration",
+    "status": "research-completion integration CI success; LPIPS evaluation queued",
+    "workflow_run_id": 50650611066,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650611066",
+    "merged_tracks": [
+      "V6 Vision Core spatial x2",
+      "Reference Renderer",
+      "Temporal Core adapter and trainer",
+      "Neural RTX Core adapter and trainer smoke path",
+      "Motion Engine adapter and trainer smoke path",
+      "multi-track pipeline and experimental CPU runtime",
+      "detail-aware MSE + edge + Laplacian challenger"
+    ],
+    "new_release_gate": {
+      "module": "payload/part4/v6/pulse_v6_release_gate.py",
+      "tests": "payload/part4/v6/test_pulse_v6_release_gate.py",
+      "documentation": "docs/PULSE-V6-RELEASE-CRITERIA.md",
+      "required_evidence": [
+        "512 independent spatial pairs and V5 comparison: PSNR >=35 dB, gain >=0.05 dB, no SSIM/LPIPS regression",
+        "100 independent temporal sequences with camera-cut, occlusion and ghosting checks",
+        "100 independent HDR denoising scenes with source-isolated noisy/clean pairs and guides",
+        "100 independent frame-generation sequences beating linear blend",
+        "real renderer buffers and synchronization",
+        "physical Android entry, mid and flagship device evidence",
+        "verified model signatures and signed release APK"
+      ]
+    },
+    "scope_note": "This is an integrated research/release-candidate branch, not a production release. The release gate intentionally remains blocked until real model/renderer/device evidence exists.",
+    "successful_ci_runs": [
+      {
+        "run_id": 50649648620,
+        "status": "success",
+        "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50649648620"
+      },
+      {
+        "run_id": 50650359371,
+        "status": "success",
+        "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650359371"
+      },
+      {
+        "run_id": 50650611066,
+        "status": "success",
+        "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650611066"
+      }
+    ],
+    "lpips_contract_ci": {
+      "run_id": 50650359354,
+      "status": "success",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650359354"
+    },
+    "new_2048_lpips_workflow": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50650725638",
+    "latest_ci_run": {
+      "run_id": 50651556853,
+      "status": "success",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556853"
+    },
+    "android_debug_build": {
+      "run_id": 50651556660,
+      "status": "success",
+      "artifact_id": 17376741730
+    },
+    "latest_commit_note": "Native V6 manifest checks and debug Android package compiled; no production signing or model package included.",
+    "current_release_state": "beta_blocked",
+    "release_gate_blockers": [
+      "Spatial PSNR 26.976 dB remains below 35 dB absolute production floor.",
+      "Physical Android inference, memory and thermal reports are not yet available.",
+      "Real renderer buffer integration is not yet demonstrated.",
+      "Temporal, Neural RTX and Motion models are not production-trained.",
+      "Owner-controlled production model/APK signing and signed V6 model package are not available."
+    ]
+  },
+  "active_runs": [
+    {
+      "run_id": 50632653152,
+      "state": "in_progress",
+      "current_stage": "spatial model training",
+      "active_job": 156234855799
+    },
+    {
+      "run_id": 50629517470,
+      "state": "in_progress",
+      "current_stage": "spatial model training",
+      "active_job": 156224897257
+    },
+    {
+      "run_id": 50638720418,
+      "state": "in_progress",
+      "current_stage": "spatial model training",
+      "active_job": 156253770954
+    },
+    {
+      "run_id": 50647182006,
+      "state": "in_progress",
+      "current_stage": "historical dataset rebuild",
+      "active_job": 156280345552
+    }
+  ],
+  "roadmap_integration": {
+    "branch": "pulse-v6-roadmap-integration",
+    "head_commit": "d036f46fcb56b36ea1e992116a22a44262a641df",
+    "latest_workflow_run_id": 50649537223,
+    "latest_workflow_status": "queued",
+    "last_successful_full_ci": {
+      "run_id": 50649022767,
+      "status": "success",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50649022767"
+    },
+    "spatial_onnx_parity": {
+      "run_id": 50649246949,
+      "status": "success",
+      "tests": 3,
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50649246949"
+    },
+    "implemented": [
+      "V6 spatial ONNX exporter reconstruction and strict CC0/source-split quality gate",
+      "Java manifest contract accepts V6 only with LUCID_SOURCE_PHOTO and strict training-scale/licence checks",
+      "Deterministic CPU 2.5D reference renderer with temporal motion/guide data and FrameGen sequences",
+      "V6 Temporal adapter/trainer/evaluator",
+      "V6 Neural RTX and Motion Engine model adapters",
+      "Four-track CPU inference dispatcher with explicit accelerator refusal",
+      "V4/V5/V6 spatial ONNX parity checks",
+      "Multi-input ONNX exporter and parity checks for Temporal, RTX and Motion added; latest CI queued"
+    ],
+    "experiments": {
+      "temporal": {
+        "status": "one-epoch CPU smoke passed; quality not established"
+      },
+      "rtx": {
+        "status": "one-tile synthetic smoke passed; measured improvement over noisy input about +0.000071 dB; not deployment-ready"
+      },
+      "frame_generation": {
+        "status": "synthetic test regressed substantially against linear blending; not deployment-ready"
+      }
+    },
+    "production_gate": {
+      "min_unique_cc0_source_photos": 1000000,
+      "min_indexed_tiles": 1000000,
+      "min_epochs": 20,
+      "min_independent_benchmark_scenes": 100,
+      "min_psnr_db": 35,
+      "min_gain_db": 0.05,
+      "min_ssim_gain": 0,
+      "current_small_experiments_pass_gate": false
+    },
+    "active_spatial_runs": [
+      {
+        "run_id": 50632653152,
+        "status": "in_progress",
+        "training_photos": 4734,
+        "epochs": 40
+      },
+      {
+        "run_id": 50638720418,
+        "status": "in_progress",
+        "training_photos": 6782,
+        "epochs": 20
+      }
+    ],
+    "remaining": [
+      "finish Spatial training and obtain paired V5/V6 benchmark artifacts",
+      "improve Vision Core from measured detail diagnostics",
+      "expand renderer and capture real 3D/game-renderer buffers",
+      "train Temporal/RTX/Motion with independent baseline-beating validation",
+      "finish multi-input ONNX exports and signatures",
+      "implement native Android multi-session inference and physical-device validation",
+      "renderer integration and release APK after all gates pass"
+    ],
+    "main_branch_changed": false,
+    "production_release_created": false,
+    "latest_full_integration_ci": {
+      "run_id": 50654349589,
+      "status": "success",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50654349589"
+    },
+    "latest_3d_renderer_ci": {
+      "run_id": 50652338390,
+      "status": "in_progress",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50652338390",
+      "note": "Current workflow does not yet include the new 3D renderer audit test."
+    },
+    "exact_detail_diagnostics": {
+      "run_id": 50651763446,
+      "status": "in_progress",
+      "current_step": "paired V5/V6 detail-aware evaluation",
+      "validation_scenes_rebuilt": 512,
+      "source_ids_unique": 512,
+      "train_validation_source_overlap": 0,
+      "shard_hashes_verified": true,
+      "hr_lr_hashes_verified": true,
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651763446"
+    },
+    "renderer_3d": {
+      "file": "payload/part4/v6/pulse_v6_reference_renderer_3d.py",
+      "test": "payload/part4/v6/test_pulse_v6_reference_renderer_3d.py",
+      "renderer_commit": "7b330b66c8c96e66feca23b8ac35c09bfc6e3a2b",
+      "test_commit": "d036f46fcb56b36ea1e992116a22a44262a641df",
+      "status": "implemented, dedicated test not yet in CI",
+      "kind": "CPU 3D sphere/floor ray renderer with stochastic single-bounce direct lighting",
+      "limitations": [
+        "not multi-bounce path tracing",
+        "not production game renderer",
+        "synthetic data for research warm-up and pipeline audits only"
+      ]
+    },
+    "temporal_warm_start_run": {
+      "run_id": 50654345679,
+      "status": "in_progress",
+      "url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50654345679"
+    },
+    "3d_data_generation": {
+      "run_id": 50652902004,
+      "status": "success",
+      "artifact_id": 17376563888
+    },
+    "3d_three_track_first_experiment": {
+      "run_id": 50653611213,
+      "status": "success",
+      "artifact_id": 17376948669
+    }
+  },
+  "first_verified_v6_benchmark": {
+    "source_run_id": 50629517470,
+    "source_artifact_id": 17375484319,
+    "source_artifact_name": "pulse-v6-uhdiqa-40e-50629517470",
+    "dataset": "Phips/lucid-cc0-v2-hc-512",
+    "license": "CC0-1.0",
+    "training_images": 2048,
+    "independent_validation_scenes": 512,
+    "epochs": 40,
+    "benchmark_pair_sha256": "ff10a92da8aa80ce17553fd835d563e8bf4abe9c9bb13118003de3883a2607b6",
+    "v5": {
+      "psnr_db": 26.30121802672494,
+      "mean_ssim": 0.8772761842701584
+    },
+    "v6": {
+      "psnr_db": 26.976028142794007,
+      "mean_ssim": 0.8894683681428432,
+      "average_inference_ms_per_scene_cpu": 447.14241837299437
+    },
+    "delta": {
+      "psnr_db": 0.674810116069068,
+      "mean_ssim": 0.012192183872684836,
+      "scenes_v6_better_psnr": 507,
+      "scenes_v6_worse_psnr": 5
+    },
+    "interpretation": "V6 is measurably better than V5 on this exact independent 512-scene HC512 benchmark. This is a research-quality win, not production release approval: V6 PSNR remains below 35 dB; LPIPS, latency-vs-V5, peak memory, physical Android and renderer integration are outstanding.",
+    "status": "research-quality improvement; not release-ready",
+    "lpips": {
+      "workflow_run_id": 50651556691,
+      "artifact_id": 17376548514,
+      "metric": "AlexNet LPIPS 0.1.4",
+      "v5_mean": 0.20284380763041554,
+      "v6_mean": 0.13032135925095645,
+      "delta": -0.07252244837945909,
+      "better_scenes": 512,
+      "worse_scenes": 0,
+      "crop_policy": "One deterministic central 128x128 LR / 256x256 HR crop per original source photo."
+    }
+  },
+  "lpips_evaluation": {
+    "evaluator": "payload/part4/v6/evaluate_pulse_v6_lpips.py",
+    "workflow_run_id": 50651556691,
+    "workflow_url": "https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/50651556691",
+    "job_id": 156294047104,
+    "status": "success",
+    "artifact_id": 17376548514,
+    "artifact_name": "pulse-v6-lpips-hc512-2048-50629517470-50651556691",
+    "artifact_sha256": null,
+    "evidence": {
+      "dataset": "Phips/lucid-cc0-v2-hc-512 CC0-1.0",
+      "training_images": 2048,
+      "independent_scenes": 512,
+      "epochs": 40,
+      "batch_size": 5,
+      "benchmark_pair_sha256": "ff10a92da8aa80ce17553fd835d563e8bf4abe9c9bb13118003de3883a2607b6",
+      "v5_checkpoint_sha256": "6693631c2e7f82811230d722ce6c20ceb321c0b2c21ec9012e13cdae197384b0",
+      "v6_checkpoint_sha256": "ff32f81d57fbe81224a818885c120ec318da52519adb5c76287ec184b02e8156",
+      "metric": "AlexNet LPIPS 0.1.4",
+      "crop_policy": "One deterministic central 128x128 LR / 256x256 HR crop per original source photo; full 512-scene source-pair fingerprint retained."
+    },
+    "results": {
+      "v5_mean_lpips": 0.20284380763041554,
+      "v6_mean_lpips": 0.13032135925095645,
+      "delta": -0.07252244837945909,
+      "v6_no_lpips_regression": true,
+      "scenes_v6_lpips_better": 512,
+      "scenes_v6_lpips_worse": 0
+    },
+    "interpretation": "V6 is better than V5 on PSNR, SSIM and central-crop AlexNet-LPIPS for this exact 512-scene HC512 control benchmark. It remains a research result: absolute PSNR is 26.976 dB, below the 35 dB production gate; LPIPS uses deterministic center crops and must not be interpreted as a full-frame perceptual measure."
+  },
+  "android_debug_build": {
+    "workflow_run_id": 50651556660,
+    "status": "success",
+    "artifact_id": 17376741730,
+    "artifact_name": "PULSE-Black-Hole-5-part-internal-debug-1095",
+    "size_bytes": 29978715,
+    "apk_sha256": "7f33476df42ca06b7f7926aa014e7a8c3dc0842c77b8cef88bc0cef76a7bf10b",
+    "onnxruntime_abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "signed_model_included": false,
+    "production_signing": false,
+    "note": "Debug integration APK only; no signed V6 model package, no device-level runtime evidence."
+  },
+  "detail_aware_diagnostics": {
+    "workflow_run_id": 50651763446,
+    "artifact_id": 17376508679,
+    "status": "success",
+    "buckets": {
+      "low": {
+        "psnr_delta_db": 0.6147,
+        "ssim_delta": 0.0075
+      },
+      "medium": {
+        "psnr_delta_db": 0.684,
+        "ssim_delta": 0.01231
+      },
+      "high": {
+        "psnr_delta_db": 0.6837,
+        "ssim_delta": 0.01677
+      }
+    },
+    "psnr_regression_scenes": 5,
+    "ssim_regression_scenes": 8,
+    "worst_psnr_scene": {
+      "image": "scene_0248.png",
+      "detail_bucket": "high",
+      "psnr_delta_db": -0.5879
+    },
+    "replay_priority": "per-sample MSE + 0.05*Sobel-edge-L1 + 0.05*high-frequency-L1; main optimized loss remains MSE; train samples only"
+  },
+  "reference_3d_dataset": {
+    "workflow_run_id": 50652902004,
+    "artifact_id": 17376563888,
+    "artifact_name": "pulse-v6-3d-reference-50652902004",
+    "size_bytes": 52498258,
+    "renderer": "pulse-v6-cpu-3d-direct-light/1.0",
+    "license": "CC0-1.0",
+    "source_groups_per_split": 8,
+    "total_source_groups": 24,
+    "frame_pngs": 432,
+    "temporal_samples": 408,
+    "framegen_triplets_per_split": 128,
+    "rtx_tiles": 24,
+    "rtx_noisy_clean_delta_mae": 0.03152834976523878,
+    "cross_track_source_ids_match": true,
+    "source_split_overlap": 0,
+    "limitations": [
+      "single-bounce direct-light renderer",
+      "simple procedural geometry/materials",
+      "not multi-bounce path tracing or production game renderer"
+    ]
+  },
+  "three_track_research_training": {
+    "workflow_run_id": 50653611213,
+    "artifact_id": 17376948669,
+    "epochs": 2,
+    "source_groups_per_split": 8,
+    "status": "success",
+    "temporal": {
+      "psnr_db": 35.00961394411266,
+      "spatial_fallback_psnr_db": 35.00958679649313,
+      "gain_db": 0.00002714761953285604,
+      "regression_fraction": 0.453125
+    },
+    "neural_rtx": {
+      "test_psnr_db": 41.56460181571459,
+      "noisy_input_psnr_db": 41.56404495996156,
+      "gain_over_noisy_db": 0.0005568557530329955
+    },
+    "motion": {
+      "test_psnr_db": 30.8462136416758,
+      "linear_blend_psnr_db": 30.53723871083196,
+      "gain_over_blend_db": 0.3089749308438429,
+      "motion_region_gain_db": 0.3421299366592383,
+      "mean_ssim_gain": 0.006058442756788732,
+      "regression_fraction": 0
+    },
+    "note": "Two-epoch research smoke on small synthetic CC0 direct-light corpus; not production model quality."
+  },
+  "temporal_warm_start": {
+    "source_run_id": 50629517470,
+    "source_artifact_id": 17375484319,
+    "spatial_architecture": {
+      "channels": 48,
+      "depth": 4,
+      "heads": 4,
+      "window_size": 8
+    },
+    "frozen_during_warmup": true,
+    "new_run_id": 50654345679,
+    "status": "in_progress",
+    "current_step": "Train V6 Temporal on train split and validate on validation split",
+    "artifact_downloads_success": true,
+    "source_dataset_audit_success": true
+  }
+}
