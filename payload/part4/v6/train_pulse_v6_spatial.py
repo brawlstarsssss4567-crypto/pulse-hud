@@ -25,6 +25,7 @@ if str(_TRAINING_DIR) not in sys.path:
 from active_learning_sampler import ActiveLearningReplaySampler
 from audit_dataset import audit_dataset
 from pulse_v6_spatial_model import PULSEV6SpatialNet, PULSE_V6_SPATIAL_ARCHITECTURE_VERSION
+from quality_diagnostics import compute_per_sample_detail_errors
 from train_pulse_sr import HighResolutionPatches, choose_device, make_low_resolution
 
 
@@ -41,6 +42,31 @@ def _atomic_torch_save(payload: object, path: Path) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     torch.save(payload, temporary)
     temporary.replace(path)
+
+
+def compute_replay_difficulty(
+    per_sample_mse: torch.Tensor,
+    per_sample_edge: torch.Tensor,
+    per_sample_high_frequency: torch.Tensor,
+    *,
+    edge_weight: float = 0.05,
+    high_frequency_weight: float = 0.05,
+) -> torch.Tensor:
+    """Rank training examples by pixel error plus bounded detail-error signals."""
+    weights = (float(edge_weight), float(high_frequency_weight))
+    if not all(np.isfinite(value) and 0.0 <= value <= 1.0 for value in weights):
+        raise ValueError("Detail replay weights must be finite values in [0, 1].")
+    values = tuple(
+        torch.as_tensor(value).detach().float()
+        for value in (per_sample_mse, per_sample_edge, per_sample_high_frequency)
+    )
+    if any(value.ndim != 1 for value in values):
+        raise ValueError("Per-sample replay metrics must be one-dimensional.")
+    if not (values[0].shape == values[1].shape == values[2].shape):
+        raise ValueError("Per-sample replay metrics must have matching shapes.")
+    if any(not bool(torch.isfinite(value).all()) or bool((value < 0).any()) for value in values):
+        raise ValueError("Per-sample replay metrics must be finite and non-negative.")
+    return values[0] + weights[0] * values[1] + weights[1] * values[2]
 
 
 @torch.inference_mode()
@@ -141,6 +167,8 @@ def run_training(
     validation_interval: int = 2,
     edge_loss_weight: float = 0.0,
     laplacian_loss_weight: float = 0.0,
+    replay_edge_weight: float = 0.05,
+    replay_high_frequency_weight: float = 0.05,
 ) -> dict[str, Any]:
     """Run bounded-memory V6 training using audited train/validation folders."""
 
@@ -153,6 +181,8 @@ def run_training(
         or not np.isfinite(edge_loss_weight) or not np.isfinite(laplacian_loss_weight)
         or edge_loss_weight < 0.0 or laplacian_loss_weight < 0.0
         or edge_loss_weight > 0.1 or laplacian_loss_weight > 0.05
+        or not np.isfinite(replay_edge_weight) or not 0.0 <= replay_edge_weight <= 1.0
+        or not np.isfinite(replay_high_frequency_weight) or not 0.0 <= replay_high_frequency_weight <= 1.0
     ):
         raise ValueError("Invalid PULSE V6 training configuration.")
     if len(dataset_provenance.strip()) < 12:
@@ -260,6 +290,8 @@ def run_training(
         "loss_profile": "mse_only" if edge_loss_weight == 0.0 and laplacian_loss_weight == 0.0 else "mse_plus_edge_laplacian",
         "edge_loss_weight": edge_loss_weight,
         "laplacian_loss_weight": laplacian_loss_weight,
+        "replay_edge_weight": replay_edge_weight,
+        "replay_high_frequency_weight": replay_high_frequency_weight,
         "initial_weights_sha256": initial_weights_sha256,
         "seed": seed,
     }
@@ -307,6 +339,9 @@ def run_training(
         squared_total = 0.0
         edge_total = 0.0
         laplacian_total = 0.0
+        replay_edge_total = 0.0
+        replay_high_frequency_total = 0.0
+        replay_priority_total = 0.0
         samples_seen = 0
         for target, sample_indices in train_loader:
             target = target.to(device, non_blocking=device.type == "cuda")
@@ -324,18 +359,34 @@ def run_training(
                     edge_loss_weight=edge_loss_weight,
                     laplacian_loss_weight=laplacian_loss_weight,
                 )
+            # Detail-aware replay affects only which TRAIN samples are revisited.
+            # The reconstruction objective and its gradients remain unchanged.
+            with torch.no_grad():
+                per_sample_edge, per_sample_high_frequency = compute_per_sample_detail_errors(
+                    prediction.detach().float(), target.detach().float()
+                )
+                replay_difficulty = compute_replay_difficulty(
+                    per_sample_mse.detach(),
+                    per_sample_edge,
+                    per_sample_high_frequency,
+                    edge_weight=replay_edge_weight,
+                    high_frequency_weight=replay_high_frequency_weight,
+                )
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
             nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             scaler.step(optimizer)
             scaler.update()
             _update_ema(ema_model, model, ema_decay)
-            sampler.update(indices, per_sample_mse.detach().cpu())
+            sampler.update(indices, replay_difficulty.detach().cpu())
             batch_count = int(target.shape[0])
             loss_total += float(loss.detach().item()) * batch_count
             squared_total += float(per_sample_mse.detach().sum().item())
             edge_total += float(edge_component.item()) * batch_count
             laplacian_total += float(laplacian_component.item()) * batch_count
+            replay_edge_total += float(per_sample_edge.sum().item())
+            replay_high_frequency_total += float(per_sample_high_frequency.sum().item())
+            replay_priority_total += float(replay_difficulty.sum().item())
             samples_seen += batch_count
 
         if device.type == "cuda":
@@ -363,6 +414,11 @@ def run_training(
             "training_loss": loss_total / max(1, samples_seen),
             "training_edge_loss": edge_total / max(1, samples_seen),
             "training_laplacian_loss": laplacian_total / max(1, samples_seen),
+            "training_replay_edge_l1": replay_edge_total / max(1, samples_seen),
+            "training_replay_high_frequency_l1": replay_high_frequency_total / max(1, samples_seen),
+            "training_replay_priority": replay_priority_total / max(1, samples_seen),
+            "replay_edge_weight": replay_edge_weight,
+            "replay_high_frequency_weight": replay_high_frequency_weight,
             "loss_profile": "mse_only" if edge_loss_weight == 0.0 and laplacian_loss_weight == 0.0 else "mse_plus_edge_laplacian",
             "validation_performed": should_validate,
             "raw_validation_l1": None,
@@ -434,6 +490,8 @@ def run_training(
         "loss_profile": training_config["loss_profile"],
         "edge_loss_weight": edge_loss_weight,
         "laplacian_loss_weight": laplacian_loss_weight,
+        "replay_edge_weight": replay_edge_weight,
+        "replay_high_frequency_weight": replay_high_frequency_weight,
         "initial_weights_sha256": initial_weights_sha256,
         "warm_started": initial_weights_sha256 is not None,
         "effective_batch_size": batch_size,
@@ -470,6 +528,8 @@ def main() -> None:
     parser.add_argument("--validation-interval", type=int, default=2)
     parser.add_argument("--edge-loss-weight", type=float, default=0.0)
     parser.add_argument("--laplacian-loss-weight", type=float, default=0.0)
+    parser.add_argument("--replay-edge-weight", type=float, default=0.05)
+    parser.add_argument("--replay-high-frequency-weight", type=float, default=0.05)
     parser.add_argument("--no-gradient-checkpointing", action="store_true")
     parser.add_argument("--channels", type=int, default=48)
     parser.add_argument("--depth", type=int, default=4)
@@ -500,6 +560,8 @@ def main() -> None:
         validation_interval=args.validation_interval,
         edge_loss_weight=args.edge_loss_weight,
         laplacian_loss_weight=args.laplacian_loss_weight,
+        replay_edge_weight=args.replay_edge_weight,
+        replay_high_frequency_weight=args.replay_high_frequency_weight,
     )
     print(json.dumps({key: value for key, value in metrics.items() if key != "history"}, ensure_ascii=False, indent=2))
 
