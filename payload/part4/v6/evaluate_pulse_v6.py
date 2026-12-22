@@ -27,6 +27,32 @@ from quality_diagnostics import (
 )
 
 
+def predict_dihedral_ensemble(model: torch.nn.Module, low: torch.Tensor, tta_views: int = 1) -> torch.Tensor:
+    """Run deterministic rotation/flip self-ensemble through the Android x2 tiler.
+
+    The inverse transforms are applied to each prediction before averaging.
+    This does not change the checkpoint and is intentionally reported as a
+    separate inference mode because it multiplies inference work by 4 or 8.
+    """
+    if tta_views not in {1, 4, 8}:
+        raise ValueError("tta_views must be one of {1, 4, 8}.")
+    if tta_views == 1:
+        return run_x2_tiled(model, low)
+
+    predictions: list[torch.Tensor] = []
+    flip_states = (False, True) if tta_views == 8 else (False,)
+    for rotations in range(4):
+        rotated = torch.rot90(low, rotations, dims=(-2, -1))
+        for flip in flip_states:
+            augmented = torch.flip(rotated, dims=(-1,)) if flip else rotated
+            prediction = run_x2_tiled(model, augmented)
+            if flip:
+                prediction = torch.flip(prediction, dims=(-1,))
+            prediction = torch.rot90(prediction, -rotations, dims=(-2, -1))
+            predictions.append(prediction)
+    return torch.stack(predictions, dim=0).mean(dim=0)
+
+
 def evaluate(
     checkpoint: Path,
     training_metrics_path: Path,
@@ -37,6 +63,7 @@ def evaluate(
     *,
     device_name: str = "cpu",
     max_images: int = 0,
+    tta_views: int = 1,
 ) -> dict[str, Any]:
     metrics_path, checkpoint = Path(training_metrics_path), Path(checkpoint)
     if not checkpoint.is_file() or not metrics_path.is_file():
@@ -48,6 +75,8 @@ def evaluate(
         raise ValueError("Evaluation provenance must exactly match training provenance.")
     if max_images < 0:
         raise ValueError("max_images cannot be negative.")
+    if tta_views not in {1, 4, 8}:
+        raise ValueError("tta_views must be one of {1, 4, 8}.")
 
     pairs = pair_files(Path(hr_dir), Path(lr_dir))
     if max_images:
@@ -75,7 +104,7 @@ def evaluate(
             raise ValueError(f"Benchmark pair {relative_name} is not exact x2.")
         started = time.perf_counter()
         with torch.inference_mode():
-            prediction = run_x2_tiled(model, low).clamp(0.0, 1.0)
+            prediction = predict_dihedral_ensemble(model, low, tta_views=tta_views).clamp(0.0, 1.0)
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         inference_seconds += time.perf_counter() - started
@@ -116,6 +145,8 @@ def evaluate(
         "dataset_provenance": provenance.strip(),
         "benchmark_pairs_sha256": pairs_hash,
         "device": str(device),
+        "tta_views": tta_views,
+        "inference_mode": "single" if tta_views == 1 else f"dihedral_{tta_views}view_self_ensemble",
         "scale_factor": 2,
         "inference_abi": "PULSE_ANDROID_X2_TILE_64X64",
         "tile_size": 64,
@@ -161,10 +192,12 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--max-images", type=int, default=0)
+    parser.add_argument("--tta-views", type=int, choices=(1, 4, 8), default=1, help="Optional dihedral self-ensemble views; 1 is standard inference.")
     args = parser.parse_args()
     result = evaluate(
         args.checkpoint, args.training_metrics, args.hr_dir, args.lr_dir,
         args.dataset_provenance, args.output, device_name=args.device, max_images=args.max_images,
+        tta_views=args.tta_views,
     )
     print(json.dumps({key: value for key, value in result.items() if key != "per_image"}, ensure_ascii=False, indent=2))
 
