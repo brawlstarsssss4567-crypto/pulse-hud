@@ -5,6 +5,7 @@ on:
     branches:
       - pulse-v6-roadmap-integration
       - pulse-v6-completion
+      - pulse-v6-special
     paths:
       - "payload/part4/v6/**"
       - "payload/part4/training/**"
@@ -13,6 +14,10 @@ on:
       - "payload/part4/PulseModelManifestContract.java"
       - "payload/part4/PulseModelManifestContractTest.java"
       - "payload/part4/PulseGraphicsInferenceRuntime.java"
+      - "payload/part4/PulseV6Track*.java"
+      - "payload/part4/PulseV6MultiTrackInferenceRuntime.java"
+      - "payload/part4/tests/**"
+      - "payload/part4/apply-part4.mjs"
       - ".github/workflows/pulse-v6-roadmap-validation.yml"
       - "docs/PULSE-V6-ROADMAP-IMPLEMENTATION.md"
       - "docs/PULSE-V6-RELEASE-CRITERIA.md"
@@ -20,6 +25,7 @@ on:
     branches:
       - pulse-v6-roadmap-integration
       - pulse-v6-completion
+      - pulse-v6-special
     paths:
       - "payload/part4/v6/**"
       - "payload/part4/training/**"
@@ -28,6 +34,10 @@ on:
       - "payload/part4/PulseModelManifestContract.java"
       - "payload/part4/PulseModelManifestContractTest.java"
       - "payload/part4/PulseGraphicsInferenceRuntime.java"
+      - "payload/part4/PulseV6Track*.java"
+      - "payload/part4/PulseV6MultiTrackInferenceRuntime.java"
+      - "payload/part4/tests/**"
+      - "payload/part4/apply-part4.mjs"
       - ".github/workflows/pulse-v6-roadmap-validation.yml"
       - "docs/PULSE-V6-ROADMAP-IMPLEMENTATION.md"
   workflow_dispatch:
@@ -54,6 +64,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Set up Java 17 for native contract tests
         uses: actions/setup-java@v4
         with:
@@ -71,6 +85,10 @@ jobs:
           python -m py_compile payload/part4/training/astra_temporal_data.py
           python -m py_compile payload/part4/training/frame_interpolation_model.py
           python -m py_compile payload/part4/training/neural_denoiser.py
+          python -m py_compile payload/part4/v6/export_pulse_v6_tracks.py
+          python -m py_compile payload/part4/v6/pulse_v6_reference_renderer_3d.py
+          python -m py_compile payload/part4/v6/diagnose_v6_artifact.py
+          python -m py_compile payload/part4/v6/prepare_lucid_validation_from_manifest.py
       - name: Compile and run native Android manifest and engine policy tests
         shell: bash
         run: |
@@ -90,7 +108,12 @@ jobs:
         run: |
           python -m json.tool contracts.schema.json > /dev/null
           python -m json.tool architecture-manifest.json > /dev/null
-          python -m unittest -v test_contracts test_architecture_manifest test_pulse_v6_quality_diagnostics test_pulse_v6_pipeline test_pulse_v6_runtime test_pulse_v6_training
+          python -m unittest -v test_contracts test_architecture_manifest test_pulse_v6_quality_diagnostics test_pulse_v6_pipeline test_pulse_v6_runtime test_pulse_v6_training test_pulse_v6_replay_priority test_export_pulse_v6_tracks
+      - name: Render and audit V6 3D reference datasets
+        working-directory: payload/part4/v6
+        env:
+          PYTHONPATH: .:../training
+        run: python -m unittest -v test_pulse_v6_reference_renderer_3d
       - name: Render deterministic temporal and video fixtures, train/evaluate V6 temporal adapter
         working-directory: payload/part4/v6
         env:
@@ -102,6 +125,27 @@ jobs:
           PYTHONPATH: .:../training
         run: python -m unittest -v test_pulse_v6_rtx_training
 
+      - name: Verify V6 ONNX export and production quality-gate contracts
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s payload/part4/training -p "test_export_model_support.py" -v
+          python -m unittest discover -s payload/part4/training -p "test_quality_gate.py" -v
+          python -m unittest discover -s payload/part4/training -p "test_export_model_onnx.py" -v
+      - name: Compile signed Android V6 track contracts and native runtime stubs
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pulse-v6-java-tests
+          javac -d /tmp/pulse-v6-java-tests \\
+            payload/part4/PulseModelManifestContract.java \\
+            payload/part4/PulseModelManifestContractTest.java \\
+            payload/part4/PulseV6TrackContract.java \\
+            payload/part4/PulseV6TrackContractTest.java
+          java -cp /tmp/pulse-v6-java-tests ru.pulse.hud.PulseModelManifestContractTest
+          java -cp /tmp/pulse-v6-java-tests ru.pulse.hud.PulseV6TrackContractTest
+          bash payload/part4/tests/compile_v6_android_runtime_stubs.sh
+          node --check payload/part4/apply-part4.mjs
+      - name: Verify installer patch JavaScript syntax
+        run: node --check payload/part4/apply-part4.mjs
       - name: Verify the shared RTX denoiser and motion engine research models
         run: |
           python -m unittest discover -s payload/part4/training -p "test_neural_denoiser.py" -v
