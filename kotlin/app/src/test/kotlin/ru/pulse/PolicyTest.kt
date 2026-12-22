@@ -24,3 +24,26 @@ class PolicyTest {
         assertEquals(66.67,s.fps,0.01)
     }
 }
+
+class EclipseTest {
+    @Test fun matchingWorkloads(){
+        for(scene in listOf(true,false)){
+            val plan=pairedRuns(scene)
+            assertEquals(plan[0],plan[3])
+            assertEquals(plan[1],plan[2])
+            assertEquals(plan[0].copy(scale=Scale.SR,history=true),plan[1])
+            assertTrue(plan.all{it.eclipse==scene && it.lighting && !it.interpolate})
+        }
+        assertEquals(1f,trajectory(60),0f)
+    }
+    @Test fun dependents(){
+        assertFalse(Config(540,Scale.LINEAR,midpoint=true).interpolate)
+        assertFalse(Config(540,Scale.SR,rays=false,ao=true).lighting)
+        assertTrue(Config(540,Scale.SR,midpoint=true).interpolate)
+    }
+    @Test fun excludeHome(){
+        for(pkg in listOf("self","home","","com.android.settings","com.android.systemui"))
+            assertFalse(externalApp(pkg,"self","home"))
+        assertTrue(externalApp("example.game","self","home"))
+    }
+}

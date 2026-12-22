@@ -70,7 +70,7 @@ class MainActivity:Page(),SensorEventListener {
             v.setTextColor(if(i==tab)ember else muted)
             v.background=if(i==tab)round(0xff392a26.toInt(),14) else null
         }
-        body.label("P U L S E     /     N O V A      ·      2.0   α",12,ember,true,0)
+        body.label("P U L S E     /     E C L I P S E      ·      3.0",12,ember,true,0)
         body.label(if(tab==0)"Твой Pulse" else sections[tab],32,Color.WHITE,true,8)
         when(tab){0->overview();1->modes();2->studio();3->hud();4->system()}
         body.label("PULSE    /    KOTLIN     •     Локальные данные",12,muted,gap=24)
@@ -79,25 +79,35 @@ class MainActivity:Page(),SensorEventListener {
         clock.run()
     }
     private fun status()=if(Hud.running)"HUD работает  ·  ${Hud.active}" else "HUD выключен"
-    private fun launch(custom:Boolean=false){
+    private fun launch(custom:Boolean=false,paired:Boolean=false){
         if(getSystemService(ActivityManager::class.java)!!.deviceConfigurationInfo.reqGlEsVersion<0x30000){
             toast("Для Студии нужен OpenGL ES 3.0");return
         }
-        startActivity(Intent(this,Studio::class.java).putExtra("custom",custom))
+        startActivity(Intent(this,Studio::class.java).putExtra("custom",custom).putExtra("paired",paired))
     }
     private fun overview(){
         body.card {
-            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff483027.toInt(),panel,0xff19232d.toInt())).apply{cornerRadius=dp(22).toFloat()}
-            label("СТУДИЯ    /    OPENGL ES",12,ember,true)
-            label(mode.title,25,Color.WHITE,true)
-            label(mode.config.size+"   ·   "+mode.config.scale.title,14,muted)
-            val last=sessionHistory(prefs).optJSONObject(0)
-            if(last!=null){
-                label("Последний тест  ·  "+last.optString("name"),13,muted,gap=20)
-                label(scoreText(last),19,mint,true)
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff292239.toInt(),panel,0xff142332.toInt())).apply{cornerRadius=dp(22).toFloat()}
+            val hero=ImageView(context).apply{
+                setImageResource(R.drawable.eclipse)
+                adjustViewBounds=true
+                background=round(ink,14)
+                clipToOutline=true
+                contentDescription="Сцена «Затмение»"
             }
+            add(hero)
+            label("СТУДИЯ    /    "+if(studioPreset().eclipse)"ЗАТМЕНИЕ" else "СЕТКА",12,ember,true,14)
+            label(mode.title,23,Color.WHITE,true)
+            label(mode.config.size+"   ·   "+mode.config.scale.title,14,muted)
             action("Запустить сцену",true){launch()}
             action("Сравнить замеры"){open(2)}
+        }
+        sessionHistory(prefs).optJSONObject(0)?.let{last->
+            body.card{
+                label("Последний тест  ·  "+last.optString("name"),13,muted)
+                label(scoreText(last),19,mint,true)
+                label(last.optString("desc"),14,muted)
+            }
         }
         body.card{
             val line=label("",18,mint,true)
@@ -109,8 +119,8 @@ class MainActivity:Page(),SensorEventListener {
             action("Настроить HUD"){open(3)}
         }
         body.card{
-            label("Что нового в Nova",19,Color.WHITE,true)
-            label("Нативный HUD, графика Mobile SR ×2 и журнал из 20 замеров. Режимы меняют сцену Pulse и частоту опроса HUD. FPS сторонних игр здесь не измеряется.",15,muted)
+            label("Eclipse  ·  Что нового",19,Color.WHITE,true)
+            label("Сравните изображение до и после обработки, сохраните кадр или измерьте стоимость нейросети на своём устройстве. FPS относится к Студии Pulse.",15,muted)
         }
     }
     private fun applyChanges(){
@@ -174,8 +184,25 @@ class MainActivity:Page(),SensorEventListener {
     private fun scoreText(j:JSONObject)="${j.optDouble("fps").fmt()} FPS   ·   p95 ${j.optDouble("p95").fmt()} мс"
     private fun studio(){
         body.card {
-            label("Mobile SR ×2",21,Color.WHITE,true)
-            label("Встроенная сеть восстанавливает кадр по цвету, глубине и движению. Отражения и тени рассчитываются шейдером сцены.",14,muted)
+            label("Серия A / B",21,Color.WHITE,true)
+            label("Линейное ×2 и Mobile SR ×2 на одной траектории. Два прогона каждого варианта с обратным порядком.",14,muted)
+            prefs.getString("pairedResult",null)?.let{label(it,15,mint,true)}
+            action("Начать серию",true){launch(paired=true)}
+            action("Сцена  ·  "+if(studioPreset().eclipse)"Затмение" else "Сетка"){
+                pick("Сцена",listOf("Затмение","Сетка")){i->prefs.edit().putBoolean("eclipse",i==0).apply();render()}
+            }
+        }
+        body.card {
+            label("Сравнение замеров",20,Color.WHITE,true)
+            val last=sessionHistory(prefs)
+            if(last.length()==0)label("Запустите сцену для первого замера",14,muted)
+            else label(scoreText(last.getJSONObject(0)),17,mint,true)
+            action("Журнал  ·  ${last.length()} из 20"){scroll.smoothScrollTo(0,body.findViewWithTag<View>("journal").top)}
+        }
+        body.card {
+            label("Графика и ИИ",21,Color.WHITE,true)
+            label("Три сети встроены в шейдеры. Mobile SR восстанавливает детали, вторая сеть рассчитывает полутень, третья очищает шум затенения от лучей. Всё работает локально в сценах Pulse.",14,muted)
+            label(studioPreset().summary,14,mint)
             action("Запуск  ·  "+mode.title,true){launch()}
             action(if(expanded)"Свернуть настройки" else "Настроить вручную"){expanded=!expanded;render()}
             if(expanded){
@@ -183,9 +210,17 @@ class MainActivity:Page(),SensorEventListener {
                 action(c.scale.title){pick("Масштабирование",Scale.entries.map{it.title}){prefs.edit().putString("scale",Scale.entries[it].name).apply();render()}}
                 val heights=listOf(360,540,720,1080)
                 action(c.size){pick("Высота кадра",heights.map{"$it p"}){prefs.edit().putInt("height",heights[it]).apply();render()}}
-                if(c.scale==Scale.SR)toggle("История кадров",c.history){prefs.edit().putBoolean("history",it).apply()}
+                if(c.scale==Scale.SR){
+                    toggle("История кадров",c.history){prefs.edit().putBoolean("history",it).apply()}
+                    toggle("Промежуточные кадры",c.interpolate){prefs.edit().putBoolean("mid",it).apply()}
+                    label("При интерполяции между двумя кадрами добавляется один расчётный. Возрастает задержка, сравнение разделителем отключается.",13,muted)
+                }
                 toggle("Тени и отражения",c.rays){prefs.edit().putBoolean("rays",it).apply();render()}
-                if(c.rays)toggle("Мягкие тени",c.soft){prefs.edit().putBoolean("soft",it).apply()}
+                if(c.rays){
+                    toggle("Мягкие тени",c.soft){prefs.edit().putBoolean("soft",it).apply()}
+                    toggle("Затенение лучами · AO",c.ao){prefs.edit().putBoolean("ao",it).apply();render()}
+                    if(c.ao)toggle("Очистка шума · ИИ",c.clean){prefs.edit().putBoolean("clean",it).apply()}
+                }
                 action("Запуск вручную",true){launch(true)}
             }
         }
@@ -213,13 +248,15 @@ class MainActivity:Page(),SensorEventListener {
         }
         val list=sessionHistory(prefs)
         body.card{
-            label("Сравнение замеров",20,Color.WHITE,true)
+            tag="journal"
+            label("Журнал Студии",20,Color.WHITE,true)
             label("В каждом запуске сохраняется одно окно из 60 интервалов. Чем ниже p95, тем быстрее проходят 95% интервалов.",14,muted)
             if(list.length()<2)label("Запустите два теста и дождитесь появления FPS в каждом.",15,mint)
             else {
                 val a=list.getJSONObject(0);val b=list.getJSONObject(1)
                 fun delta(k:String)=String.format(java.util.Locale.US,"%+.1f",a.getDouble(k)-b.getDouble(k))
                 label("Последний к предыдущему",14,muted,gap=14)
+                if(a.optString("desc")!=b.optString("desc"))label("Настройки сцены различаются.",14,ember)
                 label("${delta("fps")} FPS  /  ${delta("p95")} мс p95",18,mint,true)
                 if(a.optString("display")!=b.optString("display"))label("Размер области вывода различается.",14,ember)
             }
@@ -228,7 +265,7 @@ class MainActivity:Page(),SensorEventListener {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,list.toString(2)),"Результаты Pulse"))
                 }
                 action("Очистить историю"){
-                    AlertDialog.Builder(this@MainActivity).setMessage("Удалить все замеры?").setPositiveButton("Удалить"){_,_->prefs.edit().remove("scores").apply();render()}.setNegativeButton("Отмена",null).show()
+                    AlertDialog.Builder(this@MainActivity).setMessage("Удалить все замеры?").setPositiveButton("Удалить"){_,_->prefs.edit().remove("scores").remove("pairedResult").apply();render()}.setNegativeButton("Отмена",null).show()
                 }
             }
         }

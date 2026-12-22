@@ -7,10 +7,20 @@ enum class Profile(val title:String, val delayMs:Long) {
 }
 enum class Scale(val title:String) { SR("Mobile SR ×2"), LINEAR("Линейный ×2"), NATIVE("Нативный") }
 data class Config(val h:Int, val scale:Scale, val rays:Boolean=false, val soft:Boolean=false,
-                  val history:Boolean=true, val cap:Int=0) {
+                  val history:Boolean=true, val cap:Int=0, val eclipse:Boolean=true,
+                  val ao:Boolean=true, val clean:Boolean=true, val midpoint:Boolean=false) {
     val w get()=h*16/9
     val divisor get()=if(scale==Scale.NATIVE) 1 else 2
     val size get()="${w/divisor}×${h/divisor} → ${w}×$h"
+    val interpolate get()=midpoint && scale==Scale.SR
+    val lighting get()=rays && ao
+    val summary get()=listOfNotNull(
+        if(eclipse)"Затмение" else "Сетка",scale.title,
+        if(rays) (if(soft)"мягкие тени" else "тени") + " и отражения" else null,
+        if(lighting) (if(clean)"AO + сеть" else "AO") else null,
+        if(scale==Scale.SR && history)"история" else null,
+        if(interpolate)"промежуточные кадры" else null
+    ).joinToString(" · ")
     fun lighter()=when {
         h>540 -> copy(h=540)
         h>360 -> copy(h=360)
@@ -39,8 +49,20 @@ class Adaptive {
         return c.lighter()
     }
 }
-data class Score(val fps:Double,val p95:Double,val eligible:Int)
+data class Score(val fps:Double,val p95:Double,val eligible:Int,val midpoints:Int=0)
 fun measure(times:List<Double>, eligible:Int):Score {
     require(times.isNotEmpty() && times.all{it.isFinite() && it>0})
     return Score(1000/times.average(), times.sorted()[kotlin.math.ceil(times.size*.95).toInt()-1],eligible)
 }
+
+fun pairedRuns(eclipse:Boolean):List<Config> {
+    val a=Config(540,Scale.LINEAR,true,true,history=false,eclipse=eclipse)
+    val b=a.copy(scale=Scale.SR,history=true)
+    return listOf(a,b,b,a)
+}
+fun trajectory(frame:Int)=frame/60f
+
+// Prefix-filter system surfaces before updating the remembered app.
+fun externalApp(pkg:String,self:String,home:String)=pkg.isNotBlank() && pkg!=self &&
+    pkg!=home && pkg !in setOf("com.android.systemui","com.android.settings",
+        "com.android.permissioncontroller","com.google.android.permissioncontroller")

@@ -8,11 +8,22 @@ import javax.microedition.khronos.opengles.GL10
 
 // All GPU work and state changes run on the GLSurfaceView thread.
 class Renderer(private val assets:AssetManager, initial:Config, private val adaptive:Boolean,
-               private val report:(Config,Score)->Unit, private val error:(String)->Unit):GLSurfaceView.Renderer {
+               private val paired:Boolean, private val report:(Config,Score,Int)->Unit, private val error:(String)->Unit):GLSurfaceView.Renderer {
     private var config=initial
     private var scene=0
     private var sr=0
     private var present=0
+    private var light=0
+    private var middle=0
+    private var lit:Target?=null
+    private var pending=false
+    private var pass=0
+    private val runs=pairedRuns(initial.eclipse)
+    private var complete=false
+    private var sentMidpoints=0
+    @Volatile var hot=false
+    @Volatile var freeze=false
+    private var previousJitter=0f to 0f
     private var width=1
     private var height=1
     private var frame=0
@@ -69,7 +80,10 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
     private var history=emptyList<Target>()
     private fun allocate(c:Config){
         config=c
-        low=Target(c.w/c.divisor,c.h/c.divisor,2)
+        low=Target(c.w/c.divisor,c.h/c.divisor,if(c.interpolate)4 else if(c.lighting)3 else 2)
+        lit=if(c.lighting) Target(low.w,low.h,1) else null
+        pending=false
+        sentMidpoints=0
         history=if(c.scale==Scale.SR) List(2){Target(c.w,c.h,1)} else emptyList()
         last=0L
         frame=0
@@ -90,15 +104,57 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
         glDisable(GL_DITHER)
         scene=program("scene.frag")
         present=program("display.frag")
-        if(config.scale==Scale.SR) sr=program("sr.frag")
+        if(config.scale==Scale.SR || paired) sr=program("sr.frag")
+        if(config.lighting)light=program("light.frag")
+        if(config.interpolate)middle=program("midpoint.frag")
+        if(paired){pass=0;complete=false;config=runs.first()}
         allocate(config)
         time=0f
         auto=Adaptive()
     }
     override fun onSurfaceChanged(gl:GL10?, w:Int,h:Int){width=w;height=h}
+    private fun replace(c:Config){
+        low.close()
+        lit?.close()
+        history.forEach{it.close()}
+        allocate(c)
+    }
+    private fun presentFrame(image:Int,x:Float,y:Float){
+        glBindFramebuffer(GL_FRAMEBUFFER,0)
+        glViewport(0,0,width,height)
+        glUseProgram(present)
+        glUniform2f(loc(present,"displaySize"),width.toFloat(),height.toFloat())
+        glUniform2f(loc(present,"offset"),x,y)
+        glUniform1f(loc(present,"split"),if(config.scale==Scale.SR && !paired && !config.interpolate)split else -1f)
+        texture(present,"image",0,image)
+        texture(present,"raw",1,low.tex[0])
+        glDrawArrays(GL_TRIANGLES,0,3)
+    }
+    private fun showMidpoint(x:Float,y:Float){
+        glBindFramebuffer(GL_FRAMEBUFFER,0)
+        glViewport(0,0,width,height)
+        glUseProgram(middle)
+        glUniform2f(loc(middle,"displaySize"),width.toFloat(),height.toFloat())
+        glUniform2f(loc(middle,"jitter"),x,y)
+        texture(middle,"earlier",0,history[1-frame%2].tex[0])
+        texture(middle,"later",1,history[frame%2].tex[0])
+        texture(middle,"backward",2,low.tex[1])
+        texture(middle,"forwardMap",3,low.tex[3])
+        glDrawArrays(GL_TRIANGLES,0,3)
+    }
     override fun onDrawFrame(gl:GL10?){
-        if(failed)return
+        if(failed || complete)return
         attempt {
+            if(hot && paired){
+                complete=true
+                error("Серия прервана из-за нагрева")
+                return@attempt
+            }
+            if(pending){
+                presentFrame(history[1-frame%2].tex[0],previousJitter.first,previousJitter.second)
+                pending=false
+                return@attempt
+            }
             val c=config
             if(last!=0L && c.cap>0){
                 val wait=1_000_000_000L/c.cap-(System.nanoTime()-last)
@@ -107,9 +163,10 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
             val now=System.nanoTime()
             val dt=if(last==0L) 0.0 else (now-last)/1e6
             val prior=time
-            time+=(dt.coerceAtMost(100.0)/1000).toFloat()
+            if(paired)time=trajectory(frame)
+            else if(!freeze)time+=(dt.coerceAtMost(100.0)/1000).toFloat()
             val useSR=c.scale==Scale.SR
-            val (x,y)=if(useSR) jitter[frame%4] else 0f to 0f
+            val (x,y)=if(useSR && c.history) jitter[frame%4] else 0f to 0f
             low.bind()
             glUseProgram(scene)
             glUniform2f(loc(scene,"size"),low.w.toFloat(),low.h.toFloat())
@@ -119,8 +176,20 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
             glUniform1f(loc(scene,"seed"),3f)
             glUniform1i(loc(scene,"rays"),if(c.rays) 1 else 0)
             glUniform1i(loc(scene,"softLight"),if(c.soft && c.rays) 1 else 0)
+            glUniform1i(loc(scene,"eclipse"),if(c.eclipse)1 else 0)
+            glUniform1i(loc(scene,"occlusion"),if(c.lighting)1 else 0)
+            glUniform1i(loc(scene,"interpolate"),if(c.interpolate)1 else 0)
             glDrawArrays(GL_TRIANGLES,0,3)
             var image=low.tex[0]
+            lit?.let { output->
+                output.bind()
+                glUseProgram(light)
+                glUniform1i(loc(light,"denoise"),if(c.clean)1 else 0)
+                texture(light,"lr",0,image)
+                texture(light,"vectors",1,low.tex[2])
+                glDrawArrays(GL_TRIANGLES,0,3)
+                image=output.tex[0]
+            }
             val reuse=c.history && dt>0 && dt<100
             if(useSR){
                 val dest=history[frame%2]
@@ -134,15 +203,12 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
                 glDrawArrays(GL_TRIANGLES,0,3)
                 image=dest.tex[0]
             }
-            glBindFramebuffer(GL_FRAMEBUFFER,0)
-            glViewport(0,0,width,height)
-            glUseProgram(present)
-            glUniform2f(loc(present,"displaySize"),width.toFloat(),height.toFloat())
-            glUniform2f(loc(present,"offset"),x,y)
-            glUniform1f(loc(present,"split"),if(useSR) split else -1f)
-            texture(present,"image",0,image)
-            texture(present,"raw",1,low.tex[0])
-            glDrawArrays(GL_TRIANGLES,0,3)
+            if(c.interpolate && dt>0 && dt<100){
+                showMidpoint(x,y)
+                previousJitter=x to y
+                pending=true
+                if(frame>=10)sentMidpoints++
+            }else presentFrame(image,x,y)
             last=now
             frame++
             if(frame>10 && dt>0){
@@ -155,14 +221,23 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
             }
             if(samples.size==60){
                 val score=measure(samples,eligible)
-                report(c,score)
+                report(c,score.copy(midpoints=sentMidpoints),pass)
+                sentMidpoints=0
                 samples.clear()
                 eligible=0
-                val next=if(adaptive)auto.sample(c,score.fps) else c
+                if(paired){
+                    pass++
+                    if(pass==runs.size)complete=true
+                    else replace(runs[pass])
+                    return@attempt
+                }
+                val next=when{
+                    hot -> c.lighter().copy(cap=24)
+                    adaptive -> auto.sample(c,score.fps)
+                    else -> c
+                }
                 if(next!=c){
-                    low.close()
-                    history.forEach{it.close()}
-                    allocate(next)
+                    replace(next)
                 }
             }
         }
