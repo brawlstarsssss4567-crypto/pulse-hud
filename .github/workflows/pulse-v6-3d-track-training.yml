@@ -1,0 +1,180 @@
+name: PULSE V6 3D multi-track CPU research training
+
+on:
+  push:
+    branches:
+      - pulse-v6-roadmap-integration
+    paths:
+      - ".github/workflows/pulse-v6-3d-track-training.yml"
+      - "payload/part4/v6/evaluate_pulse_v6_motion.py"
+      - "payload/part4/v6/summarize_pulse_v6_3d_track_training.py"
+      - "payload/part4/v6/train_pulse_v6_temporal.py"
+      - "payload/part4/v6/evaluate_pulse_v6_temporal.py"
+      - "payload/part4/v6/evaluate_pulse_v6_neural_rtx.py"
+      - "payload/part4/training/train_pulse_neural_denoiser.py"
+      - "payload/part4/training/train_pulse_framegen.py"
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "3D reference dataset generation run ID"
+        required: true
+        default: "50655055711"
+      artifact_name:
+        description: "Reference dataset artifact name"
+        required: true
+        default: "pulse-v6-3d-reference-50655055711"
+      spatial_run_id:
+        description: "Completed V6 Spatial warm-start workflow run ID"
+        required: true
+        default: "50629517470"
+      spatial_artifact_name:
+        description: "Frozen V6 Spatial checkpoint artifact name"
+        required: true
+        default: "pulse-v6-uhdiqa-40e-50629517470"
+      epochs:
+        description: "CPU research epochs per model (not a production run)"
+        required: true
+        default: "5"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pulse-v6-3d-track-training-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      PYTHONPATH: payload/part4/v6:payload/part4/training
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pulse-v6-roadmap-integration
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install free CPU PyTorch and project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+
+      - name: Download frozen source-isolated 3D reference dataset
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.inputs.source_run_id || '50655055711' }}
+          name: ${{ github.event.inputs.artifact_name || 'pulse-v6-3d-reference-50655055711' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: /tmp/pulse-v6-3d-reference
+
+      - name: Download frozen pretrained V6 Spatial checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.inputs.spatial_run_id || '50629517470' }}
+          name: ${{ github.event.inputs.spatial_artifact_name || 'pulse-v6-uhdiqa-40e-50629517470' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: /tmp/pulse-v6-spatial-source
+
+      - name: Re-audit the immutable data before training
+        run: python payload/part4/v6/audit_pulse_v6_reference_3d.py --data /tmp/pulse-v6-3d-reference
+
+      - name: Train V6 Temporal on train split and validate on validation split
+        env:
+          EPOCHS: ${{ github.event.inputs.epochs || '2' }}
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/train_pulse_v6_temporal.py \
+            --data /tmp/pulse-v6-3d-reference/temporal \
+            --output /tmp/pulse-v6-3d-runs/temporal \
+            --spatial-checkpoint /tmp/pulse-v6-spatial-source/v6-spatial/best.pt \
+            --epochs "$EPOCHS" --batch-size 2 --patch-size 64 \
+            --learning-rate 0.0002 --device cpu \
+            --max-train-samples 272 --max-validation-samples 272 \
+            --seed 515 --no-gradient-checkpointing \
+            --spatial-channels 48 --spatial-depth 4 --spatial-heads 4 \
+            --spatial-window-size 8 --temporal-channels 48 --temporal-blocks 4
+
+      - name: Evaluate V6 Temporal on untouched test source groups
+        run: |
+          python payload/part4/v6/evaluate_pulse_v6_temporal.py \
+            --data /tmp/pulse-v6-3d-reference/temporal \
+            --checkpoint /tmp/pulse-v6-3d-runs/temporal/best.pt \
+            --output /tmp/pulse-v6-3d-runs/temporal/independent_test.json \
+            --device cpu --patch-size 64 --batch-size 2 --max-samples 272 \
+            --spatial-channels 48 --spatial-depth 4 --spatial-heads 4 \
+            --spatial-window-size 8 --temporal-channels 48 --temporal-blocks 4
+
+      - name: Train Neural RTX on paired noisy/clean HDR train tiles
+        env:
+          EPOCHS: ${{ github.event.inputs.epochs || '2' }}
+        run: |
+          python payload/part4/training/train_pulse_neural_denoiser.py \
+            --data /tmp/pulse-v6-3d-reference/rtx \
+            --output /tmp/pulse-v6-3d-runs/rtx \
+            --epochs "$EPOCHS" --batch-size 2 --learning-rate 0.0001 \
+            --loss-profile psnr --max-train-tiles 16 --max-validation-tiles 16 \
+            --active-learning-replay-fraction 0.1 --active-learning-warmup-epochs 1 \
+            --device cpu --seed 515
+
+      - name: Evaluate Neural RTX on untouched test render groups
+        run: |
+          python payload/part4/v6/evaluate_pulse_v6_neural_rtx.py \
+            --data /tmp/pulse-v6-3d-reference/rtx \
+            --checkpoint /tmp/pulse-v6-3d-runs/rtx/best.pt \
+            --output /tmp/pulse-v6-3d-runs/rtx/independent_test.json \
+            --device cpu --base-channels 24 --batch-size 2
+
+      - name: Train Motion Engine on isolated video train clips
+        env:
+          EPOCHS: ${{ github.event.inputs.epochs || '2' }}
+        run: |
+          python payload/part4/training/train_pulse_framegen.py \
+            --data /tmp/pulse-v6-3d-reference/framegen \
+            --output /tmp/pulse-v6-3d-runs/motion \
+            --epochs "$EPOCHS" --batch-size 4 --patch-size 128 \
+            --learning-rate 0.0001 --num-workers 0 \
+            --max-train-triplets 128 --max-validation-triplets 128 \
+            --active-learning-replay-fraction 0.1 --active-learning-warmup-epochs 1 \
+            --device cpu --seed 515 \
+            --dataset-provenance "PULSE V6 CPU 3D direct-light reference sequences; original synthetic data; CC0-1.0; whole source clips isolated between train validation and test."
+
+      - name: Evaluate Motion Engine on untouched test clips against linear blend
+        run: |
+          python payload/part4/v6/evaluate_pulse_v6_motion.py \
+            --data /tmp/pulse-v6-3d-reference/framegen \
+            --checkpoint /tmp/pulse-v6-3d-runs/motion/best.pt \
+            --output /tmp/pulse-v6-3d-runs/motion/independent_test.json \
+            --device cpu --patch-size 128 --batch-size 4 \
+            --provenance "PULSE V6 CPU 3D direct-light reference sequences; original synthetic data; CC0-1.0; whole source clips isolated between train validation and test."
+
+      - name: Summarize all independent test reports
+        env:
+          SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50655055711' }}
+        run: |
+          python payload/part4/v6/summarize_pulse_v6_3d_track_training.py \
+            --runs /tmp/pulse-v6-3d-runs \
+            --reference /tmp/pulse-v6-3d-reference \
+            --output /tmp/pulse-v6-3d-runs/three_track_summary.json \
+            --source-run-id "$SOURCE_RUN_ID"
+
+      - name: Upload experiment checkpoints and metrics (research-only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-v6-3d-track-training-${{ github.run_id }}
+          path: /tmp/pulse-v6-3d-runs/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 30
+
+      - name: Mark that this dataset does not establish production readiness
+        run: echo "Research-only CPU training complete. No production quality, Android GPU performance or release approval is implied."
