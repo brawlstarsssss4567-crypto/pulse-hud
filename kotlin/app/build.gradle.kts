@@ -8,8 +8,8 @@ android {
         applicationId = "ru.pulse.hud.native20"
         minSdk = 26
         targetSdk = 37
-        versionCode = 300
-        versionName = "3.0-eclipse01"
+        versionCode = 301
+        versionName = "3.0-eclipse02"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

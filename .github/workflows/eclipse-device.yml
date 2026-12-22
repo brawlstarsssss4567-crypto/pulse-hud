@@ -2,7 +2,7 @@ name: Eclipse APK device verification
 on:
   push:
     branches: [pulse-eclipse-android17]
-    paths: ['ci/eclipse.json', 'ci/install-eclipse.sh','ci/verify-hud.py','ci/exercise.sh', '.github/workflows/eclipse-device.yml']
+    paths: ['ci/eclipse.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,6 +48,7 @@ jobs:
           path: apk
       - name: Verify the expected APK
         run: echo "$(jq -r .sha256 ci/eclipse.json)  apk/app-debug.apk" | sha256sum --check
+      - run: python -m pip install --quiet "pillow>=10,<13"
       - name: Prepare emulator acceleration
         shell: bash
         run: |

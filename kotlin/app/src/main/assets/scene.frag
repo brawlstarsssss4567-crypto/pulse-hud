@@ -4,11 +4,15 @@ precision highp int;
 uniform vec2 size, jitter;
 uniform float time, prior, seed;
 uniform bool rays, eclipse, occlusion;
-layout(location=0) out vec4 surface;
-layout(location=1) out vec4 guide;
 uniform bool interpolate;
-layout(location=3) out vec4 forwardGuide;
+layout(location=0) out vec4 surface;
+#ifdef PLANE
+vec4 guide,geometry,forwardGuide;
+#else
+layout(location=1) out vec4 guide;
 layout(location=2) out vec4 geometry;
+layout(location=3) out vec4 forwardGuide;
+#endif
 float hash(float n){return fract(sin(n*15.19+seed*3.743)*2347.45);}
 vec3 ball(int i,float t){
     float k=float(i);
@@ -212,4 +216,13 @@ void main(){
         }
         forwardGuide=packMotion(delta);
     }
+#ifdef PLANE
+#if PLANE == 1
+    surface=guide;
+#elif PLANE == 2
+    surface=geometry;
+#elif PLANE == 3
+    surface=forwardGuide;
+#endif
+#endif
 }

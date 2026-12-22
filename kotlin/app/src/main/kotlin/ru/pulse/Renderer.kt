@@ -10,7 +10,10 @@ import javax.microedition.khronos.opengles.GL10
 class Renderer(private val assets:AssetManager, initial:Config, private val adaptive:Boolean,
                private val paired:Boolean, private val report:(Config,Score,Int)->Unit, private val error:(String)->Unit):GLSurfaceView.Renderer {
     private var config=initial
-    private var scene=0
+    private var scenes=IntArray(0)
+    private var separate=false
+    private var planes=emptyList<Target>()
+    private fun plane(i:Int)=if(separate)planes[i].tex[0] else planes[0].tex[i]
     private var sr=0
     private var present=0
     private var light=0
@@ -43,12 +46,14 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
     private val jitter=arrayOf(-.1875f to -.1875f,.1875f to .1875f,.1875f to -.1875f,-.1875f to .1875f)
     private val locations=mutableMapOf<Pair<Int,String>,Int>()
     private fun loc(p:Int,n:String)=locations.getOrPut(p to n){ glGetUniformLocation(p,n) }
-    private fun program(file:String):Int {
+    private fun program(file:String,planeIndex:Int?=null):Int {
         val p=glCreateProgram()
         val ok=IntArray(1)
         for((type,name) in listOf(GL_VERTEX_SHADER to "screen.vert",GL_FRAGMENT_SHADER to file)){
             val s=glCreateShader(type)
-            glShaderSource(s,assets.open(name).bufferedReader().use{it.readText()})
+            val src=assets.open(name).bufferedReader().use{it.readText()}
+            glShaderSource(s,if(planeIndex!=null && type==GL_FRAGMENT_SHADER)
+                src.replace("#version 300 es","#version 300 es\n#define PLANE $planeIndex") else src)
             glCompileShader(s)
             glGetShaderiv(s,GL_COMPILE_STATUS,ok,0)
             check(ok[0]!=0){ "$name · "+glGetShaderInfoLog(s) }
@@ -86,7 +91,11 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
     private var history=emptyList<Target>()
     private fun allocate(c:Config){
         config=c
-        low=Target(c.w/c.divisor,c.h/c.divisor,if(c.interpolate)4 else if(c.lighting)3 else 2)
+        val count=if(c.interpolate)4 else if(c.lighting)3 else 2
+        planes=List(if(separate)count else 1){
+            Target(c.w/c.divisor,c.h/c.divisor,if(separate)1 else count)
+        }
+        low=planes.first()
         lit=if(c.lighting) Target(low.w,low.h,1) else null
         pending=false
         sentMidpoints=0
@@ -108,7 +117,13 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
         failed=false
         locations.clear()
         glDisable(GL_DITHER)
-        scene=program("scene.frag")
+        // Some translated GLES drivers alias multiple fragment outputs.
+        // On those drivers each plane has a single attachment at location zero.
+        val renderer=glGetString(GL_RENDERER).orEmpty()
+        separate=renderer.contains("SwiftShader",true) || renderer.contains("emulator",true) ||
+            android.os.Build.HARDWARE in setOf("ranchu","goldfish")
+        val n=if(config.interpolate)4 else if(config.lighting)3 else 2
+        scenes=IntArray(if(separate)n else 1){program("scene.frag",if(separate)it else null)}
         present=program("display.frag")
         if(config.scale==Scale.SR || paired) sr=program("sr.frag")
         if(config.lighting)light=program("light.frag")
@@ -120,7 +135,7 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
     }
     override fun onSurfaceChanged(gl:GL10?, w:Int,h:Int){width=w;height=h}
     private fun replace(c:Config){
-        low.close()
+        planes.forEach{it.close()}
         lit?.close()
         history.forEach{it.close()}
         allocate(c)
@@ -133,7 +148,7 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
         glUniform2f(loc(present,"offset"),x,y)
         glUniform1f(loc(present,"split"),if(config.scale==Scale.SR && !paired && !config.interpolate)split else -1f)
         texture(present,"image",0,image)
-        texture(present,"raw",1,low.tex[0])
+        texture(present,"raw",1,plane(0))
         glDrawArrays(GL_TRIANGLES,0,3)
     }
     private fun showMidpoint(x:Float,y:Float){
@@ -144,8 +159,8 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
         glUniform2f(loc(middle,"jitter"),x,y)
         texture(middle,"earlier",0,history[1-frame%2].tex[0])
         texture(middle,"later",1,history[frame%2].tex[0])
-        texture(middle,"backward",2,low.tex[1])
-        texture(middle,"forwardMap",3,low.tex[3])
+        texture(middle,"backward",2,plane(1))
+        texture(middle,"forwardMap",3,plane(3))
         glDrawArrays(GL_TRIANGLES,0,3)
     }
     override fun onDrawFrame(gl:GL10?){
@@ -173,26 +188,30 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
             else time+=(dt.coerceAtMost(100.0)/1000).toFloat()
             val useSR=c.scale==Scale.SR
             val (x,y)=if(useSR && c.history) jitter[frame%4] else 0f to 0f
-            low.bind()
-            glUseProgram(scene)
-            glUniform2f(loc(scene,"size"),low.w.toFloat(),low.h.toFloat())
-            glUniform2f(loc(scene,"jitter"),x,y)
-            glUniform1f(loc(scene,"time"),time)
-            glUniform1f(loc(scene,"prior"),prior)
-            glUniform1f(loc(scene,"seed"),3f)
-            glUniform1i(loc(scene,"rays"),if(c.rays) 1 else 0)
-            glUniform1i(loc(scene,"softLight"),if(c.soft && c.rays) 1 else 0)
-            glUniform1i(loc(scene,"eclipse"),if(c.eclipse)1 else 0)
-            glUniform1i(loc(scene,"occlusion"),if(c.lighting)1 else 0)
-            glUniform1i(loc(scene,"interpolate"),if(c.interpolate)1 else 0)
-            glDrawArrays(GL_TRIANGLES,0,3)
-            var image=low.tex[0]
+            for(index in scenes.indices){
+                val scene=scenes[index]
+                if(separate && index==2 && !c.lighting)continue
+                planes[index].bind()
+                glUseProgram(scene)
+                glUniform2f(loc(scene,"size"),low.w.toFloat(),low.h.toFloat())
+                glUniform2f(loc(scene,"jitter"),x,y)
+                glUniform1f(loc(scene,"time"),time)
+                glUniform1f(loc(scene,"prior"),prior)
+                glUniform1f(loc(scene,"seed"),3f)
+                glUniform1i(loc(scene,"rays"),if(c.rays) 1 else 0)
+                glUniform1i(loc(scene,"softLight"),if(c.soft && c.rays) 1 else 0)
+                glUniform1i(loc(scene,"eclipse"),if(c.eclipse)1 else 0)
+                glUniform1i(loc(scene,"occlusion"),if(c.lighting)1 else 0)
+                glUniform1i(loc(scene,"interpolate"),if(c.interpolate)1 else 0)
+                glDrawArrays(GL_TRIANGLES,0,3)
+            }
+            var image=plane(0)
             lit?.let { output->
                 output.bind()
                 glUseProgram(light)
                 glUniform1i(loc(light,"denoise"),if(c.clean)1 else 0)
                 texture(light,"lr",0,image)
-                texture(light,"vectors",1,low.tex[2])
+                texture(light,"vectors",1,plane(2))
                 glDrawArrays(GL_TRIANGLES,0,3)
                 image=output.tex[0]
             }
@@ -205,7 +224,7 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
                 glUniform1i(loc(sr,"reuse"),if(reuse) 1 else 0)
                 glUniform1i(loc(sr,"eclipse"),if(c.eclipse)1 else 0)
                 texture(sr,"lr",0,image)
-                texture(sr,"vectors",1,low.tex[1])
+                texture(sr,"vectors",1,plane(1))
                 texture(sr,"history",2,history[1-frame%2].tex[0])
                 glDrawArrays(GL_TRIANGLES,0,3)
                 image=dest.tex[0]

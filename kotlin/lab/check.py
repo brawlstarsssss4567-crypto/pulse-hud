@@ -42,3 +42,13 @@ for eclipse in [False,True]:
         from PIL import Image
         Image.fromarray((final[::-1]*255).astype('uint8')).save('/tmp/scene%d.jpg'%eclipse,quality=95)
     print('passed', 'eclipse' if eclipse else 'grid')
+
+# Compare the single-output fallback with all four original attachments.
+single=Target(w,h)
+for i in range(4):
+    p=compile_shader('scene.frag','#define PLANE '+str(i))
+    single.draw(p,size=(w,h),time=.09,prior=.045,seed=3.,jitter=(.1875,-.1875),
+                rays=True,softLight=True,occlusion=True,interpolate=True,eclipse=True)
+    err=np.abs(single.read()-low.read(i))
+    assert err.mean()<1e-5,(i,err.mean())
+    print('plane',i,'mean difference',err.mean())

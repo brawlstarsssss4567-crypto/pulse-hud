@@ -21,3 +21,13 @@ time.sleep(2)
 assert not running(), 'HUD was still in foreground'
 shot('stopped')
 print('HUD start and stop passed')
+
+# A successful timing sample can still be a normal buffer in place of RGB.
+from PIL import Image
+with Image.open('proof/scene.png') as shot_image:
+    pixels=list(shot_image.convert('RGB').getdata())
+    violet=sum(95<r<163 and 95<g<163 and b>236 for r,g,b in pixels)
+    warm=sum(r>150 and g>45 and r>b*1.35 for r,g,b in pixels)
+    cold=sum(b>150 and b>r*1.5 for r,g,b in pixels)
+    print("Scene colors",violet,warm,cold)
+    assert violet<len(pixels)*.035 and warm>800 and cold>800
