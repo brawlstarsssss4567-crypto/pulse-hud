@@ -1,0 +1,382 @@
+name: PULSE V6 — paired checkpoint comparison and sealed independent test
+
+on:
+  push:
+    branches:
+      - pulse-v6-independent-test
+    paths:
+      - ".github/workflows/pulse-v6-independent-test.yml"
+      - "payload/part4/v6/prepare_lucid_historical_union.py"
+      - "payload/part4/v6/prepare_pulse_v6_independent_test.py"
+      - "payload/part4/v6/compare_pulse_v6_checkpoints.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pulse-v6-independent-test
+  cancel-in-progress: false
+
+jobs:
+  paired-validation-and-independent-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+      TARGET_TRAINING_RUN: "50733441654"
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DATASET_ROOT: /tmp/pulse-v6-recreated-dataset
+      CACHE_ROOT: /tmp/pulse-v6-independent-test-cache
+      TEST_ROOT: /tmp/pulse-v6-independent-test
+      RESULTS_ROOT: /tmp/pulse-v6-independent-test-results
+    steps:
+      - name: Checkout independent-test branch
+        uses: actions/checkout@v4
+        with:
+          ref: pulse-v6-independent-test
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU PyTorch and project dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
+          python -m pip install -r payload/part4/training/requirements.txt
+
+      - name: Compile independent-test tools and run V6 unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile \
+            payload/part4/v6/prepare_lucid_historical_union.py \
+            payload/part4/v6/prepare_pulse_v6_independent_test.py \
+            payload/part4/v6/compare_pulse_v6_checkpoints.py \
+            payload/part4/v6/evaluate_pulse_v6.py \
+            payload/part4/v6/compare_pulse_v5_v6.py
+          python -m unittest discover -s payload/part4/v6 -p 'test_*.py' -v
+
+      - name: Wait for the expanded-base V6 fine-tuning run to finish
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, time
+          from urllib.request import Request, urlopen
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          run_id = os.environ["TARGET_TRAINING_RUN"]
+          token = os.environ["GH_TOKEN"]
+          url = f"https://api.github.com/repos/{repository}/actions/runs/{run_id}"
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+          deadline = time.monotonic() + 5.5 * 60 * 60
+          while time.monotonic() < deadline:
+              request = Request(url, headers=headers)
+              with urlopen(request, timeout=30) as response:
+                  run = json.loads(response.read().decode("utf-8"))
+              print(json.dumps({
+                  "run_id": run_id,
+                  "status": run.get("status"),
+                  "conclusion": run.get("conclusion"),
+                  "updated_at": run.get("updated_at"),
+                  "html_url": run.get("html_url"),
+              }), flush=True)
+              if run.get("status") == "completed":
+                  print("Training run completed; retrieving its immutable artifact.")
+                  break
+              time.sleep(120)
+          else:
+              raise SystemExit("Training run did not complete within the 5.5-hour test gate.")
+          PY
+
+      - name: Download newly fine-tuned V6 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-v6-detail-aware-refinement-20e-50733441654
+          path: /tmp/current-v6
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50733441654
+
+      - name: Download previous best V6 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-v6-expanded-hc512-4096-20e-50647182006
+          path: /tmp/previous-v6
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50647182006
+
+      - name: Download immutable V5 reference checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-graphics-x2-50622947786
+          path: /tmp/v5-reference
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50622947786
+
+      - name: Download pinned previous V6 dataset-source manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-v6-spatial-50626239553
+          path: /tmp/previous-v6-baseline
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50626239553
+
+      - name: Verify checkpoints, source manifest and training provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s /tmp/current-v6/v6-spatial/best.pt
+          test -s /tmp/current-v6/v6-spatial/training_metrics.json
+          test -s /tmp/current-v6/lucid_source_split.json
+          test -s /tmp/previous-v6/v6-spatial/best.pt
+          test -s /tmp/previous-v6/v6-spatial/training_metrics.json
+          test -s /tmp/previous-v6-baseline/pulse-v6-dataset/lucid_ingestion.json
+          test -s /tmp/v5-reference/astra-v5-spatial/best.pt
+          test -s /tmp/v5-reference/astra-v5-spatial/training_metrics.json
+          python - <<'PY'
+          import json, pathlib
+          current = pathlib.Path("/tmp/current-v6/v6-spatial")
+          previous = pathlib.Path("/tmp/previous-v6/v6-spatial")
+          new_metrics = json.loads((current / "training_metrics.json").read_text())
+          old_metrics = json.loads((previous / "training_metrics.json").read_text())
+          manifest = json.loads(pathlib.Path("/tmp/current-v6/lucid_source_split.json").read_text())
+          if new_metrics.get("model_architecture_version") != 6 or old_metrics.get("model_architecture_version") != 6:
+              raise SystemExit("Both comparison candidates must be V6 checkpoints.")
+          if new_metrics.get("epochs") != 20 or new_metrics.get("epochs_planned") != 20:
+              raise SystemExit("The expanded-base fine-tuning cycle did not complete all 20 epochs.")
+          if new_metrics.get("initial_weights_sha256") != old_metrics.get("checkpoint_sha256"):
+              raise SystemExit("The fine-tuning cycle did not start from the previous best V6 checkpoint.")
+          if new_metrics.get("dataset_provenance") != old_metrics.get("dataset_provenance"):
+              raise SystemExit("Old and new V6 checkpoints have incompatible dataset provenance.")
+          if manifest.get("train_images") != new_metrics.get("train_images_used"):
+              raise SystemExit("The final source manifest does not match the model training sample count.")
+          if manifest.get("validation_scenes") != new_metrics.get("validation_images_used"):
+              raise SystemExit("The final source manifest does not match the validation scene count.")
+          print(json.dumps({
+              "old_checkpoint_sha256": old_metrics.get("checkpoint_sha256"),
+              "new_initial_weights_sha256": new_metrics.get("initial_weights_sha256"),
+              "new_checkpoint_sha256": new_metrics.get("checkpoint_sha256"),
+              "new_epochs": new_metrics.get("epochs"),
+              "training_photos": new_metrics.get("train_images_used"),
+              "validation_scenes": new_metrics.get("validation_images_used"),
+              "hc512_revision": manifest.get("new_training", {}).get("revision"),
+              "loss_profile": new_metrics.get("loss_profile"),
+          }, indent=2))
+          PY
+
+      - name: Rebuild the exact historical-union validation pairs from the pinned HC512 revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$CACHE_ROOT"
+          NEW_REVISION="$(python -c 'import json; print(json.load(open("/tmp/current-v6/lucid_source_split.json"))["new_training"]["revision"])')"
+          python payload/part4/v6/prepare_lucid_historical_union.py \
+            --output "$DATASET_ROOT" \
+            --train-new-photos 4096 \
+            --validation-scenes 512 \
+            --seed 20261220 \
+            --cache-dir "$CACHE_ROOT" \
+            --new-revision "$NEW_REVISION" \
+            --previous-v6-manifest /tmp/previous-v6-baseline/pulse-v6-dataset/lucid_ingestion.json
+          PROVENANCE="$(python -c 'import json; print(json.load(open("/tmp/current-v6/v6-spatial/training_metrics.json"))["dataset_provenance"])')"
+          python payload/part4/training/audit_dataset.py \
+            --data "$DATASET_ROOT" \
+            --dataset-provenance "$PROVENANCE" \
+            --output "$DATASET_ROOT/dataset_audit.json"
+          python - <<'PY'
+          import json, hashlib, pathlib
+          root = pathlib.Path("/tmp/pulse-v6-recreated-dataset")
+          metrics = json.loads(pathlib.Path("/tmp/current-v6/v6-spatial/training_metrics.json").read_text())
+          audit = json.loads((root / "dataset_audit.json").read_text())
+          payload = json.dumps(audit, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+          digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+          for key, expected_key in (
+              ("train_content_sha256", "train_content_sha256"),
+              ("validation_content_sha256", "validation_content_sha256"),
+              ("train_images", "train_images_used"),
+              ("validation_images", "validation_images_used"),
+          ):
+              if audit.get(key) != metrics.get(expected_key):
+                  raise SystemExit(f"Recreated dataset mismatch for {key}: {audit.get(key)!r} != {metrics.get(expected_key)!r}")
+          if digest != metrics.get("dataset_audit_sha256"):
+              raise SystemExit("Recreated audit SHA-256 differs from the training run; paired validation is unsafe.")
+          print(json.dumps({
+              "dataset_audit_sha256": digest,
+              "train_content_sha256": audit["train_content_sha256"],
+              "validation_content_sha256": audit["validation_content_sha256"],
+              "train_images": audit["train_images"],
+              "validation_images": audit["validation_images"],
+              "source_disjoint": audit.get("lucid_source_split", {}).get("train_source_overlap") == 0,
+          }, indent=2))
+          PY
+
+      - name: Evaluate previous and new V6 checkpoints on the identical 512 validation scenes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULTS_ROOT"
+          PROVENANCE="$(python -c 'import json; print(json.load(open("/tmp/current-v6/v6-spatial/training_metrics.json"))["dataset_provenance"])')"
+          python payload/part4/v6/evaluate_pulse_v6.py \
+            --checkpoint /tmp/previous-v6/v6-spatial/best.pt \
+            --training-metrics /tmp/previous-v6/v6-spatial/training_metrics.json \
+            --hr-dir "$DATASET_ROOT/val" \
+            --lr-dir "$DATASET_ROOT/benchmark/x2" \
+            --dataset-provenance "$PROVENANCE" \
+            --device cpu \
+            --output "$RESULTS_ROOT/previous-v6-validation-512.json"
+          python payload/part4/v6/evaluate_pulse_v6.py \
+            --checkpoint /tmp/current-v6/v6-spatial/best.pt \
+            --training-metrics /tmp/current-v6/v6-spatial/training_metrics.json \
+            --hr-dir "$DATASET_ROOT/val" \
+            --lr-dir "$DATASET_ROOT/benchmark/x2" \
+            --dataset-provenance "$PROVENANCE" \
+            --device cpu \
+            --output "$RESULTS_ROOT/new-v6-validation-512.json"
+          python payload/part4/v6/compare_pulse_v6_checkpoints.py \
+            --old-report "$RESULTS_ROOT/previous-v6-validation-512.json" \
+            --new-report "$RESULTS_ROOT/new-v6-validation-512.json" \
+            --split validation_512 \
+            --output "$RESULTS_ROOT/v6-checkpoint-comparison-validation-512.json"
+
+      - name: Build a sealed 512-scene test set with no train or validation source IDs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python payload/part4/v6/prepare_pulse_v6_independent_test.py \
+            --training-manifest /tmp/current-v6/lucid_source_split.json \
+            --output "$TEST_ROOT" \
+            --scenes 512 \
+            --seed 20261221 \
+            --max-shards 128 \
+            --cache-dir "$CACHE_ROOT/test"
+          python - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("/tmp/pulse-v6-independent-test/independent_test_manifest.json")
+          m = json.loads(p.read_text())
+          if m.get("test_scenes") != 512:
+              raise SystemExit("The independent test set must contain exactly 512 scenes.")
+          if m.get("train_test_source_overlap") != 0 or m.get("validation_test_source_overlap") != 0:
+              raise SystemExit("Independent test source IDs overlap training or validation.")
+          print(json.dumps({k: m[k] for k in (
+              "test_scenes", "revision", "excluded_training_source_photos",
+              "excluded_validation_source_photos", "train_test_source_overlap",
+              "validation_test_source_overlap"
+          )}, indent=2))
+          PY
+
+      - name: Evaluate V5 and both V6 checkpoints on the independent test set
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROVENANCE="$(python -c 'import json; print(json.load(open("/tmp/current-v6/v6-spatial/training_metrics.json"))["dataset_provenance"])')"
+          python payload/part4/training/evaluate_astra_spatial.py \
+            --checkpoint /tmp/v5-reference/astra-v5-spatial/best.pt \
+            --training-metrics /tmp/v5-reference/astra-v5-spatial/training_metrics.json \
+            --hr-dir "$TEST_ROOT/hr" \
+            --lr-dir "$TEST_ROOT/lr/x2" \
+            --dataset-provenance "$PROVENANCE" \
+            --device cpu \
+            --output "$RESULTS_ROOT/v5-independent-test-512.json"
+          python payload/part4/v6/evaluate_pulse_v6.py \
+            --checkpoint /tmp/previous-v6/v6-spatial/best.pt \
+            --training-metrics /tmp/previous-v6/v6-spatial/training_metrics.json \
+            --hr-dir "$TEST_ROOT/hr" \
+            --lr-dir "$TEST_ROOT/lr/x2" \
+            --dataset-provenance "$PROVENANCE" \
+            --device cpu \
+            --output "$RESULTS_ROOT/previous-v6-independent-test-512.json"
+          python payload/part4/v6/evaluate_pulse_v6.py \
+            --checkpoint /tmp/current-v6/v6-spatial/best.pt \
+            --training-metrics /tmp/current-v6/v6-spatial/training_metrics.json \
+            --hr-dir "$TEST_ROOT/hr" \
+            --lr-dir "$TEST_ROOT/lr/x2" \
+            --dataset-provenance "$PROVENANCE" \
+            --device cpu \
+            --output "$RESULTS_ROOT/new-v6-independent-test-512.json"
+          python payload/part4/v6/compare_pulse_v6_checkpoints.py \
+            --old-report "$RESULTS_ROOT/previous-v6-independent-test-512.json" \
+            --new-report "$RESULTS_ROOT/new-v6-independent-test-512.json" \
+            --split independent_test_512 \
+            --output "$RESULTS_ROOT/v6-checkpoint-comparison-independent-test-512.json"
+          python payload/part4/v6/compare_pulse_v5_v6.py \
+            --v5-report "$RESULTS_ROOT/v5-independent-test-512.json" \
+            --v6-report "$RESULTS_ROOT/new-v6-independent-test-512.json" \
+            --output "$RESULTS_ROOT/v6-vs-v5-independent-test-512.json"
+
+      - name: Summarize training dynamics and decide whether the same recipe should continue
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, pathlib
+          current = pathlib.Path("/tmp/current-v6/v6-spatial")
+          old = json.loads(pathlib.Path("/tmp/previous-v6/v6-spatial/training_metrics.json").read_text())
+          new = json.loads((current / "training_metrics.json").read_text())
+          curve = [
+              {"epoch": row.get("epoch"), "validation_psnr_db": row.get("ema_validation_psnr_db")}
+              for row in new.get("history", []) if row.get("validation_performed")
+          ]
+          values = [row["validation_psnr_db"] for row in curve if isinstance(row["validation_psnr_db"], (int, float))]
+          tail_gain = values[-1] - values[-3] if len(values) >= 3 else None
+          validation = json.loads(pathlib.Path("/tmp/pulse-v6-independent-test-results/v6-checkpoint-comparison-validation-512.json").read_text())
+          test = json.loads(pathlib.Path("/tmp/pulse-v6-independent-test-results/v6-checkpoint-comparison-independent-test-512.json").read_text())
+          summary = {
+              "training_epochs_completed": new.get("epochs"),
+              "training_photos": new.get("train_images_used"),
+              "validation_scenes": new.get("validation_images_used"),
+              "loss_profile": new.get("loss_profile"),
+              "previous_best_validation_psnr_db": old.get("best_validation_psnr_db"),
+              "new_best_validation_psnr_db": new.get("best_validation_psnr_db"),
+              "new_cycle_validation_curve": curve,
+              "last_two_validation_interval_gain_db": tail_gain,
+              "validation_512_checkpoint_comparison": validation,
+              "independent_test_512_checkpoint_comparison": test,
+              "same_recipe_plateau_detected": bool(tail_gain is not None and tail_gain < 0.01),
+              "decision_policy": {
+                  "continue_same_recipe": "only if new checkpoint improves independent-test PSNR and SSIM without material regressions",
+                  "next_candidate_if_plateau": "short low-learning-rate MSE-only fine-tuning cycle; edge/Laplacian losses disabled to align the objective with PSNR",
+                  "never_select_by_independent_test": True
+              }
+          }
+          out = pathlib.Path("/tmp/pulse-v6-independent-test-results/training-and-test-summary.json")
+          out.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
+          print(json.dumps({
+              "old_best_validation_psnr_db": summary["previous_best_validation_psnr_db"],
+              "new_best_validation_psnr_db": summary["new_best_validation_psnr_db"],
+              "last_two_validation_interval_gain_db": tail_gain,
+              "same_recipe_plateau_detected": summary["same_recipe_plateau_detected"],
+              "validation_delta_db": validation["delta_new_minus_old"]["psnr_db"],
+              "independent_test_delta_db": test["delta_new_minus_old"]["psnr_db"],
+              "independent_test_ssim_delta": test["delta_new_minus_old"]["ssim"]
+          }, indent=2))
+          PY
+
+      - name: Save independent-test evidence and checkpoint comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-v6-independent-test-evidence-${{ github.run_id }}
+          path: |
+            /tmp/pulse-v6-independent-test-results/
+            /tmp/pulse-v6-independent-test/independent_test_manifest.json
+            /tmp/pulse-v6-independent-test/ATTRIBUTION.txt
+            /tmp/current-v6/v6-spatial/best.pt
+            /tmp/current-v6/v6-spatial/training_metrics.json
+          if-no-files-found: warn
+          retention-days: 30
