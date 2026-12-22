@@ -500,6 +500,38 @@ def run_training(
         "sampling_strategy": sampler.config,
         "history": history,
     }
+    # Only mark a checkpoint as source-photo eligible when the audited,
+    # immutable LUCID split exactly matches every image consumed by this run.
+    source_split = audit.get("lucid_source_split")
+    if isinstance(source_split, dict):
+        train_source_count = int(source_split.get("train_source_photos", -1))
+        validation_source_count = int(source_split.get("validation_source_photos", -1))
+        split_manifest_sha256 = source_split.get("manifest_sha256")
+        split_license = str(source_split.get("license", "")).lower()
+        if (
+            split_license != "cc0-1.0"
+            or source_split.get("train_source_overlap") != 0
+            or train_source_count != len(train_data)
+            or validation_source_count != len(validation_data)
+            or not isinstance(split_manifest_sha256, str)
+            or not __import__("re").fullmatch(r"[a-fA-F0-9]{64}", split_manifest_sha256)
+        ):
+            raise RuntimeError(
+                "V6 source-photo export metadata requires full-dataset CC0 provenance, "
+                "zero source overlap and an exact split-manifest SHA-256."
+            )
+        metrics.update({
+            "dataset_audit": "dataset_audit.json",
+            "dataset_audit_file_sha256": _sha256_file(output_dir / "dataset_audit.json"),
+            "train_sample_unit": "LUCID_SOURCE_PHOTO",
+            "train_source_images_used": train_source_count,
+            "train_index_tiles_used": train_source_count,
+            "source_group_split_verified": True,
+            "source_group_split_manifest_sha256": split_manifest_sha256,
+            "train_license_counts": {"CC0-1.0": train_source_count},
+            "validation_license_counts": {"CC0-1.0": validation_source_count},
+        })
+
     (output_dir / "training_metrics.json").write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

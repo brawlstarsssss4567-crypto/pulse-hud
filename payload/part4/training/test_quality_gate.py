@@ -295,5 +295,56 @@ class QualityGateTests(unittest.TestCase):
             assess_quality_gate(metrics, "a" * 64, self.training())
 
 
+    def v6_metrics(self):
+        metrics = self.metrics()
+        metrics["model"] = "PULSEV6SpatialNet-x2"
+        metrics["model_architecture_version"] = 6
+        return metrics
+
+    def v6_training(self):
+        training = self.training()
+        training.update({
+            "architecture": "PULSEV6SpatialNet-x2",
+            "model_architecture_version": 6,
+            "train_sample_unit": "LUCID_SOURCE_PHOTO",
+            "dataset_provenance": "Phips/lucid-cc0-v2 historical union + Phips/lucid-cc0-v2-hc-512 CC0-1.0.",
+            "train_source_images_used": MIN_TRAIN_IMAGES,
+            "train_index_tiles_used": MIN_TRAIN_IMAGES,
+            "source_group_split_verified": True,
+            "source_group_split_manifest_sha256": "c" * 64,
+            "train_license_counts": {"CC0-1.0": MIN_TRAIN_IMAGES},
+            "validation_license_counts": {"CC0-1.0": 136},
+        })
+        return training
+
+    def test_accepts_v6_source_photo_training_only_with_full_quality_and_scale(self):
+        result = assess_quality_gate(self.v6_metrics(), "a" * 64, self.v6_training())
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["training_source_type"], "lucid_source_photo")
+        self.assertEqual(result["train_source_images"], MIN_TRAIN_IMAGES)
+        self.assertEqual(result["training_sample_unit"], "LUCID_SOURCE_PHOTO")
+
+    def test_v6_gate_rejects_a_small_source_photo_dataset(self):
+        training = self.v6_training()
+        training["train_source_images_used"] = 6782
+        training["train_index_tiles_used"] = 6782
+        training["train_images_used"] = 6782
+        training["train_images_audited"] = 6782
+        result = assess_quality_gate(self.v6_metrics(), "a" * 64, training)
+        self.assertEqual(result["status"], "INSUFFICIENT_TRAINING_SCALE")
+
+    def test_v6_gate_rejects_legacy_tile_contract(self):
+        training = self.v6_training()
+        training["train_sample_unit"] = "LUCID_TILE"
+        with self.assertRaisesRegex(ValueError, "LUCID_SOURCE_PHOTO"):
+            assess_quality_gate(self.v6_metrics(), "a" * 64, training)
+
+    def test_v6_gate_rejects_missing_source_split_fingerprint(self):
+        training = self.v6_training()
+        training["source_group_split_manifest_sha256"] = ""
+        with self.assertRaisesRegex(ValueError, "manifest SHA-256"):
+            assess_quality_gate(self.v6_metrics(), "a" * 64, training)
+
+
 if __name__ == "__main__":
     unittest.main()

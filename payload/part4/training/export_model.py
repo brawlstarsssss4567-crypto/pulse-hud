@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export a gated PULSE v4 or Astra v5 x2 checkpoint to the Android ONNX ABI."""
+"""Export a quality-gated PULSE v4/v5/v6 spatial x2 checkpoint to Android ONNX."""
 from __future__ import annotations
 
 import argparse
@@ -29,6 +29,41 @@ def sha256_file(path: Path) -> str:
 def validate_audited_training(training: dict[str, Any], audit: dict[str, Any], parser: argparse.ArgumentParser) -> bool:
     lucid = audit.get("lucid_ingestion", {})
     streaming_contract = audit.get("streaming_index_schema") == 2
+
+    if training.get("train_sample_unit") == "LUCID_SOURCE_PHOTO":
+        split = audit.get("lucid_source_split", {})
+        train_count = split.get("train_source_photos")
+        validation_count = split.get("validation_source_photos")
+        manifest_hash = split.get("manifest_sha256")
+        if (
+            split.get("license") != "cc0-1.0"
+            or split.get("train_source_overlap") != 0
+            or not isinstance(train_count, int)
+            or not isinstance(validation_count, int)
+            or not isinstance(manifest_hash, str)
+            or training.get("source_group_split_verified") is not True
+            or training.get("source_group_split_manifest_sha256") != manifest_hash
+        ):
+            parser.error("V6 source-photo audit is not CC0 and source-disjoint.")
+        if (
+            training.get("train_source_images_used") != train_count
+            or training.get("train_index_tiles_used") != train_count
+            or training.get("train_images_used") != train_count
+            or training.get("train_images_audited") != audit.get("train_images")
+            or audit.get("train_images") != train_count
+            or training.get("validation_images_audited") != audit.get("validation_images")
+            or audit.get("validation_images") != validation_count
+            or training.get("validation_images_used") != validation_count
+        ):
+            parser.error("V6 source-photo training counts do not match the audited source-split manifest.")
+        expected_train_licenses = {"CC0-1.0": train_count}
+        expected_validation_licenses = {"CC0-1.0": validation_count}
+        if (
+            training.get("train_license_counts") != expected_train_licenses
+            or training.get("validation_license_counts") != expected_validation_licenses
+        ):
+            parser.error("V6 source-photo license counts do not match the audited CC0 corpus.")
+        return False
 
     if streaming_contract:
         if training.get("train_sample_unit") != "SOURCE_IMAGE_RANDOM_PATCH":
@@ -141,9 +176,18 @@ def main() -> None:
     if not audit_path.is_file():
         parser.error("The dataset audit report is missing.")
     audit_hash = sha256_file(audit_path)
-    if audit_hash != training.get("dataset_audit_sha256"):
-        parser.error("Dataset audit report hash mismatch.")
     audit = json.loads(audit_path.read_text(encoding="utf-8"))
+    if architecture_name == "PULSEV6SpatialNet-x2":
+        canonical_audit_hash = hashlib.sha256(
+            json.dumps(audit, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        if (
+            audit_hash != training.get("dataset_audit_file_sha256")
+            or canonical_audit_hash != training.get("dataset_audit_sha256")
+        ):
+            parser.error("V6 canonical dataset audit or raw audit file SHA-256 mismatch.")
+    elif audit_hash != training.get("dataset_audit_sha256"):
+        parser.error("Dataset audit report hash mismatch.")
     if not isinstance(audit, dict):
         parser.error("Dataset audit report must be a JSON object.")
     streaming_contract = validate_audited_training(training, audit, parser)
@@ -203,9 +247,13 @@ def main() -> None:
         "trainingDataLicenseAudit": training.get("train_license_counts", {}),
         "validationDataLicenseAudit": audit.get("validation_license_counts", training.get("validation_license_counts", {})),
         "trainingSourceSplitVerified": training.get("source_group_split_verified", False),
-        "trainingCorpusFingerprint": training.get("index_fingerprint", ""),
+        "trainingCorpusFingerprint": training.get(
+            "source_group_split_manifest_sha256", training.get("index_fingerprint", "")
+        ),
         "trainingIndexedTilesUsed": training.get("train_index_tiles_used", training.get("train_images_used", 0)),
         "trainingOriginalSourceGroupsUsed": training.get("train_source_images_used"),
+        "sourceGroupSplitManifestSha256": training.get("source_group_split_manifest_sha256", ""),
+        "datasetAuditFileSha256": training.get("dataset_audit_file_sha256", ""),
         "corpusOriginalSourceImages": training.get("corpus_original_source_images"),
         "targetOriginalSourceImages": training.get("target_original_source_images") if streaming_contract else None,
         "trainingVirtualCropsPerTile": training.get("patches_per_image", 1),
