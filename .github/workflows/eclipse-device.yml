@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: '37.0'
-            image: default
+          - api: '33'
+            image: google_apis
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,7 +67,7 @@ jobs:
           ram-size: 3072M
           emulator-boot-timeout: 180
           pre-emulator-launch-script: cat "$HOME/.android/avd/test.ini"
-          emulator-options: -no-window -partition-size 6144 -gpu software -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none
+          emulator-options: -no-window -partition-size 6144 -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none
           disable-animations: true
           script: |
             adb shell wm size 720x1560
