@@ -47,3 +47,26 @@ class EclipseTest {
         assertTrue(externalApp("example.game","self","home"))
     }
 }
+
+class SessionTest {
+    @Test fun delayedPauseAndReturn(){
+        val session=AppSession()
+        session.resume("game","menu",true)
+        session.resume("game","level",true)
+        session.pause("game","menu")
+        assertEquals("game",session.current)
+        session.resume("launcher","home",false)
+        assertEquals("",session.current)
+        assertEquals("game",session.recent)
+        session.resume("self","MainActivity",false)
+        assertEquals("game",session.recent)
+        session.reset()
+        assertEquals("",session.recent)
+    }
+    @Test fun snapshot(){
+        val times=MutableList(60){14.0}
+        val s=measure(times,55)
+        times.clear()
+        assertEquals(60,s.times.size)
+    }
+}

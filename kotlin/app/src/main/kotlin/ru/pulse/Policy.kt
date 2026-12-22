@@ -49,10 +49,10 @@ class Adaptive {
         return c.lighter()
     }
 }
-data class Score(val fps:Double,val p95:Double,val eligible:Int,val midpoints:Int=0)
+data class Score(val fps:Double,val p95:Double,val eligible:Int,val midpoints:Int=0,val times:List<Double> = emptyList())
 fun measure(times:List<Double>, eligible:Int):Score {
     require(times.isNotEmpty() && times.all{it.isFinite() && it>0})
-    return Score(1000/times.average(), times.sorted()[kotlin.math.ceil(times.size*.95).toInt()-1],eligible)
+    return Score(1000/times.average(), times.sorted()[kotlin.math.ceil(times.size*.95).toInt()-1],eligible,times=times.toList())
 }
 
 fun pairedRuns(eclipse:Boolean):List<Config> {
@@ -66,3 +66,21 @@ fun trajectory(frame:Int)=frame/60f
 fun externalApp(pkg:String,self:String,home:String)=pkg.isNotBlank() && pkg!=self &&
     pkg!=home && pkg !in setOf("com.android.systemui","com.android.settings",
         "com.android.permissioncontroller","com.google.android.permissioncontroller")
+
+// A pause for the old activity can arrive after a new activity in the same package.
+class AppSession {
+    var current=""
+        private set
+    var recent=""
+        private set
+    private var screen=""
+    fun resume(pkg:String,activity:String,external:Boolean){
+        current=if(external)pkg else ""
+        screen=activity
+        if(external)recent=pkg
+    }
+    fun pause(pkg:String,activity:String){
+        if(pkg==current && (screen==activity || screen.isEmpty() || activity.isEmpty()))current=""
+    }
+    fun reset(){current="";recent="";screen=""}
+}

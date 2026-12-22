@@ -22,7 +22,13 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
     private var complete=false
     private var sentMidpoints=0
     @Volatile var hot=false
-    @Volatile var freeze=false
+    fun resetTiming(){
+        last=0L
+        samples.clear()
+        eligible=0
+        sentMidpoints=0
+        pending=false
+    }
     private var previousJitter=0f to 0f
     private var width=1
     private var height=1
@@ -164,7 +170,7 @@ class Renderer(private val assets:AssetManager, initial:Config, private val adap
             val dt=if(last==0L) 0.0 else (now-last)/1e6
             val prior=time
             if(paired)time=trajectory(frame)
-            else if(!freeze)time+=(dt.coerceAtMost(100.0)/1000).toFloat()
+            else time+=(dt.coerceAtMost(100.0)/1000).toFloat()
             val useSR=c.scale==Scale.SR
             val (x,y)=if(useSR && c.history) jitter[frame%4] else 0f to 0f
             low.bind()

@@ -25,6 +25,7 @@ class MainActivity:Page(),SensorEventListener {
     private val displays=mutableMapOf<Int,TextView>()
     private val updates=mutableListOf<(Reading?)->Unit>()
     private var expanded=false
+    private var loadingApps=false
     private var bench:Benchmark?=null
     private var offset=0
     private val anchors=listOf("Сверху слева","Сверху справа","Снизу слева","Снизу справа")
@@ -44,8 +45,11 @@ class MainActivity:Page(),SensorEventListener {
         bar.setBackgroundColor(panel)
         bar.pad(4,6)
         for((i,s) in sections.withIndex()){
-            nav+=bar.label(listOf("⌂","≋","◈","⊞","◎")[i]+"\n"+s,12,muted,true,0,1f).apply{
+            nav+=bar.label(s,12,muted,true,0,1f).apply{
                 gravity=Gravity.CENTER;minimumHeight=dp(58)
+                setCompoundDrawables(null,NavGlyph(i,dp(22)),null,null)
+                compoundDrawablePadding=dp(3)
+                pad(1,6)
                 setOnClickListener{open(i)}
             }
         }
@@ -53,7 +57,12 @@ class MainActivity:Page(),SensorEventListener {
     override fun onSaveInstanceState(out:Bundle){
         out.putInt("tab",tab);out.putInt("offset",scroll.scrollY);super.onSaveInstanceState(out)
     }
-    override fun onResume(){super.onResume();visible=true;render(offset)}
+    override fun onResume(){
+        super.onResume()
+        visible=true
+        if(!usageGranted())prefs.edit().remove("lastPkg").apply()
+        render(offset)
+    }
     override fun onPause(){
         visible=false;offset=scroll.scrollY;bench?.cancel()
         sensors.unregisterListener(this);handler.removeCallbacks(clock);super.onPause()
@@ -67,6 +76,7 @@ class MainActivity:Page(),SensorEventListener {
         body.removeAllViews()
         nav.forEachIndexed{i,v->
             v.isSelected=i==tab
+            (v.compoundDrawables[1] as NavGlyph).select(i==tab)
             v.setTextColor(if(i==tab)ember else muted)
             v.background=if(i==tab)round(0xff392a26.toInt(),14) else null
         }
@@ -78,7 +88,12 @@ class MainActivity:Page(),SensorEventListener {
         if(y==0){body.alpha=.6f;body.translationY=dp(7).toFloat();body.animate().alpha(1f).translationY(0f).setDuration(220).start()}
         clock.run()
     }
-    private fun status()=if(Hud.running)"HUD работает  ·  ${Hud.active}" else "HUD выключен"
+    private fun status()=when{
+        Hud.running && Hud.manual.isNotBlank()->"HUD вручную  ·  ${Hud.active}"
+        Hud.running->"HUD работает  ·  ${Hud.active}"
+        prefs.contains("hud_error")->"HUD не запустился. Проверьте разрешение на показ поверх окон."
+        else->"HUD выключен"
+    }
     private fun launch(custom:Boolean=false,paired:Boolean=false){
         if(getSystemService(ActivityManager::class.java)!!.deviceConfigurationInfo.reqGlEsVersion<0x30000){
             toast("Для Студии нужен OpenGL ES 3.0");return
@@ -128,6 +143,58 @@ class MainActivity:Page(),SensorEventListener {
         render()
     }
     private fun modes(){
+        body.card{
+            label("Мои приложения",21,Color.WHITE,true)
+            label("Привяжите профиль HUD к игре. При ручном запуске он действует до остановки HUD или возврата к обычному режиму.",14,muted)
+            action("Выбрать приложение",true){chooseApp()}
+            val granted=Settings.canDrawOverlays(this@MainActivity)
+            if(!granted)action("Разрешить поверх окон"){settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)}
+            for(key in prefs.all.keys.filter{it.startsWith("rule.")}.sorted()){
+                val pkg=key.removePrefix("rule.")
+                val p=Profile.entries.find{it.name==prefs.getString(key,"")}?:continue
+                label(labelFor(pkg),17,mint,true,16)
+                label(p.title+"  ·  ${mode.interval(p)/1000f} с",14,muted)
+                if(granted)action("Запустить с HUD"){launchPinned(pkg,p)}
+                action("Изменить профиль"){rule(pkg)}
+                action("Удалить правило"){
+                    prefs.edit().remove(key).apply()
+                    if(Hud.manual==pkg)normalHud()
+                    applyChanges()
+                }
+            }
+        }
+        body.card {
+            label("Профили Astra",21,Color.WHITE,true)
+            label("Профиль по умолчанию задаёт интервал обновления HUD.",14,muted)
+            action(profile.title+"  ·  ${mode.interval(profile)/1000f} с"){
+                select{p->prefs.edit().putString("profile",p.name).apply();applyChanges()}
+            }
+            val auto=prefs.getBoolean("auto",false)
+            label("С вашего разрешения HUD читает события использования и запоминает последнее приложение на телефоне. Отключение стирает эту запись.",14,muted)
+            toggle("Распознавать приложения",auto){b->
+                val edit=prefs.edit().putBoolean("auto",b)
+                if(!b)edit.remove("lastPkg")
+                edit.apply()
+                applyChanges()
+            }
+            if(auto){
+                when{
+                    !usageGranted()->action("Разрешить доступ к статистике"){settings(Settings.ACTION_USAGE_ACCESS_SETTINGS)}
+                    !Settings.canDrawOverlays(this@MainActivity)->action("Разрешить поверх окон"){settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)}
+                    !Hud.running || Hud.manual.isNotBlank()->action("Запустить авто-HUD"){normalHud()}
+                    else->{
+                        val last=action("Откройте игру или выберите вручную"){
+                            val pkg=prefs.getString("lastPkg","").orEmpty()
+                            if(pkg.isBlank())chooseApp() else rule(pkg)
+                        }
+                        updates+={
+                            val pkg=prefs.getString("lastPkg","").orEmpty()
+                            if(pkg.isNotBlank())last.text="Последнее  ·  "+labelFor(pkg)
+                        }
+                    }
+                }
+            }
+        }
         body.card {
             label("Графика Студии",21,Color.WHITE,true)
             label(mode.description,15,muted)
@@ -139,38 +206,6 @@ class MainActivity:Page(),SensorEventListener {
             }
             action("Испытать режим",true){launch()}
         }
-        body.card {
-            label("Профили Astra",21,Color.WHITE,true)
-            label("Профиль по умолчанию задаёт интервал обновления HUD. Для распознанных приложений можно выбрать другой.",14,muted)
-            action(profile.title+"  ·  ${mode.interval(profile)/1000f} с"){
-                select{p->prefs.edit().putString("profile",p.name).apply();applyChanges()}
-            }
-            val auto=prefs.getBoolean("auto",false)
-            toggle("Распознавать приложения",auto){b->
-                val edit=prefs.edit().putBoolean("auto",b)
-                if(!b)edit.remove("lastPkg")
-                edit.apply();applyChanges()
-            }
-            if(auto){
-                label("При работающем HUD Pulse читает события использования и сохраняет последнее имя пакета на телефоне.",14,muted)
-                if(!usageGranted())action("Разрешить доступ к статистике"){settings(Settings.ACTION_USAGE_ACCESS_SETTINGS)}
-                else {
-                    val pkg=prefs.getString("lastPkg","").orEmpty()
-                    if(pkg.isBlank())label("Запустите HUD и откройте нужное приложение.",14,mint)
-                    else action("Настроить  ·  "+labelFor(pkg)){rule(pkg)}
-                }
-                action("Выбрать приложение вручную"){
-                    val apps=packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
-                        .map{it.activityInfo.packageName}.distinct().filter{it!=packageName}.map{it to labelFor(it)}.sortedBy{it.second}
-                    pick("Приложение",apps.map{it.second}){i->rule(apps[i].first)}
-                }
-            }
-            for(key in prefs.all.keys.filter{it.startsWith("rule.")}){
-                val pkg=key.removePrefix("rule.")
-                val name=Profile.entries.find{it.name==prefs.getString(key,"")}?.title.orEmpty()
-                action("Удалить  ·  ${labelFor(pkg)}  /  $name"){prefs.edit().remove(key).apply();applyChanges()}
-            }
-        }
         body.card{
             label("Игры на Samsung",18,Color.WHITE,true)
             label("Для настройки самой игры откройте Game Booster. Pulse управляет только собственным рендерером и оверлеем.",14,muted)
@@ -180,7 +215,49 @@ class MainActivity:Page(),SensorEventListener {
         }
     }
     private fun select(block:(Profile)->Unit)=pick("Профиль HUD",Profile.entries.map{it.title+"  ·  ${mode.interval(it)/1000f} с"}){block(Profile.entries[it])}
-    private fun rule(pkg:String)=select{p->prefs.edit().putString("rule.$pkg",p.name).apply();applyChanges()}
+    private fun rule(pkg:String)=select{p->
+        prefs.edit().putString("rule.$pkg",p.name).apply()
+        if(Hud.manual==pkg)startPinned(pkg,p)
+        applyChanges()
+    }
+    private fun chooseApp(){
+        if(loadingApps)return
+        loadingApps=true
+        Thread {
+            val apps=runCatching{
+                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+                    .map{it.activityInfo.packageName to it.loadLabel(packageManager).toString()}
+                    .distinctBy{it.first}.filter{it.first!=packageName}.sortedBy{it.second.lowercase()}
+            }.getOrDefault(emptyList())
+            runOnUiThread{
+                loadingApps=false
+                if(visible && !isFinishing && !isDestroyed && tab==1){
+                    if(apps.isEmpty())toast("Нет доступных приложений")
+                    else pick("Приложение",apps.map{it.second+"\n"+it.first}){i->rule(apps[i].first)}
+                }
+            }
+        }.start()
+    }
+    private fun startPinned(pkg:String,p:Profile)=runCatching{
+        startForegroundService(Intent(this,Hud::class.java).setAction("manual")
+            .putExtra("app",pkg).putExtra("profile",p.name))!=null
+    }.getOrDefault(false)
+    private fun launchPinned(pkg:String,p:Profile){
+        val launch=packageManager.getLaunchIntentForPackage(pkg)
+        if(launch==null){toast("Приложение недоступно");return}
+        if(!Settings.canDrawOverlays(this)){settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);return}
+        if(!startPinned(pkg,p)){toast("Сервис HUD не запустился");return}
+        handler.postDelayed({
+            if(visible && !isFinishing && Hud.running && Hud.manual==pkg){
+                runCatching{startActivity(launch)}.onFailure{normalHud();toast("Не удалось открыть приложение")}
+            }else if(visible)toast("Дождитесь появления HUD и повторите запуск")
+        },600)
+    }
+    private fun normalHud(){
+        runCatching{startForegroundService(Intent(this,Hud::class.java).setAction("normal"))}
+            .onFailure{toast("Запуск недоступен")}
+        handler.postDelayed({if(visible)render()},550)
+    }
     private fun scoreText(j:JSONObject)="${j.optDouble("fps").fmt()} FPS   ·   p95 ${j.optDouble("p95").fmt()} мс"
     private fun studio(){
         body.card {
@@ -299,10 +376,7 @@ class MainActivity:Page(),SensorEventListener {
             if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
                 action("Разрешить уведомления"){requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),10)}
             consent()
-            if(granted)action("Запустить HUD",true){
-                runCatching{startForegroundService(Intent(this@MainActivity,Hud::class.java))}.onFailure{toast("Запуск недоступен")}
-                handler.postDelayed({line.text=status()},450)
-            }
+            if(granted)action(if(Hud.manual.isEmpty())"Запустить HUD" else "Вернуть обычный режим",true){normalHud()}
             action("Остановить HUD"){stopService(Intent(this@MainActivity,Hud::class.java));handler.postDelayed({line.text=status()},250)}
             label("Перетащите окно за заголовок. Нажмите «−», чтобы свернуть его.",14,muted)
             action("Настройки Pulse в Android"){settings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)}

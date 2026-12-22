@@ -13,7 +13,9 @@ class Hud:Service(){
     companion object {
         @Volatile var running=false
         @Volatile var active=""
+        @Volatile var manual=""
     }
+    private var fixed:Profile?=null
     private lateinit var wm:WindowManager
     private lateinit var box:LinearLayout
     private lateinit var title:TextView
@@ -49,6 +51,10 @@ class Hud:Service(){
     override fun onStartCommand(intent:Intent?,flags:Int,id:Int):Int{
         if(intent?.action=="stop" || !Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY}
         try{
+            if(intent?.action=="manual"){
+                fixed=Profile.entries.find{it.name==intent.getStringExtra("profile")}
+                manual=if(fixed!=null)intent.getStringExtra("app").orEmpty() else ""
+            }else if(intent?.action=="normal"){fixed=null;manual=""}
             if(!attached){
                 notifyUser()
                 wm=getSystemService(WindowManager::class.java)!!
@@ -83,6 +89,9 @@ class Hud:Service(){
                         MotionEvent.ACTION_UP->prefs.edit().putInt("x",params.x).putInt("y",params.y).apply()
                     }
                     true
+                }
+                box.addOnLayoutChangeListener{_,l,t,r,b,ol,ot,oright,ob->
+                    if(r-l!=oright-ol || b-t!=ob-ot)box.post{position()}
                 }
                 wm.addView(box,params)
                 attached=true
@@ -125,15 +134,19 @@ class Hud:Service(){
         }
         box.post{position()}
         val show=!folded && prefs.getBoolean("metrics",false)
+        val selected=fixed
+        val pinned=manual
         work.post{
-            val pkg=runCatching{foreground.read()}.getOrDefault("")
-            val p=selectProfile(pkg)
+            val automatic=selected==null && prefs.getBoolean("auto",false) && usageGranted()
+            val pkg=if(selected==null)runCatching{foreground.read()}.getOrDefault("") else ""
+            val recent=if(automatic)foreground.recent else ""
+            val p=selected?:selectProfile(pkg)
             if(Build.VERSION.SDK_INT>=31){
                 if(hints==null)hints=Hints(this)
                 hints?.begin(p,hot)
             }
             val start=System.nanoTime()
-            val name=if(pkg.isEmpty())"" else labelFor(pkg)
+            val name=if(selected!=null)"Вручную · "+labelFor(pinned) else if(pkg.isEmpty())"" else labelFor(pkg)
             val data=if(show)runCatching{reading()}.getOrNull() else null
             if(Build.VERSION.SDK_INT>=31)hints?.end(start)
             hot=data!=null && (data.thermal=="Сильный нагрев" || data.thermal=="Умеренный")
@@ -141,8 +154,13 @@ class Hud:Service(){
             main.post ui@{
                 if(stopped || seq!=generation)return@ui
                 active=p.title
-                if(pkg.isNotEmpty() && pkg!=packageName && pkg!="com.android.systemui" && prefs.getBoolean("auto",false))
-                    prefs.edit().putString("lastPkg",pkg).apply()
+                if(selected==null){
+                    if(!automatic || !prefs.getBoolean("auto",false) || !usageGranted()){
+                        if(prefs.contains("lastPkg"))prefs.edit().remove("lastPkg").apply()
+                    }else if(recent.isNotBlank() && recent!=prefs.getString("lastPkg","")){
+                        prefs.edit().putString("lastPkg",recent).apply()
+                    }
+                }
                 title.text=if(folded)"⠿  PULSE" else "⠿  ${p.title}"
                 info.text=(if(name.isBlank())"" else "$name\n")+
                     (data?.let{"RAM ${it.used}%   ·   ${it.battery}   ·   ${it.temp}\n${it.thermal}"}?:if(show)"Нет показаний" else "Метрики отключены")
@@ -151,7 +169,7 @@ class Hud:Service(){
         }
     }
     override fun onDestroy(){
-        stopped=true;running=false;active=""
+        stopped=true;running=false;active="";manual=""
         main.removeCallbacksAndMessages(null)
         work.removeCallbacksAndMessages(null)
         work.post{if(Build.VERSION.SDK_INT>=31)hints?.close()}

@@ -27,6 +27,8 @@ class Studio:Page(){
     private lateinit var renderer:Renderer
     private lateinit var stats:TextView
     private lateinit var summary:TextView
+    private lateinit var plot:FramePlot
+    private lateinit var graphLabel:TextView
     private var active=false
     private var saved=false
     private var done=false
@@ -46,7 +48,7 @@ class Studio:Page(){
         val item=JSONObject().put("name",name).put("at",System.currentTimeMillis())
             .put("desc",c.size+" · "+c.summary).put("fps",s.fps).put("p95",s.p95)
             .put("eligible",s.eligible).put("midpoints",s.midpoints)
-            .put("history",c.history).put("cap",c.cap).put("display",surface.width.toString()+"×"+surface.height)
+            .put("intervalsMs",JSONArray(s.times)).put("history",c.history).put("cap",c.cap).put("display",surface.width.toString()+"×"+surface.height)
         val old=sessionHistory(prefs)
         val list=JSONArray().put(item)
         for(i in 0 until minOf(19,old.length()))list.put(old.get(i))
@@ -59,6 +61,8 @@ class Studio:Page(){
             (if(c.history && c.scale==Scale.SR)"\nИстория доступна для ${s.eligible} из 60" else "")+
             (if(c.interpolate)"\nПромежуточных кадров · ${s.midpoints}" else "")
         summary.text=c.summary
+        plot.show(s.times)
+        graphLabel.text=(if(paired)"${"ABBA"[i]}  ·  " else "")+plot.contentDescription
         if(!paired){
             if(!saved){record(c,s,title);saved=true}
             return
@@ -113,6 +117,9 @@ class Studio:Page(){
         body.add(surface)
         stats=body.label("Прогрев  ·  ${c.size}",17,mint,true,14)
         summary=body.label(c.summary,14,muted)
+        plot=FramePlot(this)
+        body.addView(plot,LinearLayout.LayoutParams(-1,dp(54)).apply{topMargin=dp(12)})
+        graphLabel=body.label("Время кадра  ·  линия 16,7 мс",13,muted)
         body.card {
             if(paired){
                 label("Четыре прохода  ·  A B B A",18,bold=true)
@@ -121,10 +128,13 @@ class Studio:Page(){
                 if(c.scale==Scale.SR && !c.interpolate){
                     var pos=.5f
                     renderer.split=pos
-                    toggle("Слева исходный кадр · справа SR",true){renderer.split=if(it)pos else -1f}
-                    slider("Разделитель",0,100,50){pos=it/100f;if(renderer.split>=0)renderer.split=pos}
+                    toggle("Слева исходный кадр · справа SR",true){renderer.split=if(it)pos else -1f;surface.requestRender()}
+                    slider("Разделитель",0,100,50){pos=it/100f;if(renderer.split>=0){renderer.split=pos;surface.requestRender()}}
                 }
-                toggle("Остановить движение",false){renderer.freeze=it}
+                toggle("Пауза",false){paused->
+                    surface.renderMode=if(paused)GLSurfaceView.RENDERMODE_WHEN_DIRTY else GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                    if(!paused)surface.queueEvent{renderer.resetTiming()}
+                }
                 action("Поделиться кадром",true){shareFrame()}
                 label("FPS учитывает только исходные кадры Студии. В журнал попадут первые 60 интервалов после 10 кадров прогрева.",14,muted)
             }

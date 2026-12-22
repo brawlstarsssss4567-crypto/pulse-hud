@@ -32,32 +32,46 @@ fun Context.selectProfile(pkg:String):Profile {
 }
 class Foreground(private val context:Context){
     private var since=0L
-    private var current=""
-    // API 29 renamed the two events, retaining the integer codes used since API 21.
+    private val session=AppSession()
+    private val home by lazy {
+        val intent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        context.packageManager.resolveActivity(intent,android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName.orEmpty()
+    }
+    val recent get()=session.recent
     @android.annotation.SuppressLint("InlinedApi")
     fun read():String{
         if(!context.prefs.getBoolean("auto",false)||!context.usageGranted()){
-            current="";since=0L;return ""
+            session.reset();since=0L;return ""
         }
         val now=System.currentTimeMillis()
-        if(since==0L || now<since || now-since>60000){since=now-300000;current=""}
-        val events=context.getSystemService(UsageStatsManager::class.java)?.queryEvents(since,now)?:return ""
+        if(since==0L || now<since || now-since>60000){
+            since=now-300000
+            session.reset()
+        }
+        val events=context.getSystemService(UsageStatsManager::class.java)?.queryEvents(since,now)
+            ?:run{session.reset();return ""}
         val e=UsageEvents.Event()
         while(events.hasNextEvent()){
             events.getNextEvent(e)
+            val pkg=e.packageName.orEmpty()
             when(e.eventType){
-                UsageEvents.Event.ACTIVITY_RESUMED -> current=e.packageName.orEmpty()
-                UsageEvents.Event.ACTIVITY_PAUSED -> if(current==e.packageName)current=""
+                UsageEvents.Event.ACTIVITY_RESUMED -> session.resume(pkg,e.className.orEmpty(),
+                    externalApp(pkg,context.packageName,home))
+                UsageEvents.Event.ACTIVITY_PAUSED -> session.pause(pkg,e.className.orEmpty())
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE,UsageEvents.Event.DEVICE_SHUTDOWN ->
+                    session.resume("","",false)
             }
         }
         since=now-1000
-        return current
+        return session.current
     }
 }
 data class Reading(val battery:String,val temp:String,val used:Int,val free:String,val total:String,val thermal:String)
 fun Context.reading():Reading {
     val mem=ActivityManager.MemoryInfo()
     getSystemService(ActivityManager::class.java)?.getMemoryInfo(mem)
+    check(mem.totalMem>0)
     fun gb(v:Long)=String.format(Locale.US,"%.2f",v/1073741824.0)
     val bat=registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     val scale=bat?.getIntExtra(BatteryManager.EXTRA_SCALE,0)?:0
@@ -66,7 +80,7 @@ fun Context.reading():Reading {
     val status=if(Build.VERSION.SDK_INT>=29)getSystemService(PowerManager::class.java)?.currentThermalStatus else null
     return Reading(if(level>=0 && scale>0)"${100*level/scale}%" else "—",
         if(temp==Int.MIN_VALUE)"—" else "${temp/10f} °C",
-        if(mem.totalMem>0)(100-100*mem.availMem/mem.totalMem).toInt() else 0,
+        (100-100*mem.availMem/mem.totalMem).toInt(),
         gb(mem.availMem),gb(mem.totalMem),
         when(status){0->"Норма";1->"Лёгкий нагрев";2->"Умеренный";null->"Нет данных";else->"Сильный нагрев"})
 }

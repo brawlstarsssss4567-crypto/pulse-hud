@@ -17,7 +17,7 @@ def find(text,tap=True,tries=3):
         nodes=dump()
         for n in nodes:
             s=n.get('text','')
-            if (s.endswith(text.strip()) and (not text.startswith('\n') or s!=text.strip())) or (text.startswith('p95') and 'p95' in s and 'FPS' in s):
+            if (s.endswith(text.strip()) and (not text.startswith('\n') or (s==text.strip() and n.get('clickable')=='true'))) or (text.startswith('p95') and 'p95' in s and 'FPS' in s):
                 print('found',s)
                 if tap:
                     x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))

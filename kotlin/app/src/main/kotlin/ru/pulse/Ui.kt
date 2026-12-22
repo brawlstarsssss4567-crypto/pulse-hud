@@ -93,3 +93,73 @@ open class Page:Activity(){
         setContentView(root)
     }
 }
+
+// Each column is one measured source-frame interval. Scale extends to the
+// slowest frame, with a 16.7 ms guide and a minimum 33.3 ms range.
+class FramePlot(context:Context):View(context){
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    private var values=emptyList<Double>()
+    fun show(times:List<Double>){
+        values=times
+        val misses=times.count{it>1000.0/60}
+        contentDescription="Дольше 16,7 мс · $misses из ${times.size}"
+        invalidate()
+    }
+    override fun onDraw(canvas:Canvas){
+        if(values.isEmpty())return
+        val ceiling=maxOf(1000.0/30,values.max())
+        val step=width.toFloat()/values.size
+        val unit=height/ceiling
+        val limit=1000.0/60
+        values.forEachIndexed{i,v->
+            paint.color=if(v>limit)ember else mint
+            canvas.drawRoundRect((i+.12f)*step,height-(v*unit).toFloat(),(i+.88f)*step,height.toFloat(),2f,2f,paint)
+        }
+        paint.color=Color.WHITE
+        paint.strokeWidth=1.5f
+        val y=height-(unit*limit).toFloat()
+        canvas.drawLine(0f,y,width.toFloat(),y,paint)
+    }
+}
+
+class NavGlyph(private val index:Int,private val size:Int):android.graphics.drawable.Drawable(){
+    private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+        style=Paint.Style.STROKE
+        strokeWidth=1.8f
+        strokeJoin=Paint.Join.ROUND
+        strokeCap=Paint.Cap.ROUND
+    }
+    private val shape=Path().apply{
+        fun line(vararg p:Int){
+            moveTo(p[0].toFloat(),p[1].toFloat())
+            for(i in 2 until p.size step 2)lineTo(p[i].toFloat(),p[i+1].toFloat())
+        }
+        when(index){
+            0->line(3,10,12,3,21,10,21,21,15,21,15,14,9,14,9,21,3,21,3,10)
+            1->line(2,13,7,13,10,5,14,19,17,11,22,11)
+            2->{
+                addCircle(12f,12f,7f,Path.Direction.CW)
+                addOval(1f,9f,23f,15f,Path.Direction.CW)
+                transform(Matrix().apply{setRotate(-25f,12f,12f)})
+            }
+            3->{
+                line(3,9,3,4,8,4);line(16,4,21,4,21,9)
+                line(3,15,3,20,8,20);line(16,20,21,20,21,15)
+                line(9,12,15,12);line(12,9,12,15)
+            }
+            else->{addRoundRect(5f,2f,19f,22f,3f,3f,Path.Direction.CW);line(11,18,13,18)}
+        }
+    }
+    init{setBounds(0,0,size,size)}
+    override fun draw(canvas:Canvas){
+        canvas.save()
+        canvas.scale(size/24f,size/24f)
+        canvas.drawPath(shape,pen)
+        canvas.restore()
+    }
+    fun select(selected:Boolean){pen.color=if(selected)ember else muted;invalidateSelf()}
+    override fun setAlpha(alpha:Int){pen.alpha=alpha}
+    override fun setColorFilter(filter:ColorFilter?){pen.colorFilter=filter}
+    @Deprecated("Deprecated in Android")
+    override fun getOpacity()=PixelFormat.TRANSLUCENT
+}
