@@ -135,10 +135,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/pulse-v6-java-tests
-          javac -d /tmp/pulse-v6-java-tests \\
-            payload/part4/PulseModelManifestContract.java \\
-            payload/part4/PulseModelManifestContractTest.java \\
-            payload/part4/PulseV6TrackContract.java \\
+          javac -d /tmp/pulse-v6-java-tests \
+            payload/part4/PulseModelManifestContract.java \
+            payload/part4/PulseModelManifestContractTest.java \
+            payload/part4/PulseV6TrackContract.java \
             payload/part4/PulseV6TrackContractTest.java
           java -cp /tmp/pulse-v6-java-tests ru.pulse.hud.PulseModelManifestContractTest
           java -cp /tmp/pulse-v6-java-tests ru.pulse.hud.PulseV6TrackContractTest
