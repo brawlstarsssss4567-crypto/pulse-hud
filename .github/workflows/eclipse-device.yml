@@ -1,0 +1,75 @@
+name: Eclipse APK on AOSP 17
+on:
+  push:
+    branches: [pulse-eclipse-android17]
+    paths: ['ci/eclipse.json', 'ci/install-eclipse.sh','ci/verify-hud.py', '.github/workflows/eclipse-device.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            kotlin
+            ci
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Locate Android command line tools
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - id: source
+        run: |
+          echo "run=$(jq -r .run ci/eclipse.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run }}
+          name: Pulse-Eclipse
+          path: apk
+      - name: Verify the expected APK
+        run: echo "$(jq -r .sha256 ci/eclipse.json)  apk/app-debug.apk" | sha256sum --check
+      - name: Prepare emulator acceleration
+        shell: bash
+        run: |
+          set -eu
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run APK on Android 17
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          arch: x86_64
+          target: default
+          profile: pixel_4
+          disk-size: 6G
+          ram-size: 3072M
+          emulator-boot-timeout: 180
+          emulator-options: -no-window -partition-size 6144 -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none
+          disable-animations: true
+          script: |
+            adb shell wm size 720x1560
+            adb shell wm density 320
+            adb shell input keyevent 82
+            adb shell df -h /data
+            timeout 110 bash ci/install-eclipse.sh
+            adb shell am start -W -n ru.pulse.hud.native20/ru.pulse.MainActivity
+            timeout 400 python -u ci/verify-hud.py
+      - if: failure()
+        run: |
+          tail -30 /tmp/emu.log || true
+          timeout 5 adb logcat -d -b crash || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eclipse-Android17
+          path: proof/
