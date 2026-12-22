@@ -1,7 +1,7 @@
-name: Pulse Kotlin
+name: Pulse Eclipse
 on:
   push:
-    branches: [pulse-kotlin-native]
+    branches: [pulse-eclipse-android17]
     paths: ['kotlin/**','.github/workflows/native.yml']
   workflow_dispatch:
 permissions:
@@ -26,7 +26,9 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '9.4.1'
+      - name: Install Android 17 SDK
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
       - name: Compile and test
         working-directory: kotlin
         run: gradle --console plain :app:testDebugUnitTest :app:assembleDebug
@@ -38,7 +40,7 @@ jobs:
           if unzip -Z1 "$APK" | grep -E '^assets/.*\.(html|js)$'; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Pulse-Kotlin
+          name: Pulse-Eclipse
           path: kotlin/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - id: apk
@@ -66,7 +68,7 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@v4
         with:
-          name: Pulse-Kotlin
+          name: Pulse-Eclipse
           path: apk
       - name: Prepare emulator acceleration
         shell: bash

@@ -1,16 +1,15 @@
 plugins {
-    id("com.android.application") version "8.9.2"
-    id("org.jetbrains.kotlin.android") version "2.1.21"
+    id("com.android.application") version "9.2.0"
 }
 android {
     namespace = "ru.pulse"
-    compileSdk = 35
+    compileSdk = 37
     defaultConfig {
         applicationId = "ru.pulse.hud.native20"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 200
-        versionName = "2.0-alpha01"
+        targetSdk = 37
+        versionCode = 300
+        versionName = "3.0-eclipse01"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
