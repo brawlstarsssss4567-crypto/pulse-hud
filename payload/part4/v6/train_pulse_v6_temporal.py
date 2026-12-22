@@ -47,11 +47,17 @@ def run_training(
     gradient_checkpointing: bool = True,
     model_config: dict[str, Any] | None = None,
     initialize_spatial_from: Path | None = None,
+    freeze_spatial_backbone: bool = True,
 ) -> dict[str, Any]:
     model = PULSEV6TemporalReconstructionNet(**(model_config or {}))
-    spatial_warm_start_sha256 = None
-    if initialize_spatial_from is not None:
-        spatial_warm_start_sha256 = load_spatial_checkpoint(model, initialize_spatial_from)
+    if initialize_spatial_from is None:
+        raise ValueError(
+            "V6 Temporal training requires a verified pretrained V6 Spatial checkpoint; "
+            "random spatial initialization is reserved for unit tests."
+        )
+    spatial_warm_start_sha256 = load_spatial_checkpoint(model, initialize_spatial_from)
+    for parameter in model.spatial_model.parameters():
+        parameter.requires_grad_(not freeze_spatial_backbone)
     report = _run_temporal_training(
         Path(data_root), Path(output_dir),
         epochs=epochs, batch_size=batch_size, patch_size=patch_size,
@@ -65,7 +71,14 @@ def run_training(
     report["v6_temporal_adapter_version"] = 1
     report["spatial_architecture_version"] = 6
     report["deployment_status"] = "EXPERIMENTAL_TRAINING_ONLY"
-    report["spatial_warm_start_sha256"] = spatial_warm_start_sha256
+    report["spatial_warm_start"] = {
+        "verified": True,
+        "checkpoint_sha256": spatial_warm_start_sha256,
+        "checkpoint_file": Path(initialize_spatial_from).name,
+        "strict_state_dict_match": True,
+        "architecture_config": dict(model.spatial_model.architecture_config),
+        "backbone_frozen_during_temporal_warmup": freeze_spatial_backbone,
+    }
     (Path(output_dir) / "training_metrics.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -81,8 +94,9 @@ def main() -> None:
     parser.add_argument("--patch-size", type=int, default=64)
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--device", default="cpu")
-    parser.add_argument("--initialize-spatial-from", type=Path,
-                        help="Optional compatible V6 spatial best.pt for the temporal backbone warm start.")
+    parser.add_argument("--initialize-spatial-from", type=Path, required=True,
+                        help="Verified compatible V6 spatial best.pt for the temporal backbone warm start.")
+    parser.add_argument("--unfreeze-spatial-backbone", action="store_true")
     parser.add_argument("--max-train-samples", type=int, default=0)
     parser.add_argument("--max-validation-samples", type=int, default=0)
     parser.add_argument("--seed", type=int, default=20261220)
@@ -109,6 +123,7 @@ def main() -> None:
         max_validation_samples=args.max_validation_samples, seed=args.seed,
         gradient_checkpointing=args.gradient_checkpointing, model_config=config,
         initialize_spatial_from=args.initialize_spatial_from,
+        freeze_spatial_backbone=not args.unfreeze_spatial_backbone,
     )
     print(json.dumps({key: value for key, value in report.items() if key != "history"}, indent=2))
 

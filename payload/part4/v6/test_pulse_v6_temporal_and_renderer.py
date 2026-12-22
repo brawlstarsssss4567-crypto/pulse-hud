@@ -10,6 +10,7 @@ from astra_temporal_data import audit_astra_temporal_dataset
 from train_pulse_framegen import VideoFrameTriplets, audit_video_sources
 from evaluate_pulse_v6_temporal import evaluate
 from pulse_v6_reference_renderer import render_reference_datasets
+from pulse_v6_spatial_model import PULSEV6SpatialNet
 from pulse_v6_temporal_model import PULSEV6TemporalReconstructionNet
 from train_pulse_v6_temporal import load_spatial_checkpoint, run_training
 
@@ -88,11 +89,24 @@ class PULSEV6TemporalAndRendererTests(unittest.TestCase):
                 root, width=128, height=128, frames_per_source=18,
                 sources_per_split=1, seed=91,
             )
+            spatial_checkpoint = Path(temp) / "spatial-initial.pt"
+            spatial_model = PULSEV6SpatialNet(
+                channels=8, depth=1, heads=2, window_size=4,
+            )
+            torch.save(spatial_model.state_dict(), spatial_checkpoint)
             report = run_training(
                 root / "temporal", output, epochs=1, batch_size=1, patch_size=64,
                 learning_rate=1e-4, device_name="cpu", max_train_samples=1,
                 max_validation_samples=1, seed=9, gradient_checkpointing=False,
                 model_config=self.model_config(),
+                initialize_spatial_from=spatial_checkpoint,
+                freeze_spatial_backbone=True,
+            )
+            self.assertTrue(report["spatial_warm_start"]["verified"])
+            self.assertTrue(report["spatial_warm_start"]["backbone_frozen_during_temporal_warmup"])
+            self.assertEqual(
+                report["spatial_warm_start"]["checkpoint_sha256"],
+                __import__("hashlib").sha256(spatial_checkpoint.read_bytes()).hexdigest(),
             )
             self.assertEqual(report["engine"], "PULSE DLSS V6 Astra Temporal — experimental")
             self.assertEqual(report["epochs"], 1)
