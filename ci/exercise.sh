@@ -7,6 +7,7 @@ report() {
     tail -40 proof/crash.txt
 }
 trap report EXIT
+grep "^target=android-37" "$HOME/.android/avd/test.ini"
 sleep 5
 adb shell am start -W -n ru.pulse.hud.native20/ru.pulse.MainActivity
 timeout 400 python -u ci/verify-hud.py
