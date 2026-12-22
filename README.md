@@ -1,3 +1,27 @@
+# Pulse Eclipse · 3.0
+
+**Сколько стоит красивый кадр на твоём телефоне?** Передвинь разделитель по затмению, сравни линейное увеличение и Mobile SR ×2, затем замерь время кадра в двух режимах. Или выбери собственный скриншот и обучи фильтр прямо на телефоне.
+
+![Кадр из шейдеров Студии Pulse, отрендеренный через Mesa](kotlin/app/src/main/res/drawable-nodpi/eclipse.jpg)
+
+[Нативное приложение](kotlin/) · [Сборки Android 17](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/workflows/native.yml?query=branch%3Apulse-eclipse-android17) · [Модель затенения](kotlin/lab/fit.py)
+
+## Попробовать за минуту
+
+1. **Обзор → Запустить сцену.** Слева исходный кадр с линейным увеличением. Справа результат обработки. Разделитель доступен в режиме Mobile SR без интерполяции. «Поделиться кадром» открывает системное меню с PNG.
+2. **Студия → Начать серию.** Pulse четырежды проиграет одинаковое движение. Порядок A B B A помогает увидеть влияние порядка запусков. В журнале сохраняются интервалы кадров, настройки и p95.
+3. **Обзор → Свой кадр ×2.** Попробуй на встроенном изображении или открой свой снимок. Фильтр обучается локально. При слабом результате Pulse сохраняет линейное увеличение. Нажми «Сохранить PNG», чтобы выбрать новый файл.
+4. **Режимы → Выбрать приложение.** Привяжи профиль HUD к игре и запускай её вручную. Автоматическое переключение требует отдельного доступа к статистике Android.
+
+## Где работает графика
+
+Приложение написано на Kotlin. Рендерер выполняет шейдеры GLSL ES 3.0. В APK нет WebView и нет разрешения на интернет. Сцены Pulse используют собственные модели, программные пересечения лучей с геометрией и историю кадров. NVIDIA DLSS, аппаратный Vulkan RT, внешние веса ONNX и вмешательство в рендер сторонних игр в эту сборку не входят.
+
+Это экспериментальная ветка для проверки. Установка отдельна от Hephaestus. Профили и разрешения Hephaestus остаются в старом приложении. Подпись CI отладочная. Для обычного выпуска нужны стабильный ключ и проверка на реальных телефонах.
+
+<details>
+<summary>Архив проекта Black Hole, Capacitor и V6</summary>
+
 # Pulse: Black Hole
 
 Pulse: Black Hole is being developed as a full Android platform for device intelligence, game performance, the native HUD, graphics research, AI, automation, analytics and a safe extension ecosystem.
@@ -87,3 +111,5 @@ The internal build version is `3.3.0-dev.2`. The release version is intentionall
 ## Platform and graphics constraints
 
 Device metrics are marked real, estimated, experimental or unavailable. No fake external-game FPS, GPU temperature or overclock controls are exposed. Android and OEM firmware retain control of CPU/GPU clocks and thermal limits. PULSE DLSS/RTX research will use an owned test renderer and supported Unity/Unreal integrations; it cannot be injected universally into unrelated third-party games without renderer integration and the required frame/depth/motion data.
+
+</details>
