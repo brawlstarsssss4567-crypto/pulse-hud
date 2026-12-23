@@ -1,0 +1,29 @@
+name: V6 Hephaestus pilot
+on:
+  push:
+    branches: [pulse-eclipse-android17]
+    paths: ['research/hephaestus.py','.github/workflows/v6-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            payload/part4/training
+            research
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: PYTHONPATH=payload/part4/training python research/hephaestus.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hephaestus-research
+          path: |
+            comparison.json
+            hephaestus-pilot.pt
