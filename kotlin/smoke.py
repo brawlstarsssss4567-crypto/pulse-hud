@@ -31,10 +31,24 @@ def find(text,tap=True,tries=3):
     shot('failure')
     print(shell('dumpsys','activity','top')[:500])
     raise AssertionError([n.get('text') for n in nodes])
+import os
+if os.environ.get('PULSE_PACKAGE','').endswith('.orbit34'):
+    find('Знакомьтесь, Pulse',False)
+    shot('welcome')
+    find('Далее')
+    find('Улучшите картинку',False)
+    find('Далее')
+    find('Включите лучи',False)
+    find('Назад')
+    find('Далее')
+    find('Начать')
+    find('Улучшить до 2К',False)
+    find('Сделать движение плавнее',False)
+    find('Обучение')
+    find('Пропустить')
 find('Твой Pulse',False)
 shot('home')
-import os
-hub='Все' if os.environ.get('PULSE_PACKAGE','').endswith(('.orbit','.orbit33')) else 'Режимы'
+hub='Все' if os.environ.get('PULSE_PACKAGE','').endswith(('.orbit','.orbit34')) else 'Режимы'
 for page in (hub,'HUD','Система','Студия','Обзор'):
     find('\n'+page)
     time.sleep(1)
@@ -44,12 +58,12 @@ for page in (hub,'HUD','Система','Студия','Обзор'):
         find('Поиск приложений',False)
         shot('picker')
         shell('input','keyevent',4)
-if os.environ.get('PULSE_PACKAGE','').endswith('.orbit33'):
+if os.environ.get('PULSE_PACKAGE','').endswith('.orbit34'):
     find('Пример 2К')
     find('Готово · 2560×1440',False,12)
     shot('qhd')
     find('Закрыть')
-    find('SR ×2 + лучи')
+    find('Сцена с лучами')
 else:
     shell("input","swipe",360,1130,360,760,350)
     find('Запустить сцену')

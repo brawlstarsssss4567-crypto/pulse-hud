@@ -18,6 +18,8 @@ import java.util.Date
 class MainActivity:Page(),SensorEventListener {
     private val sections=listOf("Обзор","Все","Студия","HUD","Система")
     private val nav=mutableListOf<TextView>()
+    private var guide=-1
+    private lateinit var navigation:LinearLayout
     private var tab=0
     private var visible=false
     private val handler=Handler(Looper.getMainLooper())
@@ -40,7 +42,10 @@ class MainActivity:Page(),SensorEventListener {
         super.onCreate(state)
         tab=state?.getInt("tab")?:0
         offset=state?.getInt("offset")?:0
+        guide=state?.getInt("guide")?:if(prefs.getBoolean("introDone",false))-1 else 0
         val bar=root.row()
+        navigation=bar
+        if(guide<0)installShortcuts()
         bar.setBackgroundColor(panel)
         bar.pad(4,6)
         for((i,s) in sections.withIndex()){
@@ -54,6 +59,7 @@ class MainActivity:Page(),SensorEventListener {
         }
     }
     override fun onSaveInstanceState(out:Bundle){
+        out.putInt("guide",guide)
         out.putInt("tab",tab);out.putInt("offset",scroll.scrollY);super.onSaveInstanceState(out)
     }
     override fun onResume(){
@@ -62,6 +68,16 @@ class MainActivity:Page(),SensorEventListener {
         if(tab==1)scan()
         if(!usageGranted())prefs.edit().remove("lastPkg").apply()
         render(offset)
+        val quick=intent.action
+        if(guide<0 && (quick==RAYS || quick==UPSCALE)){
+            intent.action=Intent.ACTION_MAIN
+            if(quick==RAYS) launch(boost=true)
+            else if(!liveActive())enableLive(true)
+        }
+    }
+    override fun onNewIntent(next:Intent){
+        super.onNewIntent(next)
+        setIntent(next)
     }
     override fun onPause(){
         visible=false;offset=scroll.scrollY;bench?.cancel()
@@ -74,13 +90,19 @@ class MainActivity:Page(),SensorEventListener {
         sensors.unregisterListener(this);displays.clear();updates.clear()
         bench?.cancel();bench=null
         body.removeAllViews()
+        navigation.visibility=if(guide>=0)View.GONE else View.VISIBLE
+        if(guide>=0){
+            tutorial()
+            scroll.post{scroll.scrollTo(0,0)}
+            return
+        }
         nav.forEachIndexed{i,v->
             v.isSelected=i==tab
             (v.compoundDrawables[1] as NavGlyph).select(i==tab)
             v.setTextColor(if(i==tab)ember else muted)
             v.background=if(i==tab)round(0xff323051.toInt(),14) else null
         }
-        body.label("P U L S E     /     O R B I T      ·      3.3",12,ember,true,0)
+        body.label("P U L S E     /     O R B I T      ·      3.4",12,ember,true,0)
         body.label(when(tab){0->"Твой Pulse";1->"Приложения";else->sections[tab]},32,Color.WHITE,true,8)
         when(tab){0->overview();1->modes();2->studio();3->hud();4->system()}
         body.label("PULSE    /    KOTLIN     •     Локальные данные",12,muted,gap=24)
@@ -100,21 +122,105 @@ class MainActivity:Page(),SensorEventListener {
         }
         startActivity(Intent(this,Studio::class.java).putExtra("custom",custom).putExtra("paired",paired).putExtra("boost",boost))
     }
+    private companion object {
+        const val RAYS="ru.pulse.STUDIO_RAYS"
+        const val UPSCALE="ru.pulse.START_SR"
+        const val PROJECT="https://github.com/brawlstarsssss4567-crypto/pulse-hud/tree/pulse-eclipse-android17"
+    }
+    private fun installShortcuts(){
+        runCatching{
+            val manager=getSystemService(android.content.pm.ShortcutManager::class.java)?:return
+            if(manager.dynamicShortcuts.map{it.id}.toSet()==setOf("qhd34","light34"))return
+            fun item(id:String,title:String,key:String)=android.content.pm.ShortcutInfo.Builder(this,id)
+                .setShortLabel(title).setIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.pulse))
+                .setIntent(Intent(this,MainActivity::class.java).setAction(key)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)).build()
+            manager.setDynamicShortcuts(listOf(item("qhd34","Улучшить до 2К",UPSCALE),item("light34","Сцена с лучами",RAYS)))
+        }
+    }
+    private fun enableLive(sr:Boolean){
+        if(!liveActive()){
+            val edit=prefs.edit().putBoolean("liveSR",sr)
+            if(!sr)edit.putBoolean("liveMotion",true)
+            if(prefs.getInt("liveSharp",50)==0)edit.putInt("liveSharp",50)
+            edit.apply()
+        }
+        lens()
+    }
+    private fun finishGuide(){
+        prefs.edit().putBoolean("introDone",true).apply()
+        guide=-1
+        installShortcuts()
+        open(0)
+    }
+    private fun tutorial(){
+        val titles=listOf("Знакомьтесь, Pulse","Улучшите картинку","Включите лучи")
+        val tips=listOf(
+            "Начните с примера. На нём можно проверить чёткость без доступа к экрану и без регистрации.",
+            "Нажмите «Улучшить до 2К» и выберите одно приложение в Android. Результат появится в отдельном окне. Коснитесь картинки для приближения. Крестик остановит показ.",
+            "Кнопка «Сцена с лучами» открывает Затмение с тенями и отражениями. Лучи работают в Студии Pulse. Для быстрого запуска удерживайте значок Pulse на рабочем столе."
+        )
+        body.row().apply{
+            label("PULSE    /    ${guide+1} из 3",14,mint,true,0,1f)
+            action("Пропустить"){finishGuide()}
+        }
+        body.row().apply{
+            repeat(3){i->
+                addView(View(this@MainActivity).apply{background=round(if(i<=guide)mint else panel,4)},
+                    LinearLayout.LayoutParams(0,dp(4),1f).apply{marginEnd=dp(5)})
+            }
+        }
+        body.card{
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff303760.toInt(),0xff11282e.toInt())).apply{cornerRadius=dp(24).toFloat()}
+            if(guide==0)add(ImageView(context).apply{
+                setImageResource(R.drawable.eclipse);adjustViewBounds=true
+                background=round(ink,14);clipToOutline=true;contentDescription="Затмение в Студии"
+            })
+            label(titles[guide],24,Color.WHITE,true,12)
+            label(tips[guide],16,muted, gap=10)
+            when(guide){
+                0->action("Попробовать без разрешений"){startActivity(Intent(this@MainActivity,LiveExample::class.java))}
+                1->label("Для Live понадобится разрешение поверх окон. Подтверждайте только то окно, которое хотите показать.",14,mint,gap=12)
+                2->label("Pulse использует собственные эффекты. Графика и FPS сторонней игры остаются прежними.",14,mint,gap=12)
+            }
+        }
+        body.action(if(guide==2)"Начать" else "Далее",true){
+            if(guide==2)finishGuide() else {guide++;render(0)}
+        }
+        if(guide>0)body.action("Назад"){guide--;render(0)}
+    }
+    private fun invite(){
+        val send=Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT,"Как выглядит затмение с лучами на твоём телефоне? Открой Pulse Orbit, нажми «Сцена с лучами» и поделись кадром. Бесплатный тест для Android.\n$PROJECT")
+        runCatching{startActivity(Intent.createChooser(send,"Поделиться Pulse"))}.onFailure{toast("Нет приложения для отправки")}
+    }
     private fun overview(){
         body.card{
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff303760.toInt(),0xff123436.toInt())).apply{cornerRadius=dp(24).toFloat()}
-            label("PULSE LIVE   /   АВТО",12,mint,true)
-            label("Улучшить изображение",21,Color.WHITE,true)
-            label("Выберите одно приложение в окне Android. Результат появится в плавающем окне. Защищённое видео недоступно.",14,muted)
-            val live=action("Выбрать приложение",true){lens()}
-            updates+={live.text=if(liveActive())"Остановить обработку" else if(prefs.getBoolean("liveSR",true))"Улучшить до 2К" else "Включить плавность"}
-            action("Пример 2К"){startActivity(Intent(this@MainActivity,LiveExample::class.java))}
-            action("Приложения и настройки"){open(1)}
+            label("ПРИЛОЖЕНИЯ   /   LIVE",12,mint,true)
+            val live=action("Улучшить до 2К",true){enableLive(true)}
+            val smooth=action("Сделать движение плавнее"){enableLive(false)}
+            val hint=label("",14,muted)
+            updates+={
+                val active=liveActive()
+                live.text=if(active)"Остановить Live" else "Улучшить до 2К"
+                smooth.visibility=if(active)View.GONE else View.VISIBLE
+                hint.text=if(active)"Live работает. Изображение появится, когда выбранное окно видно." else "Выберите одно окно в Android. Улучшенная копия появится поверх приложения."
+            }
+        }
+        body.card{
+            label("СТУДИЯ   /   БЕЗ РАЗРЕШЕНИЙ",12,mint,true)
+            action("Сцена с лучами",true){launch(boost=true)}
+            row().apply{
+                action("Пример 2К",false,1f){startActivity(Intent(this@MainActivity,LiveExample::class.java))}
+                action("Свой кадр ×2",false,1f){startActivity(Intent(this@MainActivity,Photo::class.java))}
+            }
         }
         body.row().apply{
-            action("SR ×2 + лучи",false,1f){launch(boost=true)}
-            action("Свой кадр ×2",false,1f){startActivity(Intent(this@MainActivity,Photo::class.java))}
+            action("Обучение",false,1f){guide=0;render(0)}
+            action("Поделиться",false,1f){invite()}
         }
+        body.action("Приложения и настройки"){open(1)}
         body.card {
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff292239.toInt(),panel,0xff142332.toInt())).apply{cornerRadius=dp(22).toFloat()}
             val hero=ImageView(context).apply{
