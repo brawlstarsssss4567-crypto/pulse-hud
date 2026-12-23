@@ -173,6 +173,11 @@ class MainActivity:Page(),SensorEventListener {
             prefs.edit().putString("lastLaunch",g.pkg).apply()
         }.onFailure{toast("Не удалось запустить игру")}
     }
+    private fun chooseApp(){
+        val all=games.orEmpty()
+        if(all.isEmpty()){toast("Обновляю список");scan();return}
+        pick("Выберите приложение",all.map{it.title}){rule(all[it].pkg)}
+    }
     private fun gameOptions(g:Game){
         val pinned=prefs.getBoolean("star."+g.pkg,false)
         val options=listOf("Играть","Играть с HUD","Выбрать профиль HUD",
@@ -339,7 +344,7 @@ class MainActivity:Page(),SensorEventListener {
         if(!startPinned(pkg,p)){toast("Сервис HUD не запустился");return}
         handler.postDelayed({
             if(visible && !isFinishing && Hud.running && Hud.manual==pkg){
-                runCatching{startActivity(launch)}.onFailure{normalHud();toast("Не удалось открыть приложение")}
+                runCatching{startActivity(launch)}.onSuccess{prefs.edit().putString("lastLaunch",pkg).apply()}.onFailure{normalHud();toast("Не удалось открыть приложение")}
             }else if(visible)toast("Дождитесь появления HUD и повторите запуск")
         },600)
     }

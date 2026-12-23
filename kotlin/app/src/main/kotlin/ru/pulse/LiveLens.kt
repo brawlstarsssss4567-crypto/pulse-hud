@@ -23,7 +23,11 @@ class LiveLens:Service(){
     private lateinit var panelView:LinearLayout
     private lateinit var image:ImageView
     private lateinit var state:TextView
-    private val wm by lazy{getSystemService(WindowManager::class.java)!!}
+    private val windowContext by lazy{
+        val screen=requireNotNull(getSystemService(DisplayManager::class.java)!!.getDisplay(Display.DEFAULT_DISPLAY))
+        createDisplayContext(screen).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,null)
+    }
+    private val wm by lazy{windowContext.getSystemService(WindowManager::class.java)!!}
     private lateinit var params:WindowManager.LayoutParams
     @Volatile private var enabled=true
     @Volatile private var visible=true
@@ -84,7 +88,7 @@ class LiveLens:Service(){
         }
     }
     private fun overlay(){
-        panelView=LinearLayout(this).apply{
+        panelView=LinearLayout(windowContext).apply{
             orientation=LinearLayout.VERTICAL
             background=round(ink,16,mint);pad(6)
         }
@@ -111,7 +115,7 @@ class LiveLens:Service(){
             (row.getChildAt(1) as Button).text=if(enabled)"FG ✓" else "FG"
         }.apply{minWidth=dp(56);minimumWidth=dp(56);contentDescription="Интерполяция движения"}
         row.action("×"){stopSelf()}.apply{minWidth=dp(48);minimumWidth=dp(48);contentDescription="Остановить захват"}
-        image=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER}
+        image=ImageView(windowContext).apply{scaleType=ImageView.ScaleType.FIT_CENTER}
         panelView.addView(image,LinearLayout.LayoutParams(-1,dp(140)))
         wm.addView(panelView,params);attached=true
     }
