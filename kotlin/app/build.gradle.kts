@@ -7,12 +7,12 @@ android {
     defaultConfig {
         applicationId = "ru.pulse.hud.native20"
         if (providers.gradleProperty("orbitPreview").orNull == "true") {
-            applicationId = "ru.pulse.hud.native20.orbit32"
+            applicationId = "ru.pulse.hud.native20.orbit33"
         }
         minSdk = 26
         targetSdk = 37
-        versionCode = 320
-        versionName = "3.2-orbit01"
+        versionCode = 330
+        versionName = "3.3-orbit01"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

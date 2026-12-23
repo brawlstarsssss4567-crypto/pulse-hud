@@ -26,6 +26,26 @@ class LiveLens:Service(){
     private lateinit var bg:Handler
     private lateinit var panelView:LinearLayout
     private lateinit var image:ImageView
+    private var gpu:LiveSR?=null
+    private var limited=false
+    private var sourceW=0
+    private var sourceH=0
+    private var gpuMode=false
+    private var outputLabel="Запуск…"
+    private val rateLimit=java.util.concurrent.atomic.AtomicLong(0)
+    private fun useBasic(){
+        if(!gpuMode || !attached)return
+        gpuMode=false
+        epoch++
+        gpu?.let{panelView.removeView(it)}
+        gpu=null
+        image.visibility=View.VISIBLE
+        fg.visibility=View.VISIBLE
+        state.text="Обычный режим"
+        width=0
+        runCatching{configure(sourceW,sourceH)}.onFailure{stopSelf()}
+        toast("Включён облегчённый режим")
+    }
     private lateinit var state:TextView
     private val windowContext by lazy{
         val screen=requireNotNull(getSystemService(DisplayManager::class.java)!!.getDisplay(Display.DEFAULT_DISPLAY))
@@ -42,6 +62,7 @@ class LiveLens:Service(){
     private fun syncControls(){
         enabled=prefs.getBoolean("liveMotion",true)
         sharp=prefs.getInt("liveSharp",50).coerceIn(0,100)
+        gpu?.gain=sharp
         fg.text=if(enabled)"FG ✓" else "FG"
     }
     @Volatile private var visible=true
@@ -57,9 +78,10 @@ class LiveLens:Service(){
         override fun onCapturedContentVisibilityChanged(isVisible:Boolean){
             visible=isVisible
             if(!isVisible && attached){
+                gpu?.conceal()
                 image.setImageDrawable(null)
                 state.text="Окно скрыто"
-            }
+            }else if(isVisible && attached && gpuMode)state.text=outputLabel
         }
     }
     override fun onBind(intent:Intent?)=null
@@ -81,13 +103,14 @@ class LiveLens:Service(){
             val open=PendingIntent.getActivity(this,42,Intent(this,MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
             val note=Notification.Builder(this,"lens").setContentTitle("Pulse Live · обработка изображения")
-                .setContentIntent(open).setContentText("Вернуться в Pulse · Игры → настройки Live")
+                .setContentIntent(open).setContentText("Вернуться в Pulse · Все → качество изображения")
                 .setSmallIcon(R.drawable.pulse).setOngoing(true)
                 .addAction(Notification.Action.Builder(null,"Остановить",stop).build()).build()
             startForeground(42,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             projection=requireNotNull(getSystemService(MediaProjectionManager::class.java)!!.getMediaProjection(Activity.RESULT_OK,data))
             projection!!.registerCallback(callback,main)
             enabled=prefs.getBoolean("liveMotion",true)
+            gpuMode=prefs.getBoolean("liveSR",true) && (getSystemService(ActivityManager::class.java)?.deviceConfigurationInfo?.reqGlEsVersion?:0)>=0x30000
             overlay()
             val bounds=wm.maximumWindowMetrics.bounds
             configure(bounds.width(),bounds.height())
@@ -103,6 +126,12 @@ class LiveLens:Service(){
             if(!Settings.canDrawOverlays(this@LiveLens)){stopSelf();return}
             if((getSystemService(PowerManager::class.java)?.currentThermalStatus?:0)>=3){
                 toast("Pulse Live остановлен из-за нагрева");stopSelf();return
+            }
+            val power=getSystemService(PowerManager::class.java)
+            val save=power?.isPowerSaveMode==true || (power?.currentThermalStatus?:0)>=2
+            if(gpuMode && limited!=save){
+                limited=save
+                runCatching{configure(sourceW,sourceH)}.onFailure{useBasic()}
             }
             main.postDelayed(this,2000)
         }
@@ -137,20 +166,44 @@ class LiveLens:Service(){
         row.action("×"){stopSelf()}.apply{minWidth=dp(48);minimumWidth=dp(48);contentDescription="Остановить захват"}
         image=ImageView(windowContext).apply{scaleType=ImageView.ScaleType.FIT_CENTER}
         panelView.addView(image,LinearLayout.LayoutParams(-1,dp(140)))
+        if(gpuMode){
+            fg.visibility=View.GONE
+            image.visibility=View.GONE
+            gpu=LiveSR(windowContext,{label->
+                outputLabel=label
+                if(gpuMode && visible)state.text=label
+            },{useBasic()}).also{
+                panelView.addView(it,LinearLayout.LayoutParams(-1,dp(140)))
+            }
+        }
         wm.addView(panelView,params);attached=true
     }
     private fun configure(w:Int,h:Int){
-        val (nw,nh)=Motion.size(w,h)
+        sourceW=w;sourceH=h
+        val sr=gpu
+        val (nw,nh)=if(sr!=null)liveInput(w,h,limited) else Motion.size(w,h)
         if(nw==width && nh==height)return
         width=nw;height=nh
         val version=++epoch
-        image.layoutParams=image.layoutParams.apply{height=minOf(dp(254),dp(232)*nh/nw)}
+        val preview:View=sr?:image
+        preview.layoutParams=preview.layoutParams.apply{height=(dp(232)*nh/nw).coerceIn(dp(48),dp(254))}
         val next=ImageReader.newInstance(nw,nh,PixelFormat.RGBA_8888,3)
         val old=input
         input=next
-        val frames=Frames(nw,nh,version)
+        val frames=if(sr==null)Frames(nw,nh,version) else null
+        val interval=if(limited)84 else 42
         next.setOnImageAvailableListener({reader->
-            if(version==epoch)try{frames.consume(reader)}catch(e:Exception){stopSelf()}
+            if(version==epoch)try{
+                if(sr==null)frames!!.consume(reader)
+                else reader.acquireLatestImage()?.use{buffer->
+                    val now=SystemClock.uptimeMillis()
+                    if(visible && version==epoch && now>=rateLimit.get()){
+                        rateLimit.set(now+interval)
+                        sr.offer(buffer)
+                        if(!visible)sr.conceal()
+                    }
+                }
+            }catch(e:Exception){main.post{if(version==epoch){if(sr!=null)useBasic() else stopSelf()}}}
         },bg)
         val dpi=resources.configuration.densityDpi
         val vd=display

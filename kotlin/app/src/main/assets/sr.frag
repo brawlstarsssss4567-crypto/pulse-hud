@@ -4,6 +4,9 @@ precision highp int;
 uniform highp sampler2D lr, vectors, history;
 uniform vec2 jitter;
 uniform bool reuse, eclipse;
+#ifdef LIVE_RGB
+uniform float detail;
+#endif
 layout(location=0) out vec4 result;
 #ifdef CAPTURE
 layout(location=1) out vec4 edge;
@@ -73,6 +76,9 @@ void main(){
     vec4 y=vec4(luma(base),valid?1.:0.,luma(abs(a-h)),luma(abs(b-h)));
     vec3 k=mixNet(x,y);
     vec3 pred=base+k.x*a+k.y*b+k.z*h;
+#ifdef LIVE_RGB
+    pred=base+detail*(pred-base);
+#endif
     result=vec4(clamp(pred,lo,hi),c.a);
 #endif
 }

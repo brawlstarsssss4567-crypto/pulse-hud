@@ -95,6 +95,13 @@ class LocalSRTest {
 }
 
 class MotionTest {
+    @Test fun liveRatio(){
+        assertEquals(1280 to 720,liveInput(1920,1080,false))
+        assertEquals(720 to 1280,liveInput(1080,1920,false))
+        assertEquals(640 to 360,liveInput(1920,1080,true))
+        assertEquals(720 to 720,liveInput(800,800,false))
+        assertEquals(576 to 1280,liveInput(1080,2400,false))
+    }
     @Test fun quickScene(){
         val c=orbitBoost(false)
         assertTrue(c.rays && c.soft && c.lighting && c.clean && c.history)

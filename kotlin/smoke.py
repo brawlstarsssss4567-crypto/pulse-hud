@@ -34,17 +34,21 @@ def find(text,tap=True,tries=3):
 find('Твой Pulse',False)
 shot('home')
 import os
-hub='Игры' if os.environ.get('PULSE_PACKAGE','').endswith(('.orbit','.orbit32')) else 'Режимы'
+hub='Все' if os.environ.get('PULSE_PACKAGE','').endswith(('.orbit','.orbit33')) else 'Режимы'
 for page in (hub,'HUD','Система','Студия','Обзор'):
     find('\n'+page)
     time.sleep(1)
     shot(page)
-    if page=='Игры':
-        find('Добавить приложение')
-        find('Закрепить в игротеке',False)
+    if page=='Все':
+        find('Все приложения')
+        find('Поиск приложений',False)
         shot('picker')
         shell('input','keyevent',4)
-if os.environ.get('PULSE_PACKAGE','').endswith('.orbit32'):
+if os.environ.get('PULSE_PACKAGE','').endswith('.orbit33'):
+    find('Пример 2К')
+    find('Готово · 2560×1440',False,12)
+    shot('qhd')
+    find('Закрыть')
     find('SR ×2 + лучи')
 else:
     shell("input","swipe",360,1130,360,760,350)

@@ -1,6 +1,6 @@
-# Pulse Orbit 3.2 · Android
+# Pulse Orbit 3.3 · Android
 
-[Игровая библиотека и Pulse Live](../README.md). Для установки рядом с Eclipse сборка GitHub Actions использует параметр `-PorbitPreview=true` и идентификатор `ru.pulse.hud.native20.orbit32`. Данные двух приложений разделены.
+[Игровая библиотека и Pulse Live](../README.md). Для установки рядом с Eclipse сборка GitHub Actions использует параметр `-PorbitPreview=true` и идентификатор `ru.pulse.hud.native20.orbit33`. Данные двух приложений разделены.
 
 Проект открывается из каталога `kotlin`. Интерфейс, обработка сеансов, измерения и обучение фильтра написаны на Kotlin. Шейдеры OpenGL ES 3.0 хранятся в `app/src/main/assets`. Старые исходники Capacitor, файлы весов исследовательских веток и скрипты восстановления архивов в APK не попадают.
 

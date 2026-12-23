@@ -16,7 +16,7 @@ import java.text.DateFormat
 import java.util.Date
 
 class MainActivity:Page(),SensorEventListener {
-    private val sections=listOf("Обзор","Игры","Студия","HUD","Система")
+    private val sections=listOf("Обзор","Все","Студия","HUD","Система")
     private val nav=mutableListOf<TextView>()
     private var tab=0
     private var visible=false
@@ -59,6 +59,7 @@ class MainActivity:Page(),SensorEventListener {
     override fun onResume(){
         super.onResume()
         visible=true
+        if(tab==1)scan()
         if(!usageGranted())prefs.edit().remove("lastPkg").apply()
         render(offset)
     }
@@ -79,8 +80,8 @@ class MainActivity:Page(),SensorEventListener {
             v.setTextColor(if(i==tab)ember else muted)
             v.background=if(i==tab)round(0xff323051.toInt(),14) else null
         }
-        body.label("P U L S E     /     O R B I T      ·      3.2",12,ember,true,0)
-        body.label(if(tab==0)"Твой Pulse" else sections[tab],32,Color.WHITE,true,8)
+        body.label("P U L S E     /     O R B I T      ·      3.3",12,ember,true,0)
+        body.label(when(tab){0->"Твой Pulse";1->"Приложения";else->sections[tab]},32,Color.WHITE,true,8)
         when(tab){0->overview();1->modes();2->studio();3->hud();4->system()}
         body.label("PULSE    /    KOTLIN     •     Локальные данные",12,muted,gap=24)
         scroll.post{scroll.scrollTo(0,y)}
@@ -100,10 +101,19 @@ class MainActivity:Page(),SensorEventListener {
         startActivity(Intent(this,Studio::class.java).putExtra("custom",custom).putExtra("paired",paired).putExtra("boost",boost))
     }
     private fun overview(){
+        body.card{
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff303760.toInt(),0xff123436.toInt())).apply{cornerRadius=dp(24).toFloat()}
+            label("PULSE LIVE   /   АВТО",12,mint,true)
+            label("Улучшить изображение",21,Color.WHITE,true)
+            label("Выберите одно приложение в окне Android. Результат появится в плавающем окне. Защищённое видео недоступно.",14,muted)
+            val live=action("Выбрать приложение",true){lens()}
+            updates+={live.text=if(liveActive())"Остановить обработку" else if(prefs.getBoolean("liveSR",true))"Улучшить до 2К" else "Включить плавность"}
+            action("Пример 2К"){startActivity(Intent(this@MainActivity,LiveExample::class.java))}
+            action("Приложения и настройки"){open(1)}
+        }
         body.row().apply{
-            action("Мои игры",true,1f){open(1)}
-            val live=action("Pulse Live",false,1f){lens()}
-            updates+={live.text=if(liveActive())"Live · стоп" else "Pulse Live"}
+            action("SR ×2 + лучи",false,1f){launch(boost=true)}
+            action("Свой кадр ×2",false,1f){startActivity(Intent(this@MainActivity,Photo::class.java))}
         }
         body.card {
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff292239.toInt(),panel,0xff142332.toInt())).apply{cornerRadius=dp(22).toFloat()}
@@ -116,13 +126,10 @@ class MainActivity:Page(),SensorEventListener {
             }
             add(hero)
             label("СТУДИЯ    /    "+if(studioPreset().eclipse)"ЗАТМЕНИЕ" else "СЕТКА",12,ember,true,14)
-            action("SR ×2 + лучи",true){launch(boost=true)}
-            label("Мягкие тени и отражения в Студии · 540p",13,mint)
             label(mode.title,20,Color.WHITE,true,12)
             label(mode.config.size+"   ·   "+mode.config.scale.title,14,muted)
             action("Запустить сцену"){launch()}
             action("Сравнить замеры"){open(2)}
-            action("Свой кадр ×2"){startActivity(Intent(this@MainActivity,Photo::class.java))}
         }
         sessionHistory(prefs).optJSONObject(0)?.let{last->
             body.card{
@@ -142,7 +149,7 @@ class MainActivity:Page(),SensorEventListener {
         }
         body.card{
             label("Orbit  ·  Что нового",19,Color.WHITE,true)
-            label("Откройте «Игры», чтобы собрать любимые приложения и запустить их с HUD. Pulse Live показывает обработанную копию выбранного окна.",15,muted)
+            label("Откройте «Все», чтобы собрать любимые приложения и запустить их с HUD. Pulse Live показывает обработанную копию выбранного окна.",15,muted)
         }
     }
     private fun applyChanges(){
@@ -183,8 +190,8 @@ class MainActivity:Page(),SensorEventListener {
     }
     private fun gameOptions(g:Game){
         val pinned=prefs.getBoolean("star."+g.pkg,false)
-        val options=listOf("Играть","Играть с HUD","Выбрать профиль HUD",
-            if(pinned)"Убрать из избранного" else "В избранное",if(liveActive())"Остановить Live" else "Открыть Pulse Live")
+        val options=listOf("Открыть","Открыть с HUD","Выбрать профиль HUD",
+            if(pinned)"Убрать из избранного" else "В избранное",if(liveActive())"Остановить Live" else "Выбрать окно в Android")
         pick(g.title,options){i->
             when(i){
                 0->play(g)
@@ -195,32 +202,69 @@ class MainActivity:Page(),SensorEventListener {
             }
         }
     }
+    private fun browseApps(all:List<Game>){
+        if(all.isEmpty()){toast("Обновляю список");scan();return}
+        val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;pad(16,8)}
+        val query=EditText(this).apply{hint="Поиск по названию";setSingleLine(true)}
+        layout.add(query)
+        val list=ListView(this)
+        layout.addView(list,LinearLayout.LayoutParams(-1,dp(300)))
+        val dialog=AlertDialog.Builder(this).setTitle("Поиск приложений").setView(layout).setNegativeButton("Закрыть",null).create()
+        fun showMatches(){
+            val term=query.text.toString().trim()
+            val found=all.filter{it.title.contains(term,true) || it.pkg.contains(term,true)}
+            list.adapter=ArrayAdapter(this,android.R.layout.simple_list_item_1,found.map{it.title})
+            list.setOnItemClickListener{_,_,i,_->dialog.dismiss();gameOptions(found[i])}
+        }
+        query.addTextChangedListener(object:android.text.TextWatcher{
+            override fun afterTextChanged(s:android.text.Editable?){showMatches()}
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
+        })
+        showMatches()
+        dialog.show()
+    }
     private fun hub(){
         fun starred(g:Game)=prefs.getBoolean("star."+g.pkg,false)
         val all=games.orEmpty()
         val recent=prefs.getString("lastLaunch","")
-        val library=all.filter{it.detected || starred(it) || prefs.contains("rule."+it.pkg)}
+        val library=all.filter{starred(it) || prefs.contains("rule."+it.pkg) || it.pkg==recent || it.detected}
             .sortedWith(compareByDescending<Game>{starred(it)}.thenByDescending{it.pkg==recent})
         val featured=library.find{it.pkg==recent}?:library.firstOrNull()
         body.card{
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff303760.toInt(),0xff17203a.toInt(),0xff123436.toInt())).apply{cornerRadius=dp(28).toFloat()}
-            label(if(featured==null)"ИГРОТЕКА" else if(featured.pkg==recent)"ПРОДОЛЖИТЬ" else "БЫСТРЫЙ СТАРТ",12,mint,true)
-            label(featured?.title?:if(games==null)"Поиск игр…" else "Добавьте первую игру",23,Color.WHITE,true)
-            if(featured!=null)action("Играть",true){play(featured)}
-            action("Добавить приложение",featured==null){
-                if(all.isEmpty()){toast("Обновляю список");scan()}
-                else pick("Закрепить в игротеке",all.map{it.title}){i->
-                    prefs.edit().putBoolean("star."+all[i].pkg,true).apply();render(0)
-                }
+            label(if(featured==null)"БИБЛИОТЕКА" else if(featured.pkg==recent)"ПРОДОЛЖИТЬ" else "БЫСТРЫЙ СТАРТ",12,mint,true)
+            label(featured?.title?:if(games==null)"Поиск приложений…" else "Игры и приложения",23,Color.WHITE,true)
+            if(featured!=null)action("Открыть",true){play(featured)}
+            action("Все приложения",featured==null){browseApps(all)}
+            label("Нажмите на название, чтобы открыть приложение или добавить его в избранное.",14,muted)
+        }
+        body.card{
+            val sr=prefs.getBoolean("liveSR",true)
+            label("Качество изображения",20,Color.WHITE,true)
+            label(if(sr)"Чёткость · нейросеть ×2 до 2560×1440. Коснитесь окна для приближения. При нагреве качество снижается." else "Плавность · промежуточные кадры для небольшого окна.",14,muted)
+            action(if(sr)"Перейти на плавность" else "Перейти на чёткость · 2К"){
+                prefs.edit().putBoolean("liveSR",!sr).apply()
+                if(liveActive())toast("Новый режим включится в следующем сеансе")
+                render()
             }
+            if(!sr)toggle("Промежуточные кадры",prefs.getBoolean("liveMotion",true)){
+                prefs.edit().putBoolean("liveMotion",it).apply()
+            }
+            slider("Сила обработки",0,100,prefs.getInt("liveSharp",50)){
+                prefs.edit().putInt("liveSharp",it).apply()
+            }
+            val control=action("Выбрать окно",true){lens()}
+            updates+={control.text=if(liveActive())"Остановить обработку" else "Выбрать окно"}
+            label("Обработка локальная. Разрешение и FPS исходного приложения не меняются.",13,muted)
         }
         if(games==null)scan()
         if(library.isNotEmpty()){
             body.row().apply{
-                label("Мои игры  ·  ${library.size}",19,Color.WHITE,true,0,1f)
+                label("Быстрый доступ  ·  ${library.size}",19,Color.WHITE,true,0,1f)
                 action("Обновить"){scan()}
             }
-            library.forEach{g->
+            library.take(12).forEach{g->
                 val tile=body.row().apply{pad(12,9);background=round(panel,18)}
                 tile.addView(ImageView(this).apply{
                     setImageDrawable(runCatching{packageManager.getApplicationIcon(g.pkg)}.getOrNull())
@@ -234,20 +278,6 @@ class MainActivity:Page(),SensorEventListener {
                 tile.setOnClickListener{gameOptions(g)}
                 tile.contentDescription="Управление · "+g.title
             }
-        }
-        body.card{
-            label("PULSE LIVE   /   BETA",12,mint,true)
-            label("Движение и резкость",21,Color.WHITE,true)
-            label("Плавающее окно с обработанной копией изображения. Сначала запустите игру, вернитесь сюда и выберите только её окно в системном диалоге. Защищённое видео недоступно.",14,muted)
-            toggle("Промежуточные кадры",prefs.getBoolean("liveMotion",true)){
-                prefs.edit().putBoolean("liveMotion",it).apply()
-            }
-            slider("Резкость",0,100,prefs.getInt("liveSharp",50)){
-                prefs.edit().putInt("liveSharp",it).apply()
-            }
-            val control=action("Выбрать окно игры",true){lens()}
-            updates+={control.text=if(liveActive())"Остановить Live" else "Выбрать окно игры"}
-            label("Обработка локальная, без записи и звука. Возможны задержка и нагрев. Движок игры и его FPS остаются прежними.",13,muted)
         }
     }
     private fun liveActive()=Build.VERSION.SDK_INT>=34 && LiveLens.running
@@ -270,13 +300,8 @@ class MainActivity:Page(),SensorEventListener {
                 startActivityForResult(m.createScreenCaptureIntent(),92)
             }.onFailure{toast("Выбор окна недоступен")}
         }
-        if(prefs.getBoolean("liveIntro",false))choose()
-        else AlertDialog.Builder(this).setTitle("Показать копию игры")
-            .setMessage("Выберите одно приложение. При выборе всего экрана в обработку попадут и другие окна. Для остановки нажмите × или индикатор трансляции.")
-            .setNegativeButton("Отмена",null).setPositiveButton("Выбрать"){_,_->
-                prefs.edit().putBoolean("liveIntro",true).apply()
-                choose()
-            }.show()
+        toast("Выберите одно приложение. Весь экран включает и другие окна.")
+        choose()
     }
     @Deprecated("Platform permission result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
@@ -404,7 +429,7 @@ class MainActivity:Page(),SensorEventListener {
             if(expanded){
                 val c=customConfig()
                 action(c.scale.title){pick("Масштабирование",Scale.entries.map{it.title}){prefs.edit().putString("scale",Scale.entries[it].name).apply();render()}}
-                val heights=listOf(360,540,720,1080)
+                val heights=listOf(360,540,720,1080,1440)
                 action(c.size){pick("Высота кадра",heights.map{"$it p"}){prefs.edit().putInt("height",heights[it]).apply();render()}}
                 if(c.scale==Scale.SR){
                     toggle("История кадров",c.history){prefs.edit().putBoolean("history",it).apply()}

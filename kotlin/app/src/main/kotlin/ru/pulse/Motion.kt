@@ -51,3 +51,10 @@ object Motion {
         return accepted>0
     }
 }
+
+// Fit a portrait or landscape frame in a QHD box without changing its aspect ratio.
+fun liveInput(w:Int,h:Int,limited:Boolean):Pair<Int,Int>{
+    require(w>0 && h>0)
+    val ratio=min(1280.0/max(w,h),720.0/min(w,h)) * if(limited) .5 else 1.0
+    return max(1,(w*ratio).roundToInt()) to max(1,(h*ratio).roundToInt())
+}

@@ -16,7 +16,7 @@ def running():
     data=shell('dumpsys','activity','services',pkg)
     return 'ru.pulse.Hud' in data and 'isForeground=true' in data
 shot('overlay')
-if pkg.endswith('.orbit32'):
+if pkg.endswith('.orbit33'):
     shell('input','keyevent',3)
     time.sleep(3)
     assert running(), 'HUD stopped in background'
