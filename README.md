@@ -1,8 +1,8 @@
-# Pulse Orbit · 3.4
+# Pulse Orbit · 3.5
 
-[**Скачать Pulse 3.4 для Android · тестовый APK**](https://github.com/brawlstarsssss4567-crypto/pulse-hud/releases/download/v3.4.0-orbit.1/Pulse-Orbit-3.4-debug.apk) · [ZIP, скриншоты и описание релиза](https://github.com/brawlstarsssss4567-crypto/pulse-hud/releases/tag/v3.4.0-orbit.1)
+[**Скачать Pulse 3.5 для Android · тестовый APK**](https://github.com/brawlstarsssss4567-crypto/pulse-hud/releases/download/v3.5.0-orbit.1/Pulse-Orbit-3.5-debug.apk) · [ZIP, скриншоты и описание релиза](https://github.com/brawlstarsssss4567-crypto/pulse-hud/releases/tag/v3.5.0-orbit.1)
 
-Android 8+ · Live для Android 14+ · Тестовая сборка устанавливается рядом с 3.3.
+Android 8+ · Live для Android 14+ · Тестовая сборка устанавливается рядом с 3.4.
 
 **Как выглядит затмение на твоём телефоне?** Запусти «Сцену с лучами», выбери любимый момент и поделись кадром. Для первого опыта хватит встроенной сцены. Аккаунт и доступ к экрану не нужны.
 
