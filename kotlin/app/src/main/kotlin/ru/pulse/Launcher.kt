@@ -7,7 +7,7 @@ import android.graphics.Color
 import android.os.*
 import android.view.*
 import android.widget.*
-import androidx.core.widget.doAfterTextChanged
+
 
 class Launcher:Activity(){
     private data class Entry(val pkg:String,val title:String,val game:Boolean)
@@ -75,7 +75,11 @@ class Launcher:Activity(){
             setOnItemLongClickListener{_,_,i,_->options(shown[i]);true}
         }
         root.addView(grid,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=dp(10)})
-        query.doAfterTextChanged{refresh()}
+        query.addTextChangedListener(object:android.text.TextWatcher{
+            override fun afterTextChanged(s:android.text.Editable?){refresh()}
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
+        })
         Thread{
             val apps=runCatching{
                 packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
