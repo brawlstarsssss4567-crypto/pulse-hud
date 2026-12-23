@@ -33,10 +33,17 @@ def find(text,tap=True,tries=3):
     raise AssertionError([n.get('text') for n in nodes])
 find('Твой Pulse',False)
 shot('home')
-for page in ('Игры','HUD','Система','Студия','Обзор'):
+import os
+hub='Игры' if os.environ.get('PULSE_PACKAGE','').endswith('.orbit') else 'Режимы'
+for page in (hub,'HUD','Система','Студия','Обзор'):
     find('\n'+page)
     time.sleep(1)
     shot(page)
+    if page=='Игры':
+        find('Добавить приложение')
+        find('Закрепить в игротеке',False)
+        shot('picker')
+        shell('input','keyevent',4)
 shell("input","swipe",360,1130,360,760,350)
 find('Запустить сцену')
 # A software GPU can take over one second per frame. Keep the 60 samples

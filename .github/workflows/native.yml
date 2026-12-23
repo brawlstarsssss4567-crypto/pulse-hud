@@ -7,10 +7,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: eclipse-android17-${{ github.ref }}
+  group: orbit-android17-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   package:
+    env:
+      ORG_GRADLE_PROJECT_orbitPreview: "true"
     runs-on: ubuntu-24.04
     outputs:
       ready: ${{ steps.apk.outputs.ready }}
@@ -104,7 +106,7 @@ jobs:
             adb shell input keyevent 82
             adb shell df -h /data
             timeout 110 bash ci/install-eclipse.sh
-            bash ci/exercise.sh
+            PULSE_PACKAGE=ru.pulse.hud.native20.orbit bash ci/exercise.sh
       - if: failure()
         run: |
           tail -30 /tmp/emu.log || true

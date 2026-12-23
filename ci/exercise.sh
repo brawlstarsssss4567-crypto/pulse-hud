@@ -10,5 +10,5 @@ trap report EXIT
 cat "$HOME/.android/avd/test.ini"
 adb shell getprop ro.build.version.sdk
 sleep 5
-adb shell am start -W -n ru.pulse.hud.native20/ru.pulse.MainActivity
+adb shell am start -W -n "${PULSE_PACKAGE:-ru.pulse.hud.native20}/ru.pulse.MainActivity"
 timeout 400 python -u ci/verify-hud.py

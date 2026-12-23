@@ -1,10 +1,11 @@
 """Start and stop the actual overlay in the disposable AOSP test emulator."""
+import os
 import runpy
 import time
 
 scene=runpy.run_path("kotlin/smoke.py")
 find,shell,shot=(scene[key] for key in ("find","shell","shot"))
-pkg='ru.pulse.hud.native20'
+pkg=os.environ.get('PULSE_PACKAGE','ru.pulse.hud.native20')
 find('Закрыть')
 shell('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
 shell('pm','grant',pkg,'android.permission.POST_NOTIFICATIONS')

@@ -6,6 +6,9 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "ru.pulse.hud.native20"
+        if (providers.gradleProperty("orbitPreview").orNull == "true") {
+            applicationId = "ru.pulse.hud.native20.orbit"
+        }
         minSdk = 26
         targetSdk = 37
         versionCode = 310
