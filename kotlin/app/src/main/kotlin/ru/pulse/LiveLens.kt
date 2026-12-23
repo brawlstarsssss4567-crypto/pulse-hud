@@ -80,7 +80,7 @@ class LiveLens:Service(){
     }
     private val guard=object:Runnable{
         override fun run(){
-            if(!Settings.canDrawOverlays(this)){stopSelf();return}
+            if(!Settings.canDrawOverlays(this@LiveLens)){stopSelf();return}
             if((getSystemService(PowerManager::class.java)?.currentThermalStatus?:0)>=3){
                 toast("Pulse Live остановлен из-за нагрева");stopSelf();return
             }
