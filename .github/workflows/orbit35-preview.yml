@@ -1,0 +1,70 @@
+name: Publish Orbit 3.5 preview
+on:
+  push:
+    branches: [pulse-eclipse-android17]
+    paths: ['.github/workflows/orbit35-preview.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'brawlstarsssss4567-crypto/pulse-hud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      BUILD: '51376999552'
+      REVISION: '40dce940ee618fd513e4d1ecc924bcd9568a8cfd'
+      EXPECTED: '0e6dfbabfdc3928bc4daf99ee3705c0fb6dd15be8c594b7605248fdb88595e6d'
+      TAG: v3.5.0-orbit.1
+    steps:
+      - name: Require successful CI for the exact build
+        run: |
+          set -euo pipefail
+          for i in {1..48}; do
+            run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD")
+            jq -e --arg sha "$REVISION" '.head_sha==$sha and .head_branch=="pulse-eclipse-android17" and .event=="push" and .path==".github/workflows/native.yml"' <<< "$run" >/dev/null
+            if [[ $(jq -r .status <<< "$run") == completed ]]; then
+              jq -e '.conclusion=="success"' <<< "$run" >/dev/null
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - name: Verify the tested package and prepare release assets
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD" --name Pulse-Orbit --dir apk
+          echo "$EXPECTED  apk/app-debug.apk" | sha256sum --check
+          mv apk/app-debug.apk Pulse-Orbit-3.5-debug.apk
+          zip -q Pulse-Orbit-3.5.zip Pulse-Orbit-3.5-debug.apk
+          sha256sum Pulse-Orbit-3.5* > SHA256SUMS.txt
+          gh run download "$BUILD" --name Eclipse-API-37.0 --dir proof
+          cp proof/welcome.png Welcome.png
+          cp proof/home.png Home.png
+          cp proof/immersive.png Eclipse.png
+          cp proof/qhd.png QHD.png
+      - name: Publish tagged preview without changing latest
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'END'
+          **Pulse на весь экран.** Нажми «Сцена с лучами» или «Пример 2К». Оба режима открываются горизонтально. Чтобы скрыть или вернуть панель управления в сцене, коснись изображения.
+
+          [Скачать APK для Android](https://github.com/brawlstarsssss4567-crypto/pulse-hud/releases/download/v3.5.0-orbit.1/Pulse-Orbit-3.5-debug.apk) · [Скачать ZIP](https://github.com/brawlstarsssss4567-crypto/pulse-hud/releases/download/v3.5.0-orbit.1/Pulse-Orbit-3.5.zip)
+
+          - Для своего приложения нажми «Улучшить до 2К» или «Сделать движение плавнее». В Android выбери одно приложение. Захват всего экрана может дать чёрный кадр.
+          - «Окно» сворачивает изображение, «Экран» возвращает его на весь экран. Перетащи панель за заголовок. Нажми × для завершения.
+          - Для передачи касаний используется полупрозрачный слой. Возможны двоение, задержка или блокировка касаний игрой. Сторонние игры на реальном телефоне не проверены.
+          - Быстрые действия на главном экране и при удержании значка Pulse на поддерживаемых устройствах.
+          - Режимы чёткости и плавности запускаются отдельно. Для Live нужен Android 14+ и разрешение пользователя на сеанс. Обработка идёт локально в отдельном слое. Защищённое содержимое может не отображаться.
+          - Сцена с лучами работает внутри Pulse. Приложение не активирует NVIDIA DLSS или RTX в других играх и не меняет их FPS.
+
+          Тестовая debug-сборка для Android 8+. Устанавливается рядом с 3.4, настройки не переносятся. Проверена на эмуляторе Android 17. При отзыве укажи модель телефона, версию Android, режим и что получилось. Не прикладывай личные данные.
+
+          **English** · Android graphics playground with an optional first-run tour. Try the built-in lighting scene or 2× upscaling demo without granting screen access. Live processes a shared window on Android 14+ in a translucent full-screen or floating preview. This is a debug build.
+
+          [Оставить отзыв](https://github.com/brawlstarsssss4567-crypto/pulse-hud/issues) · [Проверки сборки](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/51376999552)
+          END
+          gh release create "$TAG" --target "$REVISION" --prerelease --latest=false --title "Pulse Orbit 3.5 · Во весь экран" --notes-file notes.md Pulse-Orbit-3.5-debug.apk Pulse-Orbit-3.5.zip SHA256SUMS.txt Welcome.png Home.png Eclipse.png QHD.png
+          gh release view "$TAG" --json isDraft,isPrerelease,url,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
