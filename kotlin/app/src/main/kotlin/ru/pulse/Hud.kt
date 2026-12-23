@@ -51,7 +51,10 @@ class Hud:Service(){
     override fun onStartCommand(intent:Intent?,flags:Int,id:Int):Int{
         if(intent?.action=="stop" || !Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY}
         try{
-            if(intent?.action=="manual"){
+            if(intent==null){
+                fixed=Profile.entries.find{it.name==prefs.getString("resumeProfile","")}
+                manual=if(fixed!=null)prefs.getString("resumeApp","").orEmpty() else ""
+            }else if(intent.action=="manual"){
                 fixed=Profile.entries.find{it.name==intent.getStringExtra("profile")}
                 manual=if(fixed!=null)intent.getStringExtra("app").orEmpty() else ""
             }else if(intent?.action=="normal"){fixed=null;manual=""}
@@ -98,13 +101,14 @@ class Hud:Service(){
                 running=true
                 prefs.edit().remove("hud_error").apply()
             }
+            prefs.edit().putString("resumeApp",manual).putString("resumeProfile",fixed?.name).apply()
             if(intent?.action=="position")anchor=-1
             refresh()
         }catch(e:Exception){
             prefs.edit().putString("hud_error",e.javaClass.simpleName).apply()
-            toast("Android не разрешил запуск HUD");stopSelf()
+            toast("Android не разрешил запуск HUD");stopSelf();return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
     private fun position(){
         if(!attached)return
@@ -169,6 +173,7 @@ class Hud:Service(){
         }
     }
     override fun onDestroy(){
+        prefs.edit().remove("resumeApp").remove("resumeProfile").apply()
         stopped=true;running=false;active="";manual=""
         main.removeCallbacksAndMessages(null)
         work.removeCallbacksAndMessages(null)

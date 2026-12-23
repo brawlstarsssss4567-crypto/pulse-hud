@@ -16,6 +16,13 @@ def running():
     data=shell('dumpsys','activity','services',pkg)
     return 'ru.pulse.Hud' in data and 'isForeground=true' in data
 shot('overlay')
+if pkg.endswith('.orbit32'):
+    shell('input','keyevent',3)
+    time.sleep(3)
+    assert running(), 'HUD stopped in background'
+    shot('background')
+    shell('am','start','-W','--activity-single-top','-n',pkg+'/ru.pulse.MainActivity')
+    time.sleep(1)
 assert running(), 'HUD did not enter foreground'
 find('Остановить HUD')
 time.sleep(2)

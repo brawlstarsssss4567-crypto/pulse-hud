@@ -95,6 +95,24 @@ class LocalSRTest {
 }
 
 class MotionTest {
+    @Test fun quickScene(){
+        val c=orbitBoost(false)
+        assertTrue(c.rays && c.soft && c.lighting && c.clean && c.history)
+        assertEquals(Scale.SR,c.scale)
+        assertFalse(c.eclipse)
+    }
+    @Test fun liveStrength(){
+        val src=IntArray(9){0xff808080.toInt()}
+        src[4]=0xff969696.toInt()
+        val out=IntArray(9)
+        Motion.sharpen(src,out,3,3,0)
+        assertArrayEquals(src,out)
+        Motion.sharpen(src,out,3,3,50)
+        val medium=out[4] and 255
+        Motion.sharpen(src,out,3,3,100)
+        assertTrue(medium>150 && (out[4] and 255)>medium)
+        assertEquals(src[0],out[0])
+    }
     @Test fun staticAndCuts(){
         val a=IntArray(48*48){-1}
         val out=IntArray(a.size)

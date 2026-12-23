@@ -35,6 +35,7 @@ class Studio:Page(){
     private var sharing=false
     private val series=mutableListOf<Score>()
     private val paired by lazy { intent.getBooleanExtra("paired",false) }
+    private val boost by lazy { intent.getBooleanExtra("boost",false) }
     private val custom by lazy { intent.getBooleanExtra("custom",false) }
     private val main=Handler(Looper.getMainLooper())
     private val thermal=object:Runnable {
@@ -56,7 +57,7 @@ class Studio:Page(){
     }
     private fun result(c:Config,s:Score,i:Int){
         if(!active || isFinishing || done)return
-        val title=if(paired)"A/B  ·  ${"ABBA"[i]}  ·  ${i+1}/4" else if(custom)"Вручную" else mode.title
+        val title=if(paired)"A/B  ·  ${"ABBA"[i]}  ·  ${i+1}/4" else if(boost)"SR ×2 + лучи" else if(custom)"Вручную" else mode.title
         stats.text="${s.fps.fmt()} FPS   /   p95 ${s.p95.fmt()} мс\n${c.size}  ·  ${c.scale.title}"+
             (if(c.history && c.scale==Scale.SR)"\nИстория доступна для ${s.eligible} из 60" else "")+
             (if(c.interpolate)"\nПромежуточных кадров · ${s.midpoints}" else "")
@@ -89,17 +90,18 @@ class Studio:Page(){
         saved=state?.getBoolean("saved")?:false
         val c=when{
             paired->pairedRuns(studioPreset().eclipse).first()
+            boost->orbitBoost(studioPreset().eclipse)
             custom->customConfig()
             else->studioPreset()
         }
-        val name=if(paired)"A / B   ·   ABBA" else if(custom)"Вручную" else mode.title
+        val name=if(paired)"A / B   ·   ABBA" else if(boost)"SR ×2 + лучи" else if(custom)"Вручную" else mode.title
         root.addView(LinearLayout(this).apply{
             gravity=Gravity.CENTER_VERTICAL
             pad(12,4)
             label("PULSE   /   $name",15,ember,true,0,1f)
             action("Закрыть"){ finish() }
         },0,LinearLayout.LayoutParams(-1,-2))
-        renderer=Renderer(assets,c,!custom && !paired && mode==Mode.ADAPT,paired,
+        renderer=Renderer(assets,c,!boost && !custom && !paired && mode==Mode.ADAPT,paired,
             {cfg,s,i->runOnUiThread{result(cfg,s,i)}},
             {msg->runOnUiThread{
                 done=true
@@ -127,8 +129,8 @@ class Studio:Page(){
             }else{
                 if(c.scale==Scale.SR && !c.interpolate){
                     var pos=.5f
-                    renderer.split=pos
-                    toggle("Слева исходный кадр · справа SR",true){renderer.split=if(it)pos else -1f;surface.requestRender()}
+                    renderer.split=if(boost)-1f else pos
+                    toggle("Слева исходный кадр · справа SR",!boost){renderer.split=if(it)pos else -1f;surface.requestRender()}
                     slider("Разделитель",0,100,50){pos=it/100f;if(renderer.split>=0){renderer.split=pos;surface.requestRender()}}
                 }
                 toggle("Пауза",false){paused->

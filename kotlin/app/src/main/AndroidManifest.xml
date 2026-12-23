@@ -11,7 +11,7 @@
         <package android:name="com.samsung.android.game.gamehome"/>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
     </queries>
-    <application android:allowBackup="false" android:label="Pulse · Orbit" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@drawable/pulse">
+    <application android:allowBackup="false" android:label="Pulse · Orbit 3.2" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@drawable/pulse">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
@@ -20,8 +20,8 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.frames" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/frames"/>
         </provider>
-        <service android:name=".LiveLens" android:foregroundServiceType="mediaProjection" android:exported="false"/>
-        <service android:name=".Hud" android:foregroundServiceType="specialUse" android:exported="false">
+        <service android:stopWithTask="false" android:name=".LiveLens" android:foregroundServiceType="mediaProjection" android:exported="false"/>
+        <service android:stopWithTask="false" android:name=".Hud" android:foregroundServiceType="specialUse" android:exported="false">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started floating performance and battery monitor with a stop control"/>
         </service>
     </application>

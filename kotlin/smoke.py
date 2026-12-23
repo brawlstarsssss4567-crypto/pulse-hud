@@ -34,7 +34,7 @@ def find(text,tap=True,tries=3):
 find('Твой Pulse',False)
 shot('home')
 import os
-hub='Игры' if os.environ.get('PULSE_PACKAGE','').endswith('.orbit') else 'Режимы'
+hub='Игры' if os.environ.get('PULSE_PACKAGE','').endswith(('.orbit','.orbit32')) else 'Режимы'
 for page in (hub,'HUD','Система','Студия','Обзор'):
     find('\n'+page)
     time.sleep(1)
@@ -44,8 +44,11 @@ for page in (hub,'HUD','Система','Студия','Обзор'):
         find('Закрепить в игротеке',False)
         shot('picker')
         shell('input','keyevent',4)
-shell("input","swipe",360,1130,360,760,350)
-find('Запустить сцену')
+if os.environ.get('PULSE_PACKAGE','').endswith('.orbit32'):
+    find('SR ×2 + лучи')
+else:
+    shell("input","swipe",360,1130,360,760,350)
+    find('Запустить сцену')
 # A software GPU can take over one second per frame. Keep the 60 samples
 # and ten warm-up frames unchanged, and allow time for shader compilation.
 find('p95',False,60)

@@ -12,12 +12,14 @@ object Motion {
     private fun y(v:Int)=((v shr 16 and 255)+2*(v shr 8 and 255)+(v and 255)) shr 2
     private fun rgb(r:Int,g:Int,b:Int)=0xff000000.toInt() or (r.coerceIn(0,255) shl 16) or
         (g.coerceIn(0,255) shl 8) or b.coerceIn(0,255)
-    fun sharpen(src:IntArray,out:IntArray,w:Int,h:Int){
+    fun sharpen(src:IntArray,out:IntArray,w:Int,h:Int,strength:Int=50){
         src.copyInto(out)
+        val gain=strength.coerceIn(0,100)
+        if(gain==0)return
         for(j in 1 until h-1)for(i in 1 until w-1){
             val p=j*w+i
             val v=src[p]
-            val d=((4*y(v)-y(src[p-1])-y(src[p+1])-y(src[p-w])-y(src[p+w]))/7).coerceIn(-18,18)
+            val d=((4*y(v)-y(src[p-1])-y(src[p+1])-y(src[p-w])-y(src[p+w]))*gain/350).coerceIn(-24,24)
             out[p]=rgb((v shr 16 and 255)+d,(v shr 8 and 255)+d,(v and 255)+d)
         }
     }

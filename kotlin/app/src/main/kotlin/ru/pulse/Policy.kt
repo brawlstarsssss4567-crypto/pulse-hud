@@ -84,3 +84,7 @@ class AppSession {
     }
     fun reset(){current="";recent="";screen=""}
 }
+
+// Independent of the selected benchmark and custom profiles.
+fun orbitBoost(eclipse:Boolean)=Config(540, Scale.SR, rays=true, soft=true,
+    history=true, eclipse=eclipse, ao=true, clean=true)

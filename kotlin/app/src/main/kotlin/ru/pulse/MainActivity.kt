@@ -79,7 +79,7 @@ class MainActivity:Page(),SensorEventListener {
             v.setTextColor(if(i==tab)ember else muted)
             v.background=if(i==tab)round(0xff323051.toInt(),14) else null
         }
-        body.label("P U L S E     /     O R B I T      ·      3.1",12,ember,true,0)
+        body.label("P U L S E     /     O R B I T      ·      3.2",12,ember,true,0)
         body.label(if(tab==0)"Твой Pulse" else sections[tab],32,Color.WHITE,true,8)
         when(tab){0->overview();1->modes();2->studio();3->hud();4->system()}
         body.label("PULSE    /    KOTLIN     •     Локальные данные",12,muted,gap=24)
@@ -93,16 +93,17 @@ class MainActivity:Page(),SensorEventListener {
         prefs.contains("hud_error")->"HUD не запустился. Проверьте разрешение на показ поверх окон."
         else->"HUD выключен"
     }
-    private fun launch(custom:Boolean=false,paired:Boolean=false){
+    private fun launch(custom:Boolean=false,paired:Boolean=false,boost:Boolean=false){
         if(getSystemService(ActivityManager::class.java)!!.deviceConfigurationInfo.reqGlEsVersion<0x30000){
             toast("Для Студии нужен OpenGL ES 3.0");return
         }
-        startActivity(Intent(this,Studio::class.java).putExtra("custom",custom).putExtra("paired",paired))
+        startActivity(Intent(this,Studio::class.java).putExtra("custom",custom).putExtra("paired",paired).putExtra("boost",boost))
     }
     private fun overview(){
         body.row().apply{
             action("Мои игры",true,1f){open(1)}
-            action("Pulse Live",false,1f){lens()}
+            val live=action("Pulse Live",false,1f){lens()}
+            updates+={live.text=if(liveActive())"Live · стоп" else "Pulse Live"}
         }
         body.card {
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff292239.toInt(),panel,0xff142332.toInt())).apply{cornerRadius=dp(22).toFloat()}
@@ -115,9 +116,11 @@ class MainActivity:Page(),SensorEventListener {
             }
             add(hero)
             label("СТУДИЯ    /    "+if(studioPreset().eclipse)"ЗАТМЕНИЕ" else "СЕТКА",12,ember,true,14)
-            label(mode.title,23,Color.WHITE,true)
+            action("SR ×2 + лучи",true){launch(boost=true)}
+            label("Мягкие тени и отражения в Студии · 540p",13,mint)
+            label(mode.title,20,Color.WHITE,true,12)
             label(mode.config.size+"   ·   "+mode.config.scale.title,14,muted)
-            action("Запустить сцену",true){launch()}
+            action("Запустить сцену"){launch()}
             action("Сравнить замеры"){open(2)}
             action("Свой кадр ×2"){startActivity(Intent(this@MainActivity,Photo::class.java))}
         }
@@ -181,7 +184,7 @@ class MainActivity:Page(),SensorEventListener {
     private fun gameOptions(g:Game){
         val pinned=prefs.getBoolean("star."+g.pkg,false)
         val options=listOf("Играть","Играть с HUD","Выбрать профиль HUD",
-            if(pinned)"Убрать из избранного" else "В избранное","Открыть Pulse Live")
+            if(pinned)"Убрать из избранного" else "В избранное",if(liveActive())"Остановить Live" else "Открыть Pulse Live")
         pick(g.title,options){i->
             when(i){
                 0->play(g)
@@ -239,26 +242,46 @@ class MainActivity:Page(),SensorEventListener {
             toggle("Промежуточные кадры",prefs.getBoolean("liveMotion",true)){
                 prefs.edit().putBoolean("liveMotion",it).apply()
             }
-            action("Выбрать окно игры",true){lens()}
-            if(Build.VERSION.SDK_INT>=34)action("Остановить Live"){stopService(Intent(this@MainActivity,LiveLens::class.java))}
+            slider("Резкость",0,100,prefs.getInt("liveSharp",50)){
+                prefs.edit().putInt("liveSharp",it).apply()
+            }
+            val control=action("Выбрать окно игры",true){lens()}
+            updates+={control.text=if(liveActive())"Остановить Live" else "Выбрать окно игры"}
             label("Обработка локальная, без записи и звука. Возможны задержка и нагрев. Движок игры и его FPS остаются прежними.",13,muted)
         }
     }
+    private fun liveActive()=Build.VERSION.SDK_INT>=34 && LiveLens.running
     private fun lens(){
         if(Build.VERSION.SDK_INT<34){toast("Для выбора одного окна нужен Android 14 или новее");return}
-        if(!Settings.canDrawOverlays(this)){settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);return}
-        AlertDialog.Builder(this).setTitle("Показать копию игры")
-            .setMessage("Выберите одно приложение. Если выбрать весь экран, в обработку попадут и другие открытые окна. Для остановки нажмите × или системный индикатор трансляции.")
+        if(liveActive()){
+            stopService(Intent(this,LiveLens::class.java))
+            handler.postDelayed({if(visible)render()},250)
+            return
+        }
+        if(!Settings.canDrawOverlays(this)){
+            toast("Разрешите показ поверх окон для Pulse и вернитесь")
+            runCatching{startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")),91)}.onFailure{settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)}
+            return
+        }
+        fun choose(){
+            runCatching{
+                val m=getSystemService(android.media.projection.MediaProjectionManager::class.java)!!
+                startActivityForResult(m.createScreenCaptureIntent(),92)
+            }.onFailure{toast("Выбор окна недоступен")}
+        }
+        if(prefs.getBoolean("liveIntro",false))choose()
+        else AlertDialog.Builder(this).setTitle("Показать копию игры")
+            .setMessage("Выберите одно приложение. При выборе всего экрана в обработку попадут и другие окна. Для остановки нажмите × или индикатор трансляции.")
             .setNegativeButton("Отмена",null).setPositiveButton("Выбрать"){_,_->
-                runCatching{
-                    val m=getSystemService(android.media.projection.MediaProjectionManager::class.java)!!
-                    startActivityForResult(m.createScreenCaptureIntent(),92)
-                }.onFailure{toast("Выбор окна недоступен")}
+                prefs.edit().putBoolean("liveIntro",true).apply()
+                choose()
             }.show()
     }
     @Deprecated("Platform permission result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==91 && Settings.canDrawOverlays(this) && !liveActive())lens()
         if(requestCode==92 && resultCode==RESULT_OK && data!=null && Build.VERSION.SDK_INT>=34){
             runCatching{startForegroundService(Intent(this,LiveLens::class.java).putExtra("grant",data))}
                 .onFailure{toast("Не удалось запустить Pulse Live")}
@@ -475,6 +498,7 @@ class MainActivity:Page(),SensorEventListener {
             if(granted)action(if(Hud.manual.isEmpty())"Запустить HUD" else "Вернуть обычный режим",true){normalHud()}
             action("Остановить HUD"){stopService(Intent(this@MainActivity,Hud::class.java));handler.postDelayed({line.text=status()},250)}
             label("Перетащите окно за заголовок. Нажмите «−», чтобы свернуть его.",14,muted)
+            label("HUD остаётся в фоне. Если Samsung его выгружает, проверьте настройки батареи приложения. После завершения захвата Live нужно снова выбрать окно.",14,muted)
             action("Настройки Pulse в Android"){settings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)}
         }
         body.card{

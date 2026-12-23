@@ -14,6 +14,10 @@ import android.widget.*
 
 @android.annotation.TargetApi(34)
 class LiveLens:Service(){
+    companion object {
+        @Volatile var running=false
+            private set
+    }
     private var projection:MediaProjection?=null
     private var display:VirtualDisplay?=null
     private var input:ImageReader?=null
@@ -30,6 +34,16 @@ class LiveLens:Service(){
     private val wm by lazy{windowContext.getSystemService(WindowManager::class.java)!!}
     private lateinit var params:WindowManager.LayoutParams
     @Volatile private var enabled=true
+    @Volatile private var sharp=50
+    private lateinit var fg:Button
+    private val controls=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+        if(key=="liveMotion" || key=="liveSharp")syncControls()
+    }
+    private fun syncControls(){
+        enabled=prefs.getBoolean("liveMotion",true)
+        sharp=prefs.getInt("liveSharp",50).coerceIn(0,100)
+        fg.text=if(enabled)"FG ✓" else "FG"
+    }
     @Volatile private var visible=true
     @Volatile private var epoch=0
     private var attached=false
@@ -64,7 +78,10 @@ class LiveLens:Service(){
             val notifications=getSystemService(NotificationManager::class.java)!!
             notifications.createNotificationChannel(NotificationChannel("lens","Pulse Live",NotificationManager.IMPORTANCE_LOW))
             val stop=PendingIntent.getService(this,42,Intent(this,LiveLens::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
+            val open=PendingIntent.getActivity(this,42,Intent(this,MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
             val note=Notification.Builder(this,"lens").setContentTitle("Pulse Live · обработка изображения")
+                .setContentIntent(open).setContentText("Вернуться в Pulse · Игры → настройки Live")
                 .setSmallIcon(R.drawable.pulse).setOngoing(true)
                 .addAction(Notification.Action.Builder(null,"Остановить",stop).build()).build()
             startForeground(42,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -74,6 +91,9 @@ class LiveLens:Service(){
             overlay()
             val bounds=wm.maximumWindowMetrics.bounds
             configure(bounds.width(),bounds.height())
+            prefs.registerOnSharedPreferenceChangeListener(controls)
+            syncControls()
+            running=true
             main.post(guard)
         }catch(e:Exception){toast("Не удалось открыть Pulse Live. Повторите выбор окна.");stopSelf()}
         return START_NOT_STICKY
@@ -111,8 +131,8 @@ class LiveLens:Service(){
                 }
             };true
         }
-        row.action(if(enabled)"FG ✓" else "FG"){enabled=!enabled
-            (row.getChildAt(1) as Button).text=if(enabled)"FG ✓" else "FG"
+        fg=row.action("FG"){
+            prefs.edit().putBoolean("liveMotion",!enabled).apply()
         }.apply{minWidth=dp(56);minimumWidth=dp(56);contentDescription="Интерполяция движения"}
         row.action("×"){stopSelf()}.apply{minWidth=dp(48);minimumWidth=dp(48);contentDescription="Остановить захват"}
         image=ImageView(windowContext).apply{scaleType=ImageView.ScaleType.FIT_CENTER}
@@ -161,7 +181,7 @@ class LiveLens:Service(){
                         ((data.get(k+1).toInt() and 255) shl 8) or (data.get(k+2).toInt() and 255)
                 }
             }?:return
-            Motion.sharpen(src,current,w,h)
+            Motion.sharpen(src,current,w,h,sharp)
             val interpolated=enabled && last!=0L && elapsed<=100 && Motion.midpoint(previous,current,middle,w,h)
             last=now
             val tmp=previous;previous=current;current=tmp
@@ -182,6 +202,8 @@ class LiveLens:Service(){
         }
     }
     override fun onDestroy(){
+        running=false
+        prefs.unregisterOnSharedPreferenceChangeListener(controls)
         epoch++;visible=false
         main.removeCallbacksAndMessages(null)
         projection?.unregisterCallback(callback)
