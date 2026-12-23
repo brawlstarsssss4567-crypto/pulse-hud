@@ -11,10 +11,11 @@
         <package android:name="com.samsung.android.game.gamehome"/>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
     </queries>
-    <application android:allowBackup="false" android:label="Pulse · Orbit 3.5" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@drawable/pulse">
+    <application android:allowBackup="false" android:label="Pulse · Hephaestus 3.6" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@drawable/pulse">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".Launcher" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".WideStudio" android:screenOrientation="sensorLandscape" android:exported="false"/>
         <activity android:name=".LiveExample" android:screenOrientation="sensorLandscape" android:exported="false"/>
         <activity android:name=".Studio" android:exported="false"/>

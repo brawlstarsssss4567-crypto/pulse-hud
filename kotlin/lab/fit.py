@@ -31,15 +31,15 @@ def corpus(seeds,train):
 def train_model():
     rng=np.random.default_rng(774)
     rows=[]
-    for f,g,t in corpus(range(24),True):
+    for f,g,t in corpus(range(48),True):
         idx=rng.choice(len(f),4096,replace=False)
         rows.append(np.column_stack([f,t])[idx])
     data=np.concatenate(rows).astype('f')
-    w=rng.normal(size=(5,12)).astype('f')*.55
-    b=np.zeros((12,1),'f')
+    w=rng.normal(size=(5,24)).astype('f')*.55
+    b=np.zeros((24,1),'f')
     m=[0.,0.]
     v=[0.,0.]
-    for step in range(5000):
+    for step in range(9000):
         batch=data[rng.integers(len(data),size=512)]
         x=np.column_stack([batch[:,:4],np.ones(512,'f')])
         h=np.maximum(0,x@w)
@@ -47,7 +47,7 @@ def train_model():
         for j,(param,grad) in enumerate([(w,x.T@((err@b.T)*(h>0))),(b,h.T@err)]):
             m[j]=.9*m[j]+.1*grad
             v[j]=.999*v[j]+.001*grad**2
-            param-=(.003 if step<3500 else .0005)*m[j]/(np.sqrt(v[j])+1e-7)
+            param-=(.003 if step<6500 else .0005)*m[j]/(np.sqrt(v[j])+1e-7)
     body=['float net(vec4 x){','    float y=x.z;']
     for row,k in zip(w.T,b.ravel()):
         vals=','.join('%.9f'%a for a in row[:4])
@@ -65,4 +65,4 @@ if __name__=='__main__':
     print('Visibility RMSE, 10 held-out frames, 128 rays reference',rmse)
     assert rmse[2]<min(rmse[:2])
     if '--fit' in sys.argv:
-        (root/'lab/visibility.json').write_text(json.dumps(dict(zip(['raw3','analytic','network'],map(float,rmse))),indent=2)+'\n')
+        (root/'lab/visibility.json').write_text(json.dumps(dict(zip(['raw6','analytic','network'],map(float,rmse))),indent=2)+'\n')

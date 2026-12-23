@@ -95,6 +95,10 @@ class LocalSRTest {
 }
 
 class MotionTest {
+    @Test fun launcherSpeed(){
+        assertEquals(960 to 540,liveInput(1920,1080,false,true))
+        assertEquals(360 to 640,liveInput(1080,1920,true,true))
+    }
     @Test fun liveRatio(){
         assertEquals(1280 to 720,liveInput(1920,1080,false))
         assertEquals(720 to 1280,liveInput(1080,1920,false))

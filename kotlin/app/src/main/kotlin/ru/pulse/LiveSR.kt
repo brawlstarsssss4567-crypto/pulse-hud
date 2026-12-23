@@ -3,7 +3,7 @@ package ru.pulse
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.Image
+import android.media.ImageReader
 import android.opengl.GLES30.*
 import android.opengl.GLSurfaceView
 import android.os.Bundle
@@ -13,7 +13,7 @@ import java.nio.ByteBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-// One staging buffer. The capture thread drops frames while the GPU is busy.
+// Live frames stay in ImageReader until the GL thread can consume the latest one.
 // Only RGB is available, so the Studio network runs without reprojection.
 class LiveSR(ctx:Context, private val status:(String)->Unit, private val failure:()->Unit):
     GLSurfaceView(ctx), GLSurfaceView.Renderer {
@@ -31,7 +31,7 @@ class LiveSR(ctx:Context, private val status:(String)->Unit, private val failure
     private var dirty=false
     private var failed=false
     @Volatile private var zoom=false
-    @Volatile private var pending=false
+    private var source:ImageReader?=null
     @Volatile private var hidden=false
     @Volatile var gain=50
     init {
@@ -43,17 +43,20 @@ class LiveSR(ctx:Context, private val status:(String)->Unit, private val failure
         contentDescription="Увеличить центр кадра или вернуть весь кадр"
     }
     fun resetZoom(){zoom=false;requestRender()}
-    fun conceal(){
+    @Synchronized fun conceal(){
         hidden=true
+        source=null
+        dirty=false
         requestRender()
     }
-    @Synchronized fun offer(image:Image){
-        if(pending)return
-        val plane=image.planes[0]
-        require(plane.pixelStride==4 && plane.rowStride%4==0)
-        val data=plane.buffer
-        require(data.remaining()>=(image.height-1)*plane.rowStride+image.width*4)
-        stage(image.width,image.height,plane.rowStride/4,data.remaining()){it.put(data)}
+    @Synchronized fun offer(reader:ImageReader){
+        source=reader
+        hidden=false
+        requestRender()
+    }
+    @Synchronized fun retire(reader:ImageReader){
+        if(source===reader)source=null
+        reader.close()
     }
     @Synchronized fun sample(b:Bitmap){
         stage(b.width,b.height,b.rowBytes/4,b.byteCount){b.copyPixelsToBuffer(it)}
@@ -64,7 +67,7 @@ class LiveSR(ctx:Context, private val status:(String)->Unit, private val failure
         copy(target)
         target.flip()
         frame=target;w=x;h=y;stride=row
-        hidden=false;dirty=true;pending=true
+        hidden=false;dirty=true
         requestRender()
     }
     private fun attempt(block:()->Unit){
@@ -113,29 +116,45 @@ class LiveSR(ctx:Context, private val status:(String)->Unit, private val failure
         glClearColor(0f,0f,0f,1f)
         glClear(GL_COLOR_BUFFER_BIT)
         synchronized(this){
-            if(hidden){pending=false;return@synchronized}
-            if(dirty){
-                val resized=tw!=w || th!=h
-                if(resized)allocate()
-                glBindTexture(GL_TEXTURE_2D,tex[0])
-                glPixelStorei(GL_UNPACK_ROW_LENGTH,stride)
-                glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,frame!!)
-                glPixelStorei(GL_UNPACK_ROW_LENGTH,0)
-                glBindFramebuffer(GL_FRAMEBUFFER,fbo[0])
-                glViewport(0,0,w*2,h*2)
-                glUseProgram(program)
-                glUniform1f(glGetUniformLocation(program,"detail"),gain/50f)
-                glDrawArrays(GL_TRIANGLES,0,3)
-                check(glGetError()==GL_NO_ERROR)
-                if(resized){
-                    val label="${2*w}×${2*h}"
-                    post{status(label)}
+            if(hidden)return@synchronized
+            val reader=source
+            source=null
+            if(reader!=null){
+                reader.acquireLatestImage()?.use{buffer->
+                    val plane=buffer.planes[0]
+                    require(plane.pixelStride==4 && plane.rowStride%4==0)
+                    val data=plane.buffer
+                    w=buffer.width;h=buffer.height;stride=plane.rowStride/4
+                    require(data.isDirect && data.remaining()>=(h-1)*plane.rowStride+w*4)
+                    upload(data)
                 }
+            }else if(dirty){
+                upload(requireNotNull(frame))
                 dirty=false
             }
-            pending=false
         }
-        if(hidden || tw==0)return@attempt
+        present()
+    }
+    private fun upload(data:ByteBuffer){
+        val resized=tw!=w || th!=h
+        if(resized)allocate()
+        glBindTexture(GL_TEXTURE_2D,tex[0])
+        glPixelStorei(GL_UNPACK_ROW_LENGTH,stride)
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,data)
+        glPixelStorei(GL_UNPACK_ROW_LENGTH,0)
+        glBindFramebuffer(GL_FRAMEBUFFER,fbo[0])
+        glViewport(0,0,w*2,h*2)
+        glUseProgram(program)
+        glUniform1f(glGetUniformLocation(program,"detail"),gain/50f)
+        glDrawArrays(GL_TRIANGLES,0,3)
+        check(glGetError()==GL_NO_ERROR)
+        if(resized){
+            val label="${2*w}×${2*h}"
+            post{status(label)}
+        }
+    }
+    private fun present(){
+        if(hidden || tw==0)return
         glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo[0])
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0)
         val scale=minOf(screenW.toFloat()/tw,screenH.toFloat()/th)

@@ -27,6 +27,7 @@ class LiveLens:Service(){
     private lateinit var panelView:LinearLayout
     private lateinit var image:ImageView
     private var gpu:LiveSR?=null
+    private var fast=false
     private var limited=false
     private var sourceW=0
     private var sourceH=0
@@ -118,6 +119,7 @@ class LiveLens:Service(){
             projection!!.registerCallback(callback,main)
             enabled=prefs.getBoolean("liveMotion",true)
             gpuMode=prefs.getBoolean("liveSR",true) && (getSystemService(ActivityManager::class.java)?.deviceConfigurationInfo?.reqGlEsVersion?:0)>=0x30000
+            fast=prefs.getBoolean("fastSR",false)
             overlay()
             val bounds=wm.maximumWindowMetrics.bounds
             configure(bounds.width(),bounds.height())
@@ -237,7 +239,7 @@ class LiveLens:Service(){
     private fun configure(w:Int,h:Int){
         sourceW=w;sourceH=h
         val sr=gpu
-        val (nw,nh)=if(sr!=null)liveInput(w,h,limited) else Motion.size(w,h)
+        val (nw,nh)=if(sr!=null)liveInput(w,h,limited,fast) else Motion.size(w,h)
         if(nw==width && nh==height)return
         width=nw;height=nh
         val version=++epoch
@@ -246,17 +248,17 @@ class LiveLens:Service(){
         val old=input
         input=next
         val frames=if(sr==null)Frames(nw,nh,version) else null
-        val interval=if(limited)84 else 42
+        val interval=if(limited)84 else if(fast)0 else 42
         next.setOnImageAvailableListener({reader->
             if(version==epoch)try{
                 if(sr==null)frames!!.consume(reader)
-                else reader.acquireLatestImage()?.use{buffer->
+                else{
                     val now=SystemClock.uptimeMillis()
                     if(visible && version==epoch && now>=rateLimit.get()){
                         rateLimit.set(now+interval)
-                        sr.offer(buffer)
+                        sr.offer(reader)
                         if(!visible)sr.conceal()
-                    }
+                    }else reader.acquireLatestImage()?.close()
                 }
             }catch(e:Exception){main.post{if(version==epoch){if(sr!=null)useBasic() else stopSelf()}}}
         },bg)
@@ -265,7 +267,7 @@ class LiveLens:Service(){
         if(vd==null)display=requireNotNull(projection!!.createVirtualDisplay("Pulse Live",nw,nh,dpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,next.surface,null,null))
         else{vd.resize(nw,nh,dpi);vd.surface=next.surface}
-        if(old!=null)bg.post{old.close()}
+        if(old!=null)bg.post{if(sr!=null)sr.retire(old) else old.close()}
     }
     private inner class Frames(val w:Int,val h:Int,val version:Int){
         private val src=IntArray(w*h)
@@ -317,7 +319,8 @@ class LiveLens:Service(){
         projection?.unregisterCallback(callback)
         display?.release()
         val r=input
-        bg.post{r?.close()};worker.quitSafely()
+        val sr=gpu
+        bg.post{if(r!=null && sr!=null)sr.retire(r) else r?.close()};worker.quitSafely()
         projection?.stop();projection=null
         if(toolbarAttached)runCatching{wm.removeViewImmediate(toolbar)}
         if(attached)runCatching{wm.removeViewImmediate(panelView)}

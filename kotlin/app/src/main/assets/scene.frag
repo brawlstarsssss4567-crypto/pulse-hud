@@ -122,7 +122,7 @@ float softShadow(vec3 o, vec3 l, int skip){
 // Cosine-weighted ambient visibility. A projected solid-angle estimate
 // accompanies the stochastic samples as a low-variance feature.
 #ifndef SAMPLES
-#define SAMPLES 3
+#define SAMPLES 6
 #endif
 vec2 ambient(vec3 p,vec3 n,int id){
     float bound=0.;

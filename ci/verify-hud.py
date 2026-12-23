@@ -16,7 +16,7 @@ def running():
     data=shell('dumpsys','activity','services',pkg)
     return 'ru.pulse.Hud' in data and 'isForeground=true' in data
 shot('overlay')
-if pkg.endswith('.orbit35'):
+if pkg.endswith('.orbit36'):
     shell('input','keyevent',3)
     time.sleep(3)
     assert running(), 'HUD stopped in background'
@@ -40,7 +40,7 @@ with Image.open('proof/scene.png') as shot_image:
     print("Scene colors",violet,warm,cold)
     assert violet<len(pixels)*.035 and warm>800 and cold>800
 
-if pkg.endswith('.orbit35'):
+if pkg.endswith('.orbit36'):
     for path in ('qhd','scene','immersive'):
         with Image.open('proof/'+path+'.png') as capture:
             assert capture.width>capture.height, 'Expected landscape '+path

@@ -18,6 +18,7 @@ import java.util.Date
 class MainActivity:Page(),SensorEventListener {
     private val sections=listOf("Обзор","Все","Студия","HUD","Система")
     private val nav=mutableListOf<TextView>()
+    private var pendingGame:String?=null
     private var guide=-1
     private lateinit var navigation:LinearLayout
     private var tab=0
@@ -42,6 +43,7 @@ class MainActivity:Page(),SensorEventListener {
         super.onCreate(state)
         tab=state?.getInt("tab")?:0
         offset=state?.getInt("offset")?:0
+        pendingGame=state?.getString("pendingGame")
         guide=state?.getInt("guide")?:if(prefs.getBoolean("introDone",false))-1 else 0
         val bar=root.row()
         navigation=bar
@@ -59,6 +61,7 @@ class MainActivity:Page(),SensorEventListener {
         }
     }
     override fun onSaveInstanceState(out:Bundle){
+        out.putString("pendingGame",pendingGame)
         out.putInt("guide",guide)
         out.putInt("tab",tab);out.putInt("offset",scroll.scrollY);super.onSaveInstanceState(out)
     }
@@ -102,7 +105,7 @@ class MainActivity:Page(),SensorEventListener {
             v.setTextColor(if(i==tab)ember else muted)
             v.background=if(i==tab)round(0xff323051.toInt(),14) else null
         }
-        body.label("P U L S E     /     O R B I T      ·      3.5",12,ember,true,0)
+        body.label("PULSE    /    V6 HEPHAESTUS     ·     3.6",12,ember,true,0)
         body.label(when(tab){0->"Твой Pulse";1->"Приложения";else->sections[tab]},32,Color.WHITE,true,8)
         when(tab){0->overview();1->modes();2->studio();3->hud();4->system()}
         body.label("PULSE    /    KOTLIN     •     Локальные данные",12,muted,gap=24)
@@ -139,6 +142,7 @@ class MainActivity:Page(),SensorEventListener {
         }
     }
     private fun enableLive(sr:Boolean){
+        if(pendingGame==null)prefs.edit().putBoolean("fastSR",false).apply()
         if(!liveActive()){
             val edit=prefs.edit().putBoolean("liveSR",sr)
             if(!sr)edit.putBoolean("liveMotion",true)
@@ -195,6 +199,9 @@ class MainActivity:Page(),SensorEventListener {
         runCatching{startActivity(Intent.createChooser(send,"Поделиться Pulse"))}.onFailure{toast("Нет приложения для отправки")}
     }
     private fun overview(){
+        body.action("Лаунчер",true){
+            startActivityForResult(Intent(this,Launcher::class.java),93)
+        }
         body.card{
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff303760.toInt(),0xff123436.toInt())).apply{cornerRadius=dp(24).toFloat()}
             label("ПРИЛОЖЕНИЯ   /   LIVE",12,mint,true)
@@ -258,8 +265,8 @@ class MainActivity:Page(),SensorEventListener {
             action("Настроить HUD"){open(3)}
         }
         body.card{
-            label("Orbit  ·  Что нового",19,Color.WHITE,true)
-            label("Откройте «Все», чтобы собрать любимые приложения и запустить их с HUD. Pulse Live показывает обработанную копию выбранного окна.",15,muted)
+            label("V6 Hephaestus  ·  Что нового",19,Color.WHITE,true)
+            label("Лаунчер запоминает режим каждой игры. Быстрый SR даёт приоритет свежему кадру. В Студии фильтр затенения обучен на 48 кадрах с эталоном в 128 лучей.",15,muted)
         }
     }
     private fun applyChanges(){
@@ -401,25 +408,48 @@ class MainActivity:Page(),SensorEventListener {
         if(!Settings.canDrawOverlays(this)){
             toast("Разрешите показ поверх окон для Pulse и вернитесь")
             runCatching{startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")),91)}.onFailure{settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)}
+                Uri.parse("package:$packageName")),91)}.onFailure{pendingGame=null;settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)}
             return
         }
         fun choose(){
             runCatching{
                 val m=getSystemService(android.media.projection.MediaProjectionManager::class.java)!!
                 startActivityForResult(m.createScreenCaptureIntent(),92)
-            }.onFailure{toast("Выбор окна недоступен")}
+            }.onFailure{pendingGame=null;toast("Выбор окна недоступен")}
         }
-        toast("Выберите одно приложение. Захват всего экрана может дать чёрную картинку.")
+        val selected=pendingGame
+        toast(if(selected==null)"Выберите одно приложение. Захват всего экрана может дать чёрную картинку." else "Подтвердите окно · "+labelFor(selected))
         choose()
     }
     @Deprecated("Platform permission result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==91 && Settings.canDrawOverlays(this) && !liveActive())lens()
+        if(requestCode==93 && resultCode==RESULT_OK && data!=null && !liveActive()){
+            val pkg=data.getStringExtra("pkg")?:return
+            val preset=data.getIntExtra("preset",0)
+            if(packageManager.getLaunchIntentForPackage(pkg)==null){toast("Приложение недоступно");return}
+            pendingGame=pkg
+            prefs.edit().putBoolean("fastSR",preset==0).putBoolean("liveFull",true).apply()
+            enableLive(preset!=2)
+            return
+        }
+        if(requestCode==91){
+            if(Settings.canDrawOverlays(this) && !liveActive())lens() else pendingGame=null
+            return
+        }
+        if(requestCode!=92)return
+        val launch=pendingGame
+        pendingGame=null
         if(requestCode==92 && resultCode==RESULT_OK && data!=null && Build.VERSION.SDK_INT>=34){
             runCatching{startForegroundService(Intent(this,LiveLens::class.java).putExtra("grant",data))}
-                .onFailure{toast("Не удалось запустить Pulse Live")}
+                .onSuccess{
+                    if(launch!=null){
+                        val target=packageManager.getLaunchIntentForPackage(launch)
+                        if(target!=null)runCatching{startActivity(target)}
+                            .onSuccess{prefs.edit().putString("lastLaunch",launch).apply()}
+                            .onFailure{stopService(Intent(this,LiveLens::class.java));toast("Не удалось открыть приложение")}
+                    }
+                }.onFailure{toast("Не удалось запустить Pulse Live")}
         }
     }
     private fun modes(){

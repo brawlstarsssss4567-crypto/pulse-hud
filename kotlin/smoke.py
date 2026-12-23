@@ -41,7 +41,7 @@ def find(text,tap=True,tries=3):
     print(shell('dumpsys','activity','top')[:500])
     raise AssertionError([n.get('text') for n in nodes])
 import os
-if os.environ.get('PULSE_PACKAGE','').endswith('.orbit35'):
+if os.environ.get('PULSE_PACKAGE','').endswith('.orbit36'):
     find('Знакомьтесь, Pulse',False)
     shot('welcome')
     find('Далее')
@@ -51,6 +51,11 @@ if os.environ.get('PULSE_PACKAGE','').endswith('.orbit35'):
     find('Назад')
     find('Далее')
     find('Начать')
+    find('\nЛаунчер')
+    find('Игры',False)
+    time.sleep(2)
+    shot('launcher')
+    find('Закрыть')
     find('Улучшить до 2К',False)
     find('Сделать движение плавнее',False)
     find('На весь экран',False)
@@ -59,7 +64,7 @@ if os.environ.get('PULSE_PACKAGE','').endswith('.orbit35'):
     find('Пропустить')
 find('Твой Pulse',False)
 shot('home')
-hub='Все' if os.environ.get('PULSE_PACKAGE','').endswith(('.orbit','.orbit35')) else 'Режимы'
+hub='Все' if os.environ.get('PULSE_PACKAGE','').endswith(('.orbit','.orbit36')) else 'Режимы'
 for page in (hub,'HUD','Система','Студия','Обзор'):
     find('\n'+page)
     time.sleep(1)
@@ -69,7 +74,8 @@ for page in (hub,'HUD','Система','Студия','Обзор'):
         find('Поиск приложений',False)
         shot('picker')
         shell('input','keyevent',4)
-if os.environ.get('PULSE_PACKAGE','').endswith('.orbit35'):
+if os.environ.get('PULSE_PACKAGE','').endswith('.orbit36'):
+    shell('input','swipe',360,1120,360,850,450)
     find('Пример 2К')
     find('Готово · 2560×1440',False,12)
     shot('qhd')
@@ -82,7 +88,7 @@ else:
 # and ten warm-up frames unchanged, and allow time for shader compilation.
 find('p95',False,60)
 shot('scene')
-if os.environ.get('PULSE_PACKAGE','').endswith('.orbit35'):
+if os.environ.get('PULSE_PACKAGE','').endswith('.orbit36'):
     shell('input','tap',780,360)
     time.sleep(1)
     shot('immersive')
