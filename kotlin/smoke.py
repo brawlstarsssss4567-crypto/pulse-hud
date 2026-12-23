@@ -39,7 +39,9 @@ for page in ('Режимы','HUD','Система','Студия','Обзор'):
     shot(page)
 shell("input","swipe",360,1130,360,760,350)
 find('Запустить сцену')
-find('p95',False,22)
+# A software GPU can take over one second per frame. Keep the 60 samples
+# and ten warm-up frames unchanged, and allow time for shader compilation.
+find('p95',False,60)
 shot('scene')
 find('Закрыть')
 find('\nСтудия')

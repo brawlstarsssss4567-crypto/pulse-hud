@@ -2,7 +2,7 @@ name: Eclipse APK device verification
 on:
   push:
     branches: [pulse-eclipse-android17]
-    paths: ['ci/eclipse.json']
+    paths: ['ci/eclipse.json', 'kotlin/smoke.py', 'ci/verify-hud.py', '.github/workflows/eclipse-device.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - api: '33'
-            image: google_apis
+            image: default
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,7 +67,7 @@ jobs:
           ram-size: 3072M
           emulator-boot-timeout: 180
           pre-emulator-launch-script: cat "$HOME/.android/avd/test.ini"
-          emulator-options: -no-window -partition-size 6144 -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none
+          emulator-options: -no-window -partition-size 6144 -gpu software -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none
           disable-animations: true
           script: |
             adb shell wm size 720x1560
