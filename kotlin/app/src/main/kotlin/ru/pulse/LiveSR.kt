@@ -42,6 +42,7 @@ class LiveSR(ctx:Context, private val status:(String)->Unit, private val failure
         setOnClickListener{zoom=!zoom;requestRender()}
         contentDescription="Увеличить центр кадра или вернуть весь кадр"
     }
+    fun resetZoom(){zoom=false;requestRender()}
     fun conceal(){
         hidden=true
         requestRender()
@@ -152,12 +153,11 @@ class LiveExample:Page(){
     private lateinit var screen:LiveSR
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
-        body.action("Закрыть"){finish()}
-        body.label("Пример улучшения",24,bold=true)
-        val line=body.label("Подготовка кадра…",16,mint)
-        screen=LiveSR(this,{line.text="Готово · $it"},{line.text="Обработка на GPU недоступна"})
-        body.addView(screen,LinearLayout.LayoutParams(-1,dp(195)).apply{gravity=Gravity.CENTER})
-        body.label("Коснитесь изображения, чтобы рассмотреть центр. Для этого примера используется встроенный снимок.",15,muted)
+        val controls=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;pad(12,4)}
+        val line=controls.label("Подготовка кадра…",15,mint,true,0,1f)
+        controls.action("Закрыть"){finish()}
+        screen=LiveSR(this,{line.text="Готово · $it"},{line.text="GPU недоступен"})
+        immersivePreview(screen,controls)
         val source=requireNotNull(BitmapFactory.decodeResource(resources,R.drawable.eclipse))
         screen.sample(Bitmap.createScaledBitmap(source,1280,720,true))
     }

@@ -22,7 +22,9 @@ fun Context.customConfig():Config {
         clean=prefs.getBoolean("clean",true),midpoint=prefs.getBoolean("mid",false))
 }
 
-class Studio:Page(){
+class WideStudio:Studio()
+
+open class Studio:Page(){
     private lateinit var surface:GLSurfaceView
     private lateinit var renderer:Renderer
     private lateinit var stats:TextView
@@ -106,12 +108,13 @@ class Studio:Page(){
             {msg->runOnUiThread{
                 done=true
                 surface.renderMode=GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                (stats.parent as? View)?.visibility=View.VISIBLE
                 stats.text="Сцена остановлена. $msg"
                 summary.text="Закройте Студию и выберите более лёгкий режим."
             }})
         surface=object:GLSurfaceView(this){
             override fun onMeasure(w:Int,h:Int){
-                val width=MeasureSpec.getSize(w)
+                val width=if(boost)minOf(MeasureSpec.getSize(w),MeasureSpec.getSize(h)*16/9) else MeasureSpec.getSize(w)
                 setMeasuredDimension(width,width*9/16)
             }
         }
@@ -139,6 +142,28 @@ class Studio:Page(){
                 }
                 action("Поделиться кадром",true){shareFrame()}
                 label("FPS учитывает только исходные кадры Студии. В журнал попадут первые 60 интервалов после 10 кадров прогрева.",14,muted)
+            }
+        }
+        if(boost){
+            body.removeView(surface)
+            body.removeView(stats)
+            val bar=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
+            stats.textSize=13f
+            stats.maxLines=2
+            bar.add(stats,1f)
+            var paused=false
+            val pause=bar.action("Пауза"){}
+            pause.setOnClickListener{
+                paused=!paused
+                pause.text=if(paused)"Продолжить" else "Пауза"
+                surface.renderMode=if(paused)GLSurfaceView.RENDERMODE_WHEN_DIRTY else GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                if(!paused)surface.queueEvent{renderer.resetTiming()}
+            }
+            bar.action("Кадр"){shareFrame()}.contentDescription="Поделиться кадром"
+            bar.action("Закрыть"){finish()}
+            immersivePreview(surface,bar)
+            surface.setOnClickListener{
+                bar.visibility=if(bar.visibility==View.VISIBLE)View.GONE else View.VISIBLE
             }
         }
         surface.setRenderer(renderer)

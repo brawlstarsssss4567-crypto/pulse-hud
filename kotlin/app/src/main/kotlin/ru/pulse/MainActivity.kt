@@ -102,7 +102,7 @@ class MainActivity:Page(),SensorEventListener {
             v.setTextColor(if(i==tab)ember else muted)
             v.background=if(i==tab)round(0xff323051.toInt(),14) else null
         }
-        body.label("P U L S E     /     O R B I T      ·      3.4",12,ember,true,0)
+        body.label("P U L S E     /     O R B I T      ·      3.5",12,ember,true,0)
         body.label(when(tab){0->"Твой Pulse";1->"Приложения";else->sections[tab]},32,Color.WHITE,true,8)
         when(tab){0->overview();1->modes();2->studio();3->hud();4->system()}
         body.label("PULSE    /    KOTLIN     •     Локальные данные",12,muted,gap=24)
@@ -120,7 +120,7 @@ class MainActivity:Page(),SensorEventListener {
         if(getSystemService(ActivityManager::class.java)!!.deviceConfigurationInfo.reqGlEsVersion<0x30000){
             toast("Для Студии нужен OpenGL ES 3.0");return
         }
-        startActivity(Intent(this,Studio::class.java).putExtra("custom",custom).putExtra("paired",paired).putExtra("boost",boost))
+        startActivity(Intent(this,if(boost)WideStudio::class.java else Studio::class.java).putExtra("custom",custom).putExtra("paired",paired).putExtra("boost",boost))
     }
     private companion object {
         const val RAYS="ru.pulse.STUDIO_RAYS"
@@ -157,8 +157,8 @@ class MainActivity:Page(),SensorEventListener {
         val titles=listOf("Знакомьтесь, Pulse","Улучшите картинку","Включите лучи")
         val tips=listOf(
             "Начните с примера. На нём можно проверить чёткость без доступа к экрану и без регистрации.",
-            "Нажмите «Улучшить до 2К» и выберите одно приложение в Android. Результат появится в отдельном окне. Коснитесь картинки для приближения. Крестик остановит показ.",
-            "Кнопка «Сцена с лучами» открывает Затмение с тенями и отражениями. Лучи работают в Студии Pulse. Для быстрого запуска удерживайте значок Pulse на рабочем столе."
+            "Нажмите «Улучшить до 2К» и выберите одно приложение в Android. Кнопка «Окно» свернёт изображение, «Экран» развернёт его обратно. Крестик остановит показ.",
+            "«Сцена с лучами» открывается на весь экран. Коснитесь сцены, чтобы убрать или вернуть кнопки. Лучи работают в Студии Pulse. Для быстрого запуска удерживайте значок Pulse на рабочем столе."
         )
         body.row().apply{
             label("PULSE    /    ${guide+1} из 3",14,mint,true,0,1f)
@@ -200,12 +200,16 @@ class MainActivity:Page(),SensorEventListener {
             label("ПРИЛОЖЕНИЯ   /   LIVE",12,mint,true)
             val live=action("Улучшить до 2К",true){enableLive(true)}
             val smooth=action("Сделать движение плавнее"){enableLive(false)}
+            val size=toggle("На весь экран",prefs.getBoolean("liveFull",true)){
+                prefs.edit().putBoolean("liveFull",it).apply()
+            }
             val hint=label("",14,muted)
             updates+={
                 val active=liveActive()
                 live.text=if(active)"Остановить Live" else "Улучшить до 2К"
+                size.visibility=if(active)View.GONE else View.VISIBLE
                 smooth.visibility=if(active)View.GONE else View.VISIBLE
-                hint.text=if(active)"Live работает. Изображение появится, когда выбранное окно видно." else "Выберите одно окно в Android. Улучшенная копия появится поверх приложения."
+                hint.text=if(active)"Live работает. Изображение появится, когда выбранное окно видно." else "Выберите одно приложение. Для управления игрой полноэкранный слой частично прозрачен."
             }
         }
         body.card{
@@ -348,7 +352,7 @@ class MainActivity:Page(),SensorEventListener {
         body.card{
             val sr=prefs.getBoolean("liveSR",true)
             label("Качество изображения",20,Color.WHITE,true)
-            label(if(sr)"Чёткость · нейросеть ×2 до 2560×1440. Коснитесь окна для приближения. При нагреве качество снижается." else "Плавность · промежуточные кадры для небольшого окна.",14,muted)
+            label(if(sr)"Чёткость · нейросеть ×2 до 2560×1440. В маленьком окне коснитесь картинки для приближения. При нагреве качество снижается." else "Плавность · промежуточные кадры для небольшого окна.",14,muted)
             action(if(sr)"Перейти на плавность" else "Перейти на чёткость · 2К"){
                 prefs.edit().putBoolean("liveSR",!sr).apply()
                 if(liveActive())toast("Новый режим включится в следующем сеансе")
@@ -406,7 +410,7 @@ class MainActivity:Page(),SensorEventListener {
                 startActivityForResult(m.createScreenCaptureIntent(),92)
             }.onFailure{toast("Выбор окна недоступен")}
         }
-        toast("Выберите одно приложение. Весь экран включает и другие окна.")
+        toast("Выберите одно приложение. Захват всего экрана может дать чёрную картинку.")
         choose()
     }
     @Deprecated("Platform permission result")

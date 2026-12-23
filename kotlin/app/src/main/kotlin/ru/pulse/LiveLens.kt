@@ -46,6 +46,12 @@ class LiveLens:Service(){
         runCatching{configure(sourceW,sourceH)}.onFailure{stopSelf()}
         toast("Включён облегчённый режим")
     }
+    private lateinit var toolbar:LinearLayout
+    private lateinit var tools:WindowManager.LayoutParams
+    private lateinit var resize:Button
+    private var toolbarAttached=false
+    private var full=true
+    private var opacity=0f
     private lateinit var state:TextView
     private val windowContext by lazy{
         val screen=requireNotNull(getSystemService(DisplayManager::class.java)!!.getDisplay(Display.DEFAULT_DISPLAY))
@@ -77,6 +83,7 @@ class LiveLens:Service(){
         }
         override fun onCapturedContentVisibilityChanged(isVisible:Boolean){
             visible=isVisible
+            if(attached)panelView.visibility=if(isVisible)View.VISIBLE else View.INVISIBLE
             if(!isVisible && attached){
                 gpu?.conceal()
                 image.setImageDrawable(null)
@@ -137,6 +144,9 @@ class LiveLens:Service(){
         }
     }
     private fun overlay(){
+        opacity=getSystemService(android.hardware.input.InputManager::class.java)!!
+            .maximumObscuringOpacityForTouch.coerceIn(0f,.8f)
+        full=prefs.getBoolean("liveFull",true) && opacity>0f
         panelView=LinearLayout(windowContext).apply{
             orientation=LinearLayout.VERTICAL
             background=round(ink,16,mint);pad(6)
@@ -144,25 +154,41 @@ class LiveLens:Service(){
         params=WindowManager.LayoutParams(dp(244),-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;y=dp(60)}
-        val row=panelView.row()
+        tools=WindowManager.LayoutParams(dp(274),-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,
+            PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;y=dp(12)}
+        val row=LinearLayout(windowContext).apply{
+            gravity=Gravity.CENTER_VERTICAL
+            background=round(ink,18,mint)
+            pad(5,2)
+        }
+        toolbar=row
         state=row.label("Pulse Live",12,mint,true,0,1f)
         var x=0f;var y=0f
         state.minimumHeight=dp(46)
         state.gravity=Gravity.CENTER_VERTICAL
         state.setOnTouchListener{_,event->
             when(event.actionMasked){
-                MotionEvent.ACTION_DOWN->{x=event.rawX-params.x;y=event.rawY-params.y}
+                MotionEvent.ACTION_DOWN->{x=event.rawX-tools.x;y=event.rawY-tools.y}
                 MotionEvent.ACTION_MOVE->{
                     val bounds=wm.currentWindowMetrics.bounds
-                    params.x=(event.rawX-x).toInt().coerceIn(0,maxOf(0,bounds.width()-panelView.width))
-                    params.y=(event.rawY-y).toInt().coerceIn(0,maxOf(0,bounds.height()-dp(80)))
-                    runCatching{wm.updateViewLayout(panelView,params)}
+                    tools.x=(event.rawX-x).toInt().coerceIn(0,maxOf(0,bounds.width()-toolbar.width))
+                    tools.y=(event.rawY-y).toInt().coerceIn(0,maxOf(0,bounds.height()-dp(90)))
+                    runCatching{wm.updateViewLayout(toolbar,tools)}
+                    if(!full)layoutPreview()
                 }
             };true
         }
         fg=row.action("FG"){
             prefs.edit().putBoolean("liveMotion",!enabled).apply()
         }.apply{minWidth=dp(56);minimumWidth=dp(56);contentDescription="Интерполяция движения"}
+        resize=row.action("Окно"){
+            if(opacity<=0f){toast("Система ограничила касания поверх окон");return@action}
+            full=!full
+            prefs.edit().putBoolean("liveFull",full).apply()
+            gpu?.resetZoom()
+            layoutPreview()
+        }.apply{minWidth=dp(60);minimumWidth=dp(60);textSize=13f}
         row.action("×"){stopSelf()}.apply{minWidth=dp(48);minimumWidth=dp(48);contentDescription="Остановить захват"}
         image=ImageView(windowContext).apply{scaleType=ImageView.ScaleType.FIT_CENTER}
         panelView.addView(image,LinearLayout.LayoutParams(-1,dp(140)))
@@ -176,7 +202,37 @@ class LiveLens:Service(){
                 panelView.addView(it,LinearLayout.LayoutParams(-1,dp(140)))
             }
         }
+        layoutPreview()
         wm.addView(panelView,params);attached=true
+        wm.addView(toolbar,tools);toolbarAttached=true
+    }
+    private fun layoutPreview(){
+        val bounds=wm.currentWindowMetrics.bounds
+        val preview:View=gpu?:image
+        resize.text=if(full)"Окно" else "Экран"
+        resize.contentDescription=if(full)"Свернуть в окно" else "Развернуть на весь экран"
+        val pass=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        params.flags=if(full)params.flags or pass else params.flags and pass.inv()
+        params.alpha=if(full)opacity else 1f
+        params.width=if(full)-1 else minOf(dp(244),bounds.width())
+        params.height=if(full)-1 else -2
+        params.x=if(full)0 else tools.x
+        params.y=if(full)0 else tools.y+dp(56)
+        panelView.pad(if(full)0 else 6)
+        panelView.background=if(full)null else round(ink,16,mint)
+        val maxH=minOf(dp(254),maxOf(dp(48),bounds.height()-dp(128)))
+        val compact=(dp(232)*height/maxOf(1,width)).coerceIn(dp(48),maxH)
+        if(!full)params.y=minOf(params.y,maxOf(0,bounds.height()-compact-dp(48)))
+        preview.layoutParams=LinearLayout.LayoutParams(-1,if(full)-1 else compact)
+        if(attached)runCatching{wm.updateViewLayout(panelView,params)}.onFailure{stopSelf()}
+    }
+    override fun onConfigurationChanged(config:android.content.res.Configuration){
+        super.onConfigurationChanged(config)
+        if(attached && toolbarAttached){
+            tools.x=0;tools.y=dp(12)
+            runCatching{wm.updateViewLayout(toolbar,tools)}
+            layoutPreview()
+        }
     }
     private fun configure(w:Int,h:Int){
         sourceW=w;sourceH=h
@@ -185,8 +241,7 @@ class LiveLens:Service(){
         if(nw==width && nh==height)return
         width=nw;height=nh
         val version=++epoch
-        val preview:View=sr?:image
-        preview.layoutParams=preview.layoutParams.apply{height=(dp(232)*nh/nw).coerceIn(dp(48),dp(254))}
+        layoutPreview()
         val next=ImageReader.newInstance(nw,nh,PixelFormat.RGBA_8888,3)
         val old=input
         input=next
@@ -264,7 +319,9 @@ class LiveLens:Service(){
         val r=input
         bg.post{r?.close()};worker.quitSafely()
         projection?.stop();projection=null
+        if(toolbarAttached)runCatching{wm.removeViewImmediate(toolbar)}
         if(attached)runCatching{wm.removeViewImmediate(panelView)}
+        attached=false;toolbarAttached=false
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

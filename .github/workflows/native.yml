@@ -106,7 +106,7 @@ jobs:
             adb shell input keyevent 82
             adb shell df -h /data
             timeout 110 bash ci/install-eclipse.sh
-            PULSE_PACKAGE=ru.pulse.hud.native20.orbit34 bash ci/exercise.sh
+            PULSE_PACKAGE=ru.pulse.hud.native20.orbit35 bash ci/exercise.sh
       - if: failure()
         run: |
           tail -30 /tmp/emu.log || true

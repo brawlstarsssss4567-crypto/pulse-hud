@@ -163,3 +163,21 @@ class NavGlyph(private val index:Int,private val size:Int):android.graphics.draw
     @Deprecated("Deprecated in Android")
     override fun getOpacity()=PixelFormat.TRANSLUCENT
 }
+
+// Keep the camera aspect on tablets, split screens and devices ignoring orientation requests.
+fun Activity.immersivePreview(content:View,controls:LinearLayout){
+    val stage=FrameLayout(this).apply{setBackgroundColor(Color.BLACK)}
+    stage.addView(content,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
+    controls.setBackgroundColor(0x9a090b16.toInt())
+    stage.addView(controls,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
+    setContentView(stage)
+    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false)
+    val controller=androidx.core.view.WindowCompat.getInsetsController(window,stage)
+    controller.systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+    androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(stage){_,insets->
+        val safe=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+        controls.setPadding(dp(12)+safe.left,dp(4)+safe.top,dp(12)+safe.right,dp(4))
+        insets
+    }
+}
