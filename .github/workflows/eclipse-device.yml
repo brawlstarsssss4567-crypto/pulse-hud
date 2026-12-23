@@ -2,7 +2,7 @@ name: Eclipse APK device verification
 on:
   push:
     branches: [pulse-eclipse-android17]
-    paths: ['ci/eclipse.json', 'kotlin/smoke.py', 'ci/verify-hud.py', '.github/workflows/eclipse-device.yml']
+    paths: ['ci/eclipse.json']
   workflow_dispatch:
 permissions:
   contents: read

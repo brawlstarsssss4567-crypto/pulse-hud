@@ -16,7 +16,7 @@ import java.text.DateFormat
 import java.util.Date
 
 class MainActivity:Page(),SensorEventListener {
-    private val sections=listOf("Обзор","Режимы","Студия","HUD","Система")
+    private val sections=listOf("Обзор","Игры","Студия","HUD","Система")
     private val nav=mutableListOf<TextView>()
     private var tab=0
     private var visible=false
@@ -25,7 +25,6 @@ class MainActivity:Page(),SensorEventListener {
     private val displays=mutableMapOf<Int,TextView>()
     private val updates=mutableListOf<(Reading?)->Unit>()
     private var expanded=false
-    private var loadingApps=false
     private var bench:Benchmark?=null
     private var offset=0
     private val anchors=listOf("Сверху слева","Сверху справа","Снизу слева","Снизу справа")
@@ -78,9 +77,9 @@ class MainActivity:Page(),SensorEventListener {
             v.isSelected=i==tab
             (v.compoundDrawables[1] as NavGlyph).select(i==tab)
             v.setTextColor(if(i==tab)ember else muted)
-            v.background=if(i==tab)round(0xff392a26.toInt(),14) else null
+            v.background=if(i==tab)round(0xff323051.toInt(),14) else null
         }
-        body.label("P U L S E     /     E C L I P S E      ·      3.0",12,ember,true,0)
+        body.label("P U L S E     /     O R B I T      ·      3.1",12,ember,true,0)
         body.label(if(tab==0)"Твой Pulse" else sections[tab],32,Color.WHITE,true,8)
         when(tab){0->overview();1->modes();2->studio();3->hud();4->system()}
         body.label("PULSE    /    KOTLIN     •     Локальные данные",12,muted,gap=24)
@@ -101,6 +100,10 @@ class MainActivity:Page(),SensorEventListener {
         startActivity(Intent(this,Studio::class.java).putExtra("custom",custom).putExtra("paired",paired))
     }
     private fun overview(){
+        body.row().apply{
+            action("Мои игры",true,1f){open(1)}
+            action("Pulse Live",false,1f){lens()}
+        }
         body.card {
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff292239.toInt(),panel,0xff142332.toInt())).apply{cornerRadius=dp(22).toFloat()}
             val hero=ImageView(context).apply{
@@ -135,31 +138,135 @@ class MainActivity:Page(),SensorEventListener {
             action("Настроить HUD"){open(3)}
         }
         body.card{
-            label("Eclipse  ·  Что нового",19,Color.WHITE,true)
-            label("Сравните изображение до и после обработки, сохраните кадр или измерьте стоимость нейросети на своём устройстве. FPS относится к Студии Pulse.",15,muted)
+            label("Orbit  ·  Что нового",19,Color.WHITE,true)
+            label("Откройте «Игры», чтобы собрать любимые приложения и запустить их с HUD. Pulse Live показывает обработанную копию выбранного окна.",15,muted)
         }
     }
     private fun applyChanges(){
         if(Hud.running) runCatching{startService(Intent(this,Hud::class.java))}
         render()
     }
-    private fun modes(){
+    private data class Game(val pkg:String,val title:String,val detected:Boolean)
+    private var games:List<Game>?=null
+    private var searching=false
+    private fun scan(){
+        if(searching)return
+        searching=true
+        Thread{
+            val list=runCatching{
+                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+                    .filter{it.activityInfo.packageName!=packageName}.distinctBy{it.activityInfo.packageName}
+                    .map{Game(it.activityInfo.packageName,it.loadLabel(packageManager).toString(),
+                        it.activityInfo.applicationInfo.category==android.content.pm.ApplicationInfo.CATEGORY_GAME)}
+                    .sortedBy{it.title.lowercase()}
+            }.getOrDefault(emptyList())
+            runOnUiThread{
+                searching=false;games=list
+                if(visible && tab==1 && !isDestroyed)render()
+            }
+        }.start()
+    }
+    private fun play(g:Game){
+        val intent=packageManager.getLaunchIntentForPackage(g.pkg)
+        if(intent==null){toast("Обновите список приложений");return}
+        runCatching{startActivity(intent)}.onSuccess{
+            prefs.edit().putString("lastLaunch",g.pkg).apply()
+        }.onFailure{toast("Не удалось запустить игру")}
+    }
+    private fun gameOptions(g:Game){
+        val pinned=prefs.getBoolean("star."+g.pkg,false)
+        val options=listOf("Играть","Играть с HUD","Выбрать профиль HUD",
+            if(pinned)"Убрать из избранного" else "В избранное","Открыть Pulse Live")
+        pick(g.title,options){i->
+            when(i){
+                0->play(g)
+                1->launchPinned(g.pkg,Profile.entries.find{it.name==prefs.getString("rule."+g.pkg,"")}?:Profile.GAME)
+                2->rule(g.pkg)
+                3->{prefs.edit().putBoolean("star."+g.pkg,!pinned).apply();render(0)}
+                4->lens()
+            }
+        }
+    }
+    private fun hub(){
+        fun starred(g:Game)=prefs.getBoolean("star."+g.pkg,false)
+        val all=games.orEmpty()
+        val recent=prefs.getString("lastLaunch","")
+        val library=all.filter{it.detected || starred(it) || prefs.contains("rule."+it.pkg)}
+            .sortedWith(compareByDescending<Game>{starred(it)}.thenByDescending{it.pkg==recent})
+        val featured=library.find{it.pkg==recent}?:library.firstOrNull()
         body.card{
-            label("Мои приложения",21,Color.WHITE,true)
-            label("Привяжите профиль HUD к игре. При ручном запуске он действует до остановки HUD или возврата к обычному режиму.",14,muted)
-            action("Выбрать приложение",true){chooseApp()}
-            val granted=Settings.canDrawOverlays(this@MainActivity)
-            if(!granted)action("Разрешить поверх окон"){settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)}
-            for(key in prefs.all.keys.filter{it.startsWith("rule.")}.sorted()){
-                val pkg=key.removePrefix("rule.")
-                val p=Profile.entries.find{it.name==prefs.getString(key,"")}?:continue
-                label(labelFor(pkg),17,mint,true,16)
-                label(p.title+"  ·  ${mode.interval(p)/1000f} с",14,muted)
-                if(granted)action("Запустить с HUD"){launchPinned(pkg,p)}
-                action("Изменить профиль"){rule(pkg)}
-                action("Удалить правило"){
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff303760.toInt(),0xff17203a.toInt(),0xff123436.toInt())).apply{cornerRadius=dp(28).toFloat()}
+            label(if(featured==null)"ИГРОТЕКА" else if(featured.pkg==recent)"ПРОДОЛЖИТЬ" else "БЫСТРЫЙ СТАРТ",12,mint,true)
+            label(featured?.title?:if(games==null)"Поиск игр…" else "Добавьте первую игру",23,Color.WHITE,true)
+            if(featured!=null)action("Играть",true){play(featured)}
+            action("Добавить приложение",featured==null){
+                if(all.isEmpty()){toast("Обновляю список");scan()}
+                else pick("Закрепить в игротеке",all.map{it.title}){i->
+                    prefs.edit().putBoolean("star."+all[i].pkg,true).apply();render(0)
+                }
+            }
+        }
+        if(games==null)scan()
+        if(library.isNotEmpty()){
+            body.row().apply{
+                label("Мои игры  ·  ${library.size}",19,Color.WHITE,true,0,1f)
+                action("Обновить"){scan()}
+            }
+            library.forEach{g->
+                val tile=body.row().apply{pad(12,9);background=round(panel,18)}
+                tile.addView(ImageView(this).apply{
+                    setImageDrawable(runCatching{packageManager.getApplicationIcon(g.pkg)}.getOrNull())
+                },LinearLayout.LayoutParams(dp(46),dp(46)))
+                val copy=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+                tile.add(copy,1f,12)
+                copy.label((if(starred(g))"★  " else "")+g.title,16,Color.WHITE,true)
+                copy.label(Profile.entries.find{it.name==prefs.getString("rule."+g.pkg,"")}?.title?:
+                    if(g.detected)"Игра" else "Добавлено вручную",13,muted)
+                tile.label("•••",18,mint,true,10)
+                tile.setOnClickListener{gameOptions(g)}
+                tile.contentDescription="Управление · "+g.title
+            }
+        }
+        body.card{
+            label("PULSE LIVE   /   BETA",12,mint,true)
+            label("Движение и резкость",21,Color.WHITE,true)
+            label("Плавающее окно с обработанной копией изображения. Сначала запустите игру, вернитесь сюда и выберите только её окно в системном диалоге. Защищённое видео недоступно.",14,muted)
+            toggle("Промежуточные кадры",prefs.getBoolean("liveMotion",true)){
+                prefs.edit().putBoolean("liveMotion",it).apply()
+            }
+            action("Выбрать окно игры",true){lens()}
+            if(Build.VERSION.SDK_INT>=34)action("Остановить Live"){stopService(Intent(this@MainActivity,LiveLens::class.java))}
+            label("Обработка локальная, без записи и звука. Возможны задержка и нагрев. Движок игры и его FPS остаются прежними.",13,muted)
+        }
+    }
+    private fun lens(){
+        if(Build.VERSION.SDK_INT<34){toast("Для выбора одного окна нужен Android 14 или новее");return}
+        if(!Settings.canDrawOverlays(this)){settings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);return}
+        AlertDialog.Builder(this).setTitle("Показать копию игры")
+            .setMessage("Выберите одно приложение. Если выбрать весь экран, в обработку попадут и другие открытые окна. Для остановки нажмите × или системный индикатор трансляции.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Выбрать"){_,_->
+                runCatching{
+                    val m=getSystemService(android.media.projection.MediaProjectionManager::class.java)!!
+                    startActivityForResult(m.createScreenCaptureIntent(),92)
+                }.onFailure{toast("Выбор окна недоступен")}
+            }.show()
+    }
+    @Deprecated("Platform permission result")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==92 && resultCode==RESULT_OK && data!=null && Build.VERSION.SDK_INT>=34){
+            runCatching{startForegroundService(Intent(this,LiveLens::class.java).putExtra("grant",data))}
+                .onFailure{toast("Не удалось запустить Pulse Live")}
+        }
+    }
+    private fun modes(){
+        hub()
+        if(prefs.all.keys.any{it.startsWith("rule.")})body.card{
+            label("Правила HUD",18,bold=true)
+            for(key in prefs.all.keys.filter{it.startsWith("rule.")}){
+                action("Удалить · "+labelFor(key.removePrefix("rule."))){
                     prefs.edit().remove(key).apply()
-                    if(Hud.manual==pkg)normalHud()
+                    if(Hud.manual==key.removePrefix("rule."))normalHud()
                     applyChanges()
                 }
             }
@@ -220,24 +327,6 @@ class MainActivity:Page(),SensorEventListener {
         prefs.edit().putString("rule.$pkg",p.name).apply()
         if(Hud.manual==pkg)startPinned(pkg,p)
         applyChanges()
-    }
-    private fun chooseApp(){
-        if(loadingApps)return
-        loadingApps=true
-        Thread {
-            val apps=runCatching{
-                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
-                    .map{it.activityInfo.packageName to it.loadLabel(packageManager).toString()}
-                    .distinctBy{it.first}.filter{it.first!=packageName}.sortedBy{it.second.lowercase()}
-            }.getOrDefault(emptyList())
-            runOnUiThread{
-                loadingApps=false
-                if(visible && !isFinishing && !isDestroyed && tab==1){
-                    if(apps.isEmpty())toast("Нет доступных приложений")
-                    else pick("Приложение",apps.map{it.second+"\n"+it.first}){i->rule(apps[i].first)}
-                }
-            }
-        }.start()
     }
     private fun startPinned(pkg:String,p:Profile)=runCatching{
         startForegroundService(Intent(this,Hud::class.java).setAction("manual")

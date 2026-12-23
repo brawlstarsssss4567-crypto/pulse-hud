@@ -7,10 +7,10 @@ import android.graphics.drawable.GradientDrawable
 import android.view.*
 import android.widget.*
 
-val ink=Color.rgb(12,13,18)
-val panel=Color.rgb(26,28,37)
-val ember=Color.rgb(255,158,103)
-val mint=Color.rgb(126,232,206)
+val ink=Color.rgb(10,12,22)
+val panel=Color.rgb(24,28,46)
+val ember=Color.rgb(191,176,255)
+val mint=Color.rgb(104,238,215)
 val muted=Color.rgb(188,191,207)
 val Context.prefs get()=getSharedPreferences("nova",Context.MODE_PRIVATE)
 val Context.mode get()=Mode.entries.find{it.name==prefs.getString("mode","")}?:Mode.ADAPT
@@ -41,8 +41,8 @@ fun LinearLayout.card(block:LinearLayout.()->Unit)=LinearLayout(context).also{
 fun LinearLayout.action(title:String,primary:Boolean=false,weight:Float=0f,click:()->Unit)=Button(context).also{ v->
     v.text=title;v.isAllCaps=false;v.textSize=15f
     v.setTextColor(if(primary)ink else Color.WHITE)
-    v.background=context.round(if(primary)ember else Color.rgb(45,48,61),15)
-    v.pad(10,11);v.minimumHeight=context.dp(48)
+    v.background=context.round(if(primary)ember else Color.rgb(42,48,72),22)
+    v.pad(10,12);v.minimumHeight=context.dp(48)
     v.setOnClickListener{ v.animate().cancel();v.alpha=.65f;v.animate().alpha(1f).setDuration(180).start();click() }
     add(v,weight,8)
 }

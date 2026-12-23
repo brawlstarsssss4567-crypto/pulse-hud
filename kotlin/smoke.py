@@ -33,7 +33,7 @@ def find(text,tap=True,tries=3):
     raise AssertionError([n.get('text') for n in nodes])
 find('Твой Pulse',False)
 shot('home')
-for page in ('Режимы','HUD','Система','Студия','Обзор'):
+for page in ('Игры','HUD','Система','Студия','Обзор'):
     find('\n'+page)
     time.sleep(1)
     shot(page)

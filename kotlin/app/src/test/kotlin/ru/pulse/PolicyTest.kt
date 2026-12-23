@@ -93,3 +93,23 @@ class LocalSRTest {
         assertTrue(row.all{it ushr 24==255})
     }
 }
+
+class MotionTest {
+    @Test fun staticAndCuts(){
+        val a=IntArray(48*48){-1}
+        val out=IntArray(a.size)
+        assertFalse(Motion.midpoint(a,a,out,48,48))
+        assertTrue(a.contentEquals(out))
+        val b=IntArray(a.size){0xff000000.toInt()}
+        assertFalse(Motion.midpoint(a,b,out,48,48))
+        assertTrue(b.contentEquals(out))
+        assertEquals(480 to 270,Motion.size(1920,1080))
+    }
+    @Test fun translation(){
+        val a=IntArray(64*64){i->0xff000000.toInt() or (((i*37+i/64*19)%255)*65793)}
+        val b=IntArray(a.size){a[(it-4).coerceAtLeast(0)]}
+        val out=IntArray(a.size)
+        assertTrue(Motion.midpoint(a,b,out,64,64))
+        assertEquals(a[20*64+18],out[20*64+20])
+    }
+}

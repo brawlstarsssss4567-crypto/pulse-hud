@@ -1,4 +1,4 @@
-name: Pulse Eclipse
+name: Pulse Orbit
 on:
   push:
     branches: [pulse-eclipse-android17]
@@ -40,7 +40,7 @@ jobs:
           if unzip -Z1 "$APK" | grep -E '^assets/.*\.(html|js)$'; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Pulse-Eclipse
+          name: Pulse-Orbit
           path: kotlin/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - id: apk
@@ -75,7 +75,7 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@v4
         with:
-          name: Pulse-Eclipse
+          name: Pulse-Orbit
           path: apk
       - run: python -m pip install --quiet "pillow>=10,<13"
       - name: Prepare emulator acceleration
