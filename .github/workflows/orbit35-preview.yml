@@ -7,7 +7,79 @@ permissions:
   actions: read
   contents: write
 jobs:
+  smoke:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            kotlin
+            ci
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Locate Android command line tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmdline-tools;22.0"
+          # The emulator action prepends latest/bin to PATH in its own step.
+          cd "$ANDROID_HOME/cmdline-tools"
+          mv latest runner-original
+          ln -s 22.0 latest
+          echo "$ANDROID_HOME/cmdline-tools/22.0/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51376999552
+          name: Pulse-Orbit
+          path: apk
+      - name: Confirm the exact original APK
+        run: echo "0e6dfbabfdc3928bc4daf99ee3705c0fb6dd15be8c594b7605248fdb88595e6d  apk/app-debug.apk" | sha256sum --check
+      - run: python -m pip install --quiet "pillow>=10,<13"
+      - name: Prepare emulator acceleration
+        shell: bash
+        run: |
+          set -eu
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run APK on API 37.0
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          arch: x86_64
+          target: default
+          profile: pixel_4
+          disk-size: 6G
+          ram-size: 3072M
+          emulator-boot-timeout: 180
+          pre-emulator-launch-script: cat "$HOME/.android/avd/test.ini"
+          emulator-options: -no-window -partition-size 6144 -gpu software -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none
+          disable-animations: true
+          script: |
+            adb shell wm size 720x1560
+            adb shell wm density 320
+            adb shell input keyevent 82
+            adb shell df -h /data
+            timeout 110 bash ci/install-eclipse.sh
+            PULSE_PACKAGE=ru.pulse.hud.native20.orbit35 bash ci/exercise.sh
+      - if: failure()
+        run: |
+          tail -30 /tmp/emu.log || true
+          timeout 5 adb logcat -d -b crash || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eclipse-API-37.0
+          path: proof/
   publish:
+    needs: smoke
     if: github.repository == 'brawlstarsssss4567-crypto/pulse-hud'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -22,16 +94,12 @@ jobs:
       - name: Require successful CI for the exact build
         run: |
           set -euo pipefail
-          for i in {1..48}; do
-            run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD")
-            jq -e --arg sha "$REVISION" '.head_sha==$sha and .head_branch=="pulse-eclipse-android17" and .event=="push" and .path==".github/workflows/native.yml"' <<< "$run" >/dev/null
-            if [[ $(jq -r .status <<< "$run") == completed ]]; then
-              jq -e '.conclusion=="success"' <<< "$run" >/dev/null
-              exit 0
-            fi
-            sleep 10
-          done
-          exit 1
+          gh api "repos/$GH_REPO/actions/runs/$BUILD" | jq -e --arg sha "$REVISION" '.head_sha==$sha and .head_branch=="pulse-eclipse-android17" and .event=="push" and .path==".github/workflows/native.yml"'
+          gh api "repos/$GH_REPO/actions/runs/$BUILD/jobs" | jq -e '[.jobs[] | select((.name=="shaders" or .name=="package") and .conclusion=="success")] | length==2'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Eclipse-API-37.0
+          path: proof
       - name: Verify the tested package and prepare release assets
         run: |
           set -euo pipefail
@@ -40,7 +108,6 @@ jobs:
           mv apk/app-debug.apk Pulse-Orbit-3.5-debug.apk
           zip -q Pulse-Orbit-3.5.zip Pulse-Orbit-3.5-debug.apk
           sha256sum Pulse-Orbit-3.5* > SHA256SUMS.txt
-          gh run download "$BUILD" --name Eclipse-API-37.0 --dir proof
           cp proof/welcome.png Welcome.png
           cp proof/home.png Home.png
           cp proof/immersive.png Eclipse.png
@@ -64,7 +131,7 @@ jobs:
 
           **English** · Android graphics playground with an optional first-run tour. Try the built-in lighting scene or 2× upscaling demo without granting screen access. Live processes a shared window on Android 14+ in a translucent full-screen or floating preview. This is a debug build.
 
-          [Оставить отзыв](https://github.com/brawlstarsssss4567-crypto/pulse-hud/issues) · [Проверки сборки](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/51376999552)
+          [Оставить отзыв](https://github.com/brawlstarsssss4567-crypto/pulse-hud/issues) · [Проверки сборки](https://github.com/brawlstarsssss4567-crypto/pulse-hud/actions/runs/${{ github.run_id }})
           END
           gh release create "$TAG" --target "$REVISION" --prerelease --latest=false --title "Pulse Orbit 3.5 · Во весь экран" --notes-file notes.md Pulse-Orbit-3.5-debug.apk Pulse-Orbit-3.5.zip SHA256SUMS.txt Welcome.png Home.png Eclipse.png QHD.png
           gh release view "$TAG" --json isDraft,isPrerelease,url,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'

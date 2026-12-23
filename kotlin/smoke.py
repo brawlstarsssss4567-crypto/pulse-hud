@@ -20,6 +20,15 @@ def find(text,tap=True,tries=3):
             nodes=dump()
         except (ET.ParseError,sp.CalledProcessError):
             nodes=[]
+        # Android shows this instructional tip on the first immersive launch.
+        if any(n.get('text')=='Viewing full screen' for n in nodes):
+            for tip in nodes:
+                if tip.get('text')=='Got it':
+                    x,y,r,b=map(int,re.findall(r'\d+',tip.get('bounds')))
+                    shell('input','tap',(x+r)//2,(y+b)//2)
+                    print('Dismissed Android immersive help')
+                    break
+            continue
         for n in nodes:
             s=n.get('text','')
             if (s.endswith(text.strip()) and (not text.startswith('\n') or (s==text.strip() and n.get('clickable')=='true'))) or (text.startswith('p95') and 'p95' in s and 'FPS' in s):
